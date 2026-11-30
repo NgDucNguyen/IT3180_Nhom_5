@@ -45,6 +45,7 @@ export function TransactionsWorkspace({
   const [incoming, setIncoming] = useState(initialIncomingRequests);
   const [transactions, setTransactions] = useState(initialTransactions);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmTxId, setConfirmTxId] = useState<string | null>(null);
   const [cancelTxId, setCancelTxId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
@@ -121,8 +122,9 @@ export function TransactionsWorkspace({
     }
   }
 
-  async function handleConfirmTransaction(txId: string) {
-    if (busyId) return;
+  async function handleConfirmTransaction() {
+    if (!confirmTxId || busyId) return;
+    const txId = confirmTxId;
     setBusyId(txId);
     setError("");
     try {
@@ -141,6 +143,7 @@ export function TransactionsWorkspace({
       setTransactions((prev) =>
         prev.map((item) => (item.id === txId ? body.data! : item)),
       );
+      setConfirmTxId(null);
     } catch {
       setError("Không thể kết nối máy chủ.");
     } finally {
@@ -184,6 +187,12 @@ export function TransactionsWorkspace({
 
   const activePendingIncoming = incoming.filter(
     (item) => item.status === PURCHASE_REQUEST_STATUS.PENDING,
+  );
+  const confirmingTransaction = transactions.find(
+    (item) => item.id === confirmTxId,
+  );
+  const cancellingTransaction = transactions.find(
+    (item) => item.id === cancelTxId,
   );
 
   return (
@@ -477,7 +486,7 @@ export function TransactionsWorkspace({
                             variant="primary"
                             size="sm"
                             disabled={isBusy}
-                            onClick={() => void handleConfirmTransaction(tx.id)}
+                            onClick={() => setConfirmTxId(tx.id)}
                           >
                             {isBusy
                               ? "Đang xác nhận..."
@@ -510,11 +519,29 @@ export function TransactionsWorkspace({
       )}
 
       <ConfirmDialog
+        open={Boolean(confirmTxId)}
+        onClose={() => setConfirmTxId(null)}
+        onConfirm={() => void handleConfirmTransaction()}
+        title="Xác nhận hoàn tất giao dịch?"
+        description={
+          confirmingTransaction?.type === TRANSACTION_TYPE.EXCHANGE
+            ? "Khi cả hai bên xác nhận, giao dịch hoàn tất và cả hai thiết bị sẽ chuyển sang trạng thái Đã trao đổi."
+            : "Xác nhận phần giao dịch của bạn. Giao dịch chỉ hoàn tất khi cả người mua và người bán cùng xác nhận."
+        }
+        confirmLabel="Xác nhận giao dịch"
+        isLoading={Boolean(busyId)}
+      />
+
+      <ConfirmDialog
         open={Boolean(cancelTxId)}
         onClose={() => setCancelTxId(null)}
         onConfirm={() => void handleCancelTransaction()}
         title="Hủy giao dịch đang tiến hành?"
-        description="Giao dịch sẽ chuyển sang Đã hủy và thiết bị liên quan sẽ được mở lại trạng thái Đang bán."
+        description={
+          cancellingTransaction?.type === TRANSACTION_TYPE.EXCHANGE
+            ? "Giao dịch sẽ chuyển sang Đã hủy và cả hai thiết bị sẽ được mở lại trạng thái Đang bán."
+            : "Giao dịch sẽ chuyển sang Đã hủy và thiết bị liên quan sẽ được mở lại trạng thái Đang bán."
+        }
         confirmLabel="Xác nhận hủy giao dịch"
         confirmVariant="danger"
         isLoading={Boolean(busyId)}
