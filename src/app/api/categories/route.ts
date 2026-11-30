@@ -1,12 +1,17 @@
-import { getCatalogCategories } from "@/features/catalog";
+import type { NextRequest } from "next/server";
+import { AuthError } from "@/features/auth/errors";
+import { assertSameOrigin } from "@/features/auth/validation";
+import {
+  createCatalogCategory,
+  getCatalogCategories,
+  validateCreateCategory,
+} from "@/features/catalog";
 import { fail, handleApiError, ok } from "@/lib/api-response";
+import { requireAdmin } from "@/lib/auth";
 
 /**
- * GET /api/categories
- * Lấy danh sách danh mục thiết bị (công khai, không cần đăng nhập).
- *
- * Response 200: { "data": [{ id, name, slug, description, icon, listingCount }] }
- * Response 500: { "error": { code, message } }
+ * GET /api/categories  — Lấy danh sách danh mục thiết bị (công khai).
+ * POST /api/categories — Tạo mới danh mục (chỉ Admin — UC-F02-04).
  *
  * Sở hữu: TV2
  */
@@ -21,14 +26,31 @@ export async function GET() {
   }
 }
 
-/**
- * Các thao tác ghi (POST/PUT/DELETE) thuộc về module Admin (TV8).
- * Trả 405 để AI không tự thêm endpoint vào file của người khác.
- */
-export function POST() {
-  return fail(
-    "FORBIDDEN",
-    "Tạo danh mục là chức năng Admin (TV8). Endpoint này chỉ hỗ trợ GET.",
-    405,
-  );
+export async function POST(request: NextRequest) {
+  try {
+    assertSameOrigin(request);
+    await requireAdmin(request);
+
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return fail("VALIDATION_ERROR", "Body JSON không hợp lệ.", 400);
+    }
+
+    const validation = validateCreateCategory(body);
+    if (!validation.valid) {
+      return fail("VALIDATION_ERROR", validation.message, 400);
+    }
+
+    const created = await createCatalogCategory(validation.data);
+    const response = ok(created, 201);
+    response.headers.set("Cache-Control", "no-store");
+    return response;
+  } catch (error) {
+    if (error instanceof AuthError) {
+      return fail(error.code, error.message, error.status);
+    }
+    return handleApiError(error);
+  }
 }
