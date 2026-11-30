@@ -3,7 +3,7 @@
 - **Feature ID**: `F01`
 - **Feature Folder**: `specs/001-auth/`
 - **Owner**: TV1 (PM / Scrum Master — Auth Owner)
-- **Status**: Implemented (Sprint 1; cập nhật hồ sơ & middleware thuộc Sprint 2)
+- **Status**: Implemented (Sprint 2)
 - **Created**: 2026-11-30
 - **Legacy SRS**: `docs/srs/module-tv1-auth.md`
 
@@ -134,23 +134,23 @@ Cung cấp cơ chế xác thực bằng JWT lưu trong `httpOnly` cookie cho Ele
 
 **Acceptance Criteria (AC):**
 
-- **AC-F01-04-02-01**: **Given** user `ACTIVE` gửi payload hợp lệ (`fullName` 2–100 ký tự, `phone` hợp lệ hoặc null, `avatarUrl` hợp lệ hoặc null), **When** gọi `PATCH /api/profile`, **Then** cập nhật đúng các trường cho phép, trả `200` với user an toàn và không thay đổi `role`/`status`/`email`.
-- **AC-F01-04-02-02**: **Given** Guest chưa đăng nhập, user `LOCKED`, dữ liệu không hợp lệ hoặc cố tình gửi `role`/`status` trong payload, **When** gọi `PATCH /api/profile`, **Then** trả `401`/`403`/`400` tương ứng và bỏ qua mọi trường hệ thống giả mạo.
+- **AC-F01-04-02-01**: **Given** user `ACTIVE` gửi ít nhất một trường hồ sơ hợp lệ (`fullName` 2–100 ký tự, `phone` có 8–15 chữ số hoặc null, `avatarUrl` là đường dẫn nội bộ bắt đầu bằng `/`, URL HTTP(S) hoặc null), **When** gọi `PATCH /api/auth/me` cùng origin, **Then** trả `200` với user an toàn và chỉ cập nhật các trường được gửi của chính tài khoản trong phiên. Chuỗi rỗng hoặc null xóa số điện thoại hoặc ảnh đại diện.
+- **AC-F01-04-02-02**: **Given** thiếu phiên hợp lệ, tài khoản `LOCKED`, yêu cầu khác origin, dữ liệu lỗi hoặc có trường ngoài danh sách cho phép, **When** gọi `PATCH /api/auth/me`, **Then** trả tương ứng `401`, `403`, `403` hoặc `400` và giữ nguyên hồ sơ.
 
 **Test Cases (TC) từ AC:**
 
 | TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
 |---|---|---|---|---|---|---|
-| `TC-F01-04-02-01-1` | `AC-F01-04-02-01` | Happy | User `ACTIVE` cập nhật `fullName`, `phone`, `avatarUrl` hợp lệ | Trả `200`, DB lưu thông tin mới, `role`/`status` không đổi | `tests/auth.test.ts` | Planned |
-| `TC-F01-04-02-02-1` | `AC-F01-04-02-02` | Negative/Security | Guest gọi cập nhật, hoặc gửi `fullName` quá ngắn / `phone` sai / `role: "ADMIN"` | Trả `401` / `400`, không nâng quyền | `tests/auth.test.ts` | Planned |
+| `TC-F01-04-02-01-1` | `AC-F01-04-02-01` | Happy | User `ACTIVE` cập nhật `fullName`, `phone`, `avatarUrl` hợp lệ | Trả `200`, DB lưu thông tin mới, `role`/`status` không đổi | `tests/auth.test.ts` | Pass |
+| `TC-F01-04-02-02-1` | `AC-F01-04-02-02` | Negative/Security | Guest, tài khoản khóa, khác origin, dữ liệu sai hoặc gửi `role: "ADMIN"` | Trả `401`, `403` hoặc `400` theo trường hợp, giữ nguyên hồ sơ | `tests/auth.test.ts` | Pass |
 
 ---
 
 ## 3. Ràng buộc dữ liệu, Trạng thái & Hợp đồng API
 
-- **API Endpoints**: `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`.
+- **API Endpoints**: `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `PATCH /api/auth/me`.
 - **UI Routes**: `/login`, `/register`, `/profile`.
-- **Security**: JWT HS256, `timingSafeEqual`, `httpOnly` cookie `electroswap_session`, `Cache-Control: no-store`, kiểm tra same-origin cho mọi `POST`.
+- **Security**: JWT HS256, `timingSafeEqual`, `httpOnly` cookie `electroswap_session`, `Cache-Control: no-store`, kiểm tra same-origin cho mọi `POST` và `PATCH` của module. Trang `/profile` kiểm tra phiên phía server.
 
 ---
 
@@ -169,3 +169,5 @@ Cung cấp cơ chế xác thực bằng JWT lưu trong `httpOnly` cookie cho Ele
 | `F01` | `UC-F01-04` | `US-F01-04-01` | `AC-F01-04-01-01` | `TC-F01-04-01-01-1` | `src/app/api/auth/me/route.ts`, `src/lib/auth.ts` | `tests/auth.test.ts` |
 | `F01` | `UC-F01-04` | `US-F01-04-01` | `AC-F01-04-01-02` | `TC-F01-04-01-02-1` | `src/app/api/auth/me/route.ts`, `src/lib/auth.ts` | `tests/auth.test.ts` |
 | `F01` | `UC-F01-04` | `US-F01-04-01` | `AC-F01-04-01-03` | `TC-F01-04-01-03-1` | `src/lib/auth.ts` | `tests/auth.test.ts` |
+| `F01` | `UC-F01-04` | `US-F01-04-02` | `AC-F01-04-02-01` | `TC-F01-04-02-01-1` | `src/app/api/auth/me/route.ts`, `src/app/profile/page.tsx` | `tests/auth.test.ts` |
+| `F01` | `UC-F01-04` | `US-F01-04-02` | `AC-F01-04-02-02` | `TC-F01-04-02-02-1` | `src/app/api/auth/me/route.ts`, `src/features/auth/profile-validation.ts` | `tests/auth.test.ts` |

@@ -1,3 +1,7 @@
+> Hồ sơ lịch sử Sprint 1. PR #2 đã merge vào main ngày 15/11/2026.
+> Quy trình hiện tại: nhánh cá nhân → main; không dùng hoặc tạo lại develop.
+> Công việc mới xem [SPRINT-2-PLAN.md](SPRINT-2-PLAN.md).
+
 # Kế hoạch TV1 — Sprint 1
 
 ## Nhánh và phạm vi
@@ -15,7 +19,7 @@
 4. Form /login và /register bằng shared UI; /profile đọc user và đăng xuất.
 5. Integration test bằng SQLite: bcrypt, validation, cookie, JWT giả/hết hạn, guard và LOCKED.
 6. Khởi tạo DB local, seed; chạy npm run check, npm run build và thử qua dev server.
-7. Kiểm tra diff đúng phạm vi; chia ba commit tài liệu/API/UI-test, push nhánh cá nhân, mở PR vào develop; chờ review của thành viên khác.
+7. Kiểm tra diff đúng phạm vi; chia ba commit tài liệu/API/UI-test, push nhánh cá nhân, mở PR vào main; chờ review của thành viên khác.
 
 ## Commit dự kiến
 
@@ -35,7 +39,7 @@ Kết quả kiểm chứng thực tế được ghi bên dưới.
 
 ## Kết quả thực hiện
 
-- Đã hoàn tất tài liệu, code và kiểm chứng; nhánh bàn giao feat/tv1-auth-sprint1, PR đích develop.
+- Đã hoàn tất tài liệu, code và kiểm chứng; nhánh bàn giao feat/tv1-auth-sprint1, PR đích main.
 - Node 22 được cài tách biệt tại `/tmp/it3180-node22`; không thay Node hệ thống.
   Trong môi trường hiện tại, dùng:
   `export PATH=/tmp/it3180-node22/node_modules/node/bin:$PATH` trước các lệnh npm.
@@ -59,12 +63,11 @@ Kết quả kiểm chứng thực tế được ghi bên dưới.
   Kịch bản chạy lại: tests/auth-browser.mjs; ảnh review đã lưu tại src/features/auth/evidence.
   README Auth mô tả cách cài driver test ngoài repo và chạy script bằng Node 22.
   Tài khoản browser test được dọn sau khi chạy.
-- Đã tạo develop từ baseline main f4cabdfc00e72f6fc95e70114d991d82e1021179, không đổi main.
-- Quy trình bàn giao: ba commit theo mục trên, push nhánh TV1, mở PR vào develop.
+- Nhánh develop từng được tạo trong lần bàn giao đầu, sau đó đã bị chủ repo xóa; PR #1 đóng chưa merge, PR #2 vào main đã merge.
+- Quy trình bàn giao: ba commit theo mục trên, push nhánh TV1, mở PR vào main.
   Chỉ được merge sau khi ít nhất một thành viên khác approve; không tự approve/merge.
-- Cần TV3 review overview.md; TV4 tích hợp Navbar ở Sprint 2.
-- Rà soát tổng quan ghi nhận cạnh ACTIVE → PENDING còn thiếu trong helper của TV2;
-  không sửa ngoài phạm vi, ghi trong overview để TV2/TV3 xử lý khi làm sửa tin ở Sprint 2.
+- overview.md do TV3 chủ trì. Navbar đã được tích hợp trong các commit platform sau Sprint 1.
+- Ghi nhận thiếu cạnh ACTIVE → PENDING vẫn còn trong helper chung; service sửa tin TV3 tự đưa ACTIVE về PENDING. Cần TV2/TV3 thống nhất đặc tả và helper, ngoài phạm vi thay đổi Auth.
 
 ## Sửa lỗi sau rà soát
 
