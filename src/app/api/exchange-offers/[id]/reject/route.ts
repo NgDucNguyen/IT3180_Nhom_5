@@ -23,3 +23,5 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     return exchangeErrorResponse(error);
   }
 }
+
+export const POST = PATCH;

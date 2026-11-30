@@ -7,22 +7,22 @@
 ## Checklist Sprint 2
 
 ### Phase 1 — API Gửi & Danh sách Đề nghị Trao đổi (`UC-F07-01`)
-- [ ] **T001** `[US-F07-01-01]` Tạo `src/features/exchange/service.ts` tái sử dụng `validateCreateExchangeOffer` đã có ở Sprint 1: đọc X, Y và kiểm tra trùng `PENDING` từ Prisma, tạo `ExchangeOffer` trạng thái `PENDING`.
-- [ ] **T002** `[US-F07-01-01]` Tạo `src/app/api/exchange-offers/route.ts` (`POST` tạo đề nghị trả `201`; `GET` trả danh sách đề nghị đã gửi / đã nhận của user hiện tại có phân trang, `select` không lộ `passwordHash`).
+- [X] **T001** `[US-F07-01-01]` Tạo `src/features/exchange/service.ts` tái sử dụng `validateCreateExchangeOffer` đã có ở Sprint 1: đọc X, Y và kiểm tra trùng `PENDING` từ Prisma, tạo `ExchangeOffer` trạng thái `PENDING`.
+- [X] **T002** `[US-F07-01-01]` Tạo `src/app/api/exchange-offers/route.ts` (`POST` tạo đề nghị trả `201`; `GET` trả danh sách đề nghị đã gửi / đã nhận của user hiện tại có phân trang, `select` không lộ `passwordHash`).
 
 ### Phase 2 — API Chấp nhận, Từ chối & Hủy Đề nghị (`UC-F07-02`)
-- [ ] **T003** `[US-F07-02-01]` Tạo `src/app/api/exchange-offers/[id]/accept/route.ts` (`POST`): chạy trong `prisma.$transaction`:
+- [X] **T003** `[US-F07-02-01]` Tạo `src/app/api/exchange-offers/[id]/accept/route.ts` (`POST`): chạy trong `prisma.$transaction`:
   - Kiểm tra đúng người nhận A (`403`), offer đang `PENDING` (`409`).
   - Khóa có điều kiện đồng thời cả X và Y (`ACTIVE → IN_TRANSACTION`, kiểm tra `count === 2` hoặc từng bản ghi `count === 1`, rollback ngay nếu 1 trong 2 không còn `ACTIVE`).
   - Chuyển offer `PENDING → ACCEPTED`.
   - **Auto-reject** mọi `ExchangeOffer` và `PurchaseRequest` đang `PENDING` khác liên quan tới X hoặc Y (`AC-F07-02-01-01`).
   - Tạo đúng 1 `Transaction` với `type = EXCHANGE`, `listingId = X.id`, `secondaryListingId = Y.id`, `exchangeOfferId = offer.id`.
-- [ ] **T004** `[UC-F07-02]` Tạo `src/app/api/exchange-offers/[id]/reject/route.ts` (chỉ A) và `cancel/route.ts` (chỉ B): chuyển `PENDING → REJECTED / CANCELLED` qua `assertRequestTransition`, không đổi trạng thái X, Y.
+- [X] **T004** `[UC-F07-02]` Tạo `src/app/api/exchange-offers/[id]/reject/route.ts` (chỉ A) và `cancel/route.ts` (chỉ B): chuyển `PENDING → REJECTED / CANCELLED` qua `assertExchangeOfferTransition`, không đổi trạng thái X, Y.
 
 ### Phase 3 — Giao diện Đề nghị Trao đổi
-- [ ] **T005** `[UC-F07-01]` `[UC-F07-02]` Xây dựng trang `src/app/exchanges/page.tsx` (và alias `/exchange`): 2 tab "Đề nghị đã gửi" & "Đề nghị đã nhận", hiển thị 2 thiết bị X ↔ Y, `cashTopUp`, nút Chấp nhận / Từ chối / Hủy có `ConfirmDialog`, kèm modal chọn thiết bị Y của mình để gắn vào Action Slot TV7.
+- [X] **T005** `[UC-F07-01]` `[UC-F07-02]` Xây dựng trang `src/app/exchanges/page.tsx` (và alias `/exchange`): 2 tab "Đề nghị đã gửi" & "Đề nghị đã nhận", hiển thị 2 thiết bị X ↔ Y, `cashTopUp`, nút Chấp nhận / Từ chối / Hủy có `ConfirmDialog`, kèm modal chọn thiết bị Y của mình để gắn vào Action Slot TV7.
 
 ### Phase 4 — Kiểm thử & Truy vết (`AC` → `TC`)
-- [ ] **T006** `[TC-F07-02-01-01-1]` `[TC-F07-02-01-01-2]` `[TC-F07-02-01-02-1]` Viết test tích hợp cho `accept` (khóa 2 tin, auto-reject đề nghị/yêu cầu `PENDING` khác, rollback khi Y đã bị khóa), `reject`, `cancel` trong `tests/exchange.test.ts`.
-- [ ] **T007** `[F07]` Gắn mã `TC-F07-... [AC-F07-...]` vào toàn bộ `it(...)` trong `tests/exchange.test.ts` khớp 100% với `specs/007-exchange/spec.md`.
-- [ ] **T008** `[F07]` Đổi trạng thái các TC trong `specs/007-exchange/spec.md` sang `Pass`, chạy `npm run check`, `npm run build` và `node scripts/trace-specs.mjs`.
+- [X] **T006** `[TC-F07-02-01-01-1]` `[TC-F07-02-01-01-2]` `[TC-F07-02-01-02-1]` Viết test tích hợp cho `accept` (khóa 2 tin, auto-reject đề nghị/yêu cầu `PENDING` khác, rollback khi Y đã bị khóa), `reject`, `cancel` trong `tests/exchange.test.ts`.
+- [X] **T007** `[F07]` Gắn mã `TC-F07-... [AC-F07-...]` vào toàn bộ `it(...)` trong `tests/exchange.test.ts` khớp 100% với `specs/007-exchange/spec.md`.
+- [X] **T008** `[F07]` Đổi trạng thái các TC trong `specs/007-exchange/spec.md` sang `Pass`, chạy `npm run check`, `npm run build` và `node scripts/trace-specs.mjs`.

@@ -23,3 +23,6 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     return exchangeErrorResponse(error);
   }
 }
+
+// Giữ PATCH cho giao diện hiện có; POST là hợp đồng Sprint 2.
+export const POST = PATCH;

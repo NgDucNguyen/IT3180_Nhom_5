@@ -1,0 +1,62 @@
+# Kế hoạch kỹ thuật F07 — TV7 Sprint 2
+
+## Phạm vi thực hiện
+
+Thực hiện T001–T008: API, giao diện quản lý và modal gửi đề nghị, test và truy vết.
+
+## Kiến trúc
+
+- Next.js 16 Route Handlers, params bất đồng bộ, Prisma 6 và SQLite.
+- `src/features/exchange/service.ts`: tạo, phân trang, chấp nhận,
+  từ chối và hủy; tái sử dụng validation Sprint 1.
+- Giữ ExchangeError và ánh xạ HTTP/AuthError trong service hiện có.
+- Route chỉ xác thực bằng requireUser, đọc đầu vào rồi gọi service.
+- Dùng select tường minh, không trả passwordHash; response riêng tư no-store.
+- Không đổi schema, dependency hoặc code thành viên khác.
+
+## Tính nguyên tử
+
+- Tạo đề nghị: kiểm tra dữ liệu và trùng PENDING trong transaction.
+- Chấp nhận: đọc lại quyền/trạng thái, kiểm tra điều kiện X/Y, khóa có điều kiện
+  hai tin và kiểm tra count, cập nhật có điều kiện offer, auto-reject mọi offer
+  và yêu cầu mua PENDING khác liên quan hai tin, tạo Transaction EXCHANGE.
+- Mọi lỗi rollback; xung đột ghi SQLite trả CONFLICT để người dùng tải lại.
+- Từ chối/hủy chỉ cập nhật offer PENDING đúng quyền, không sửa tin.
+- Dùng assertExchangeOfferTransition thay cho tên assertRequestTransition
+  trong task vì helper thực tế của TV2 là assertExchangeOfferTransition.
+
+## Hợp đồng
+
+- POST /api/exchange-offers: targetListingId, offeredListingId,
+  cashTopUp mặc định 0, message tùy chọn; trả 201.
+- GET /api/exchange-offers?box=sent|received|all&page=1&limit=20:
+  mặc định sent; trả items, page, limit, total của user hiện tại.
+- POST /api/exchange-offers/[id]/accept|reject|cancel; giữ PATCH tương thích UI.
+- Giữ includeOwn=true và danh sách thiết bị của người dùng cho form đã có.
+- Phần tải lại danh sách UI đọc đủ các trang và cập nhật bộ đếm theo state mới.
+- Danh tính proposer lấy từ cookie, receiver lấy từ chủ X.
+
+## Giao diện Phase 3
+
+- Giữ hai tab gửi/nhận và tab tất cả hiện có, cập nhật số chờ theo state mới.
+- Mọi thao tác chấp nhận/từ chối/hủy dùng ConfirmDialog chung.
+- ExchangeOfferModal thuộc TV7 nhận X qua props, nạp Y qua includeOwn=true,
+  gửi POST, báo lỗi và cập nhật danh sách; tái sử dụng Modal/Select/Input/Textarea.
+- /exchanges cung cấp bộ chọn tối đa 50 tin ACTIVE nhận trao đổi mới nhất
+  của người khác; liên kết Khám phá để xem thêm. /exchange dùng cùng trang.
+- Không sửa ListingActionSlots của TV4; component TV7 sẵn sàng để TV4 import.
+- Test render server kiểm tra nội dung/quyền; test API kiểm tra danh sách Y.
+- Đã thử trình duyệt Edge headless: tạo, hủy, từ chối, chấp nhận qua alias,
+  không có Y; kiểm tra dữ liệu khóa hai tin và chụp ảnh desktop/mobile.
+
+## Kiểm thử API
+
+Vitest gọi route thật với cookie ký bằng helper TV1 và fixture DB riêng TV7.
+Kiểm tra gửi, phân trang, phân quyền, đầu vào, accept, auto-reject, rollback,
+chặn xử lý lại, reject/cancel không đổi tin. Dọn theo ID fixture, không xóa seed.
+Mỗi test có TC-F07 và AC-F07 tương ứng trong spec.
+
+## Xác minh
+
+Chạy npm run check, npm run build và node scripts/trace-specs.mjs.
+Chỉ đánh Pass các TC đã có bằng chứng chạy thành công.
