@@ -29,6 +29,8 @@ import {
  * PENDING  --Admin từ chối-->          REJECTED
  * ACTIVE   --Người bán ẩn-->           HIDDEN
  * HIDDEN   --Người bán bỏ ẩn-->         ACTIVE
+ * ACTIVE   --Người bán sửa nội dung-->  PENDING  (bắt buộc duyệt lại)
+ * HIDDEN   --Người bán sửa nội dung-->  PENDING  (tránh lách kiểm duyệt)
  * ACTIVE   --Bắt đầu giao dịch-->      IN_TRANSACTION
  * ACTIVE   --Admin ẩn-->               HIDDEN
  * IN_TRANSACTION --Hủy giao dịch-->    ACTIVE
@@ -43,6 +45,7 @@ import {
 export const LISTING_TRANSITIONS: Record<ListingStatus, ListingStatus[]> = {
   PENDING: [LISTING_STATUS.ACTIVE, LISTING_STATUS.REJECTED],
   ACTIVE: [
+    LISTING_STATUS.PENDING,
     LISTING_STATUS.IN_TRANSACTION,
     LISTING_STATUS.HIDDEN,
     LISTING_STATUS.REJECTED,
@@ -55,7 +58,7 @@ export const LISTING_TRANSITIONS: Record<ListingStatus, ListingStatus[]> = {
   SOLD: [],
   EXCHANGED: [],
   REJECTED: [LISTING_STATUS.PENDING],
-  HIDDEN: [LISTING_STATUS.ACTIVE, LISTING_STATUS.REJECTED],
+  HIDDEN: [LISTING_STATUS.PENDING, LISTING_STATUS.ACTIVE, LISTING_STATUS.REJECTED],
 };
 
 export function canTransitionListing(

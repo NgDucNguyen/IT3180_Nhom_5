@@ -213,8 +213,10 @@ stateDiagram-v2
     PENDING --> REJECTED: Admin từ chối
     REJECTED --> PENDING: Người bán sửa & gửi lại
     ACTIVE --> HIDDEN: Người bán ẩn
+    ACTIVE --> PENDING: Người bán sửa nội dung (duyệt lại)
     ACTIVE --> REJECTED: Admin gỡ tin vi phạm
     HIDDEN --> ACTIVE: Người bán bỏ ẩn
+    HIDDEN --> PENDING: Người bán sửa nội dung (duyệt lại)
     HIDDEN --> REJECTED: Admin gỡ tin vi phạm
     ACTIVE --> IN_TRANSACTION: Chấp nhận mua / trao đổi
     IN_TRANSACTION --> ACTIVE: Hủy giao dịch

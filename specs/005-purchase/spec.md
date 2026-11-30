@@ -3,7 +3,7 @@
 - **Feature ID**: `F05`
 - **Feature Folder**: `specs/005-purchase/`
 - **Owner**: TV5 (Workflow Analyst — Purchase Request Owner)
-- **Status**: Specified (Ready for Sprint 2)
+- **Status**: Implemented — 9/9 TC Pass; check/build verified on isolated seeded DB
 - **Created**: 2026-11-30
 - **Legacy SRS**: `docs/srs/module-tv5-purchase.md` (chưa tạo)
 
@@ -50,11 +50,11 @@ Cho phép người mua gửi yêu cầu mua trên tin đăng đang `ACTIVE` (mua
 
 | TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
 |---|---|---|---|---|---|---|
-| `TC-F05-01-01-01-1` | `AC-F05-01-01-01` | Happy | Gửi yêu cầu mua với `offeredPrice = 0` (đồng ý giá niêm yết) và với giá thương lượng dương | Trả `201`, tạo `PurchaseRequest` `PENDING` đúng `buyerId` của phiên | `tests/purchase.test.ts` | Planned |
-| `TC-F05-01-01-02-1` | `AC-F05-01-01-02` | Happy | Gửi yêu cầu mua mới sau khi yêu cầu trước đã `CANCELLED` hoặc `REJECTED` | Trả `201`, tạo yêu cầu `PENDING` mới | `tests/purchase.test.ts` | Planned |
-| `TC-F05-01-01-02-2` | `AC-F05-01-01-02` | Negative | Gửi yêu cầu mua trùng khi đang có `PENDING` hoặc tin đang `IN_TRANSACTION`/`HIDDEN` | Trả `409 CONFLICT` | `tests/purchase.test.ts` | Planned |
-| `TC-F05-01-01-03-1` | `AC-F05-01-01-03` | Security | Người bán tự gửi yêu cầu mua tin của chính mình hoặc Guest gọi API | Trả `403 FORBIDDEN` (tự mua) / `401 UNAUTHENTICATED` (Guest) | `tests/purchase.test.ts` | Planned |
-| `TC-F05-01-01-03-2` | `AC-F05-01-01-03` | Negative | Gửi `offeredPrice < 0`, số thập phân, vượt Int hoặc `listingId` không tồn tại | Trả `400 VALIDATION_ERROR` hoặc `404 NOT_FOUND` | `tests/purchase.test.ts` | Planned |
+| `TC-F05-01-01-01-1` | `AC-F05-01-01-01` | Happy | Gửi yêu cầu mua với `offeredPrice = 0` (đồng ý giá niêm yết) và với giá thương lượng dương | Trả `201`, tạo `PurchaseRequest` `PENDING` đúng `buyerId` của phiên | `tests/purchase.test.ts` | Pass |
+| `TC-F05-01-01-02-1` | `AC-F05-01-01-02` | Happy | Gửi yêu cầu mua mới sau khi yêu cầu trước đã `CANCELLED` hoặc `REJECTED` | Trả `201`, tạo yêu cầu `PENDING` mới | `tests/purchase.test.ts` | Pass |
+| `TC-F05-01-01-02-2` | `AC-F05-01-01-02` | Negative | Gửi yêu cầu mua trùng khi đang có `PENDING` hoặc tin đang `IN_TRANSACTION`/`HIDDEN` | Trả `409 CONFLICT` | `tests/purchase.test.ts` | Pass |
+| `TC-F05-01-01-03-1` | `AC-F05-01-01-03` | Security | Người bán tự gửi yêu cầu mua tin của chính mình hoặc Guest gọi API | Trả `403 FORBIDDEN` (tự mua) / `401 UNAUTHENTICATED` (Guest) | `tests/purchase.test.ts` | Pass |
+| `TC-F05-01-01-03-2` | `AC-F05-01-01-03` | Negative | Gửi `offeredPrice < 0`, số thập phân, vượt Int hoặc `listingId` không tồn tại | Trả `400 VALIDATION_ERROR` hoặc `404 NOT_FOUND` | `tests/purchase.test.ts` | Pass |
 
 ---
 
@@ -78,8 +78,8 @@ Cho phép người mua gửi yêu cầu mua trên tin đăng đang `ACTIVE` (mua
 
 | TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
 |---|---|---|---|---|---|---|
-| `TC-F05-02-01-01-1` | `AC-F05-02-01-01` | Happy | Lấy danh sách yêu cầu mua của tôi có lọc `status=PENDING` và phân trang `page=1&limit=20` | Trả `200`, đúng yêu cầu của phiên, có thông tin listing, không lộ `passwordHash` | `tests/purchase.test.ts` | Planned |
-| `TC-F05-02-01-02-1` | `AC-F05-02-01-02` | Negative | Guest gọi API hoặc truyền `status=INVALID` | Trả `401 UNAUTHENTICATED` hoặc `400 VALIDATION_ERROR` | `tests/purchase.test.ts` | Planned |
+| `TC-F05-02-01-01-1` | `AC-F05-02-01-01` | Happy | Lấy danh sách yêu cầu mua của tôi có lọc `status=PENDING` và phân trang `page=1&limit=20` | Trả `200`, đúng yêu cầu của phiên, có thông tin listing, không lộ `passwordHash` | `tests/purchase.test.ts` | Pass |
+| `TC-F05-02-01-02-1` | `AC-F05-02-01-02` | Negative | Guest gọi API hoặc truyền `status=INVALID` | Trả `401 UNAUTHENTICATED` hoặc `400 VALIDATION_ERROR` | `tests/purchase.test.ts` | Pass |
 
 ---
 
@@ -87,7 +87,7 @@ Cho phép người mua gửi yêu cầu mua trên tin đăng đang `ACTIVE` (mua
 
 - **Actor**: Registered User (Chủ yêu cầu mua)
 - **Tiền điều kiện**: Yêu cầu mua tồn tại, thuộc user hiện tại và đang ở trạng thái `PENDING`.
-- **Luồng chính**: Bấm "Hủy yêu cầu" → gọi `PATCH /api/purchase-requests/[id]/cancel` → kiểm tra ownership và `assertRequestTransition(PENDING, CANCELLED)` → cập nhật `CANCELLED` → trả `200`.
+- **Luồng chính**: Bấm "Hủy yêu cầu" → gọi `PATCH /api/purchase-requests/[id]/cancel` → kiểm tra ownership và `assertPurchaseRequestTransition(PENDING, CANCELLED)` → cập nhật `CANCELLED` → trả `200`.
 - **Luồng ngoại lệ**: Sai chủ yêu cầu (`403`), không tồn tại (`404`), yêu cầu đã `ACCEPTED`/`REJECTED`/`CANCELLED` (`409`).
 
 #### US-F05-03-01: Hủy yêu cầu mua khi người bán chưa xử lý (Priority: P1)
@@ -96,15 +96,15 @@ Cho phép người mua gửi yêu cầu mua trên tin đăng đang `ACTIVE` (mua
 
 **Acceptance Criteria (AC):**
 
-- **AC-F05-03-01-01**: **Given** chủ yêu cầu hủy `PurchaseRequest` đang `PENDING`, **When** gọi `PATCH /api/purchase-requests/[id]/cancel`, **Then** chuyển trạng thái sang `CANCELLED` qua `assertRequestTransition` và trả `200`.
+- **AC-F05-03-01-01**: **Given** chủ yêu cầu hủy `PurchaseRequest` đang `PENDING`, **When** gọi `PATCH /api/purchase-requests/[id]/cancel`, **Then** chuyển trạng thái sang `CANCELLED` qua `assertPurchaseRequestTransition` và trả `200`.
 - **AC-F05-03-01-02**: **Given** yêu cầu đã `ACCEPTED`/`REJECTED`/`CANCELLED`, thuộc người khác hoặc không tồn tại, **When** gọi hủy, **Then** trả `409 CONFLICT`, `403 FORBIDDEN` hoặc `404 NOT_FOUND`.
 
 **Test Cases (TC) từ AC:**
 
 | TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
 |---|---|---|---|---|---|---|
-| `TC-F05-03-01-01-1` | `AC-F05-03-01-01` | Happy | Chủ yêu cầu hủy `PurchaseRequest` đang `PENDING` | Trả `200`, `status === "CANCELLED"` | `tests/purchase.test.ts` | Planned |
-| `TC-F05-03-01-02-1` | `AC-F05-03-01-02` | Negative | Hủy yêu cầu đã `ACCEPTED` hoặc hủy yêu cầu của người khác | Trả `409 CONFLICT` hoặc `403 FORBIDDEN` | `tests/purchase.test.ts` | Planned |
+| `TC-F05-03-01-01-1` | `AC-F05-03-01-01` | Happy | Chủ yêu cầu hủy `PurchaseRequest` đang `PENDING` | Trả `200`, `status === "CANCELLED"` | `tests/purchase.test.ts` | Pass |
+| `TC-F05-03-01-02-1` | `AC-F05-03-01-02` | Negative | Hủy yêu cầu đã `ACCEPTED` hoặc hủy yêu cầu của người khác | Trả `409 CONFLICT` hoặc `403 FORBIDDEN` | `tests/purchase.test.ts` | Pass |
 
 ---
 
@@ -112,7 +112,12 @@ Cho phép người mua gửi yêu cầu mua trên tin đăng đang `ACTIVE` (mua
 
 - **API Endpoints**: `POST /api/purchase-requests`, `GET /api/purchase-requests`, `PATCH /api/purchase-requests/[id]/cancel`.
 - **UI Routes**: `/buyer/requests`, `/my-requests`, Action Slot `data-slot="tv5-purchase-action"` trên `/listings/[id]`.
-- **State Machine**: `PENDING → CANCELLED` (dùng `assertRequestTransition` từ `src/lib/listing-state.ts`).
+- **UI bàn giao TV5**: trang quản lý hỗ trợ lọc/phân trang trên URL, xác nhận hủy,
+  trạng thái rỗng/lỗi và gửi lại; `PurchaseRequestButton` + `PurchaseRequestForm`
+  sẵn sàng để TV4 gắn vào Action Slot. Không sửa `ListingActionSlots.tsx` thuộc TV4.
+- **Kiểm chứng UI**: smoke test HTTP kiểm tra render trang/alias/bộ lọc/phân trang/hủy.
+  Chưa tự động kiểm tra click modal hoặc responsive bằng trình duyệt vì browser host không khả dụng.
+- **State Machine**: `PENDING → CANCELLED` (dùng `assertPurchaseRequestTransition` từ `src/lib/listing-state.ts`).
 
 ---
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Button,
   Card,
@@ -9,59 +9,84 @@ import {
   EmptyState,
   PriceText,
   StatusBadge,
+  Select,
   resolveListingImages,
 } from "@/components/ui";
-import { EXCHANGE_OFFER_STATUS, ROLES } from "@/lib/constants";
+import { EXCHANGE_OFFER_STATUS, LISTING_STATUS, ROLES } from "@/lib/constants";
 import type { ExchangeOfferDTO } from "@/features/exchange/service";
+import { ExchangeOfferModal, type ExchangeTarget } from "./ExchangeOfferModal";
 
 export interface ExchangesWorkspaceProps {
   currentUserId: string;
   currentUserRole: string;
   initialOffers: ExchangeOfferDTO[];
+  exchangeTargets?: ExchangeTarget[];
 }
 
 export function ExchangesWorkspace({
   currentUserId,
   currentUserRole,
   initialOffers,
+  exchangeTargets = [],
 }: ExchangesWorkspaceProps) {
-  const pendingReceivedCount = initialOffers.filter(
+  const initialPendingCount = initialOffers.filter(
     (offer) =>
       offer.receiverId === currentUserId &&
       offer.status === EXCHANGE_OFFER_STATUS.PENDING,
   ).length;
 
   const [tab, setTab] = useState<"all" | "received" | "sent">(
-    pendingReceivedCount > 0 ? "received" : "all",
+    initialPendingCount > 0 ? "received" : "sent",
   );
   const [offers, setOffers] = useState<ExchangeOfferDTO[]>(initialOffers);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmState, setConfirmState] = useState<{
     id: string;
-    action: "reject" | "cancel";
+    action: "accept" | "reject" | "cancel";
   } | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [selectedTargetId, setSelectedTargetId] = useState(exchangeTargets[0]?.id ?? "");
+  const [createOpen, setCreateOpen] = useState(false);
+  const acting = useRef(false);
+  const availableTargets = exchangeTargets.filter((target) => !offers.some((offer) =>
+    (offer.targetListingId === target.id && offer.targetListing.status !== LISTING_STATUS.ACTIVE) ||
+    (offer.offeredListingId === target.id && offer.offeredListing.status !== LISTING_STATUS.ACTIVE)));
+  const selectedTarget = availableTargets.find((target) => target.id === selectedTargetId) ?? availableTargets[0];
+  const pendingReceivedCount = offers.filter((offer) =>
+    offer.receiverId === currentUserId && offer.status === EXCHANGE_OFFER_STATUS.PENDING).length;
 
   async function refreshOffers() {
-    const response = await fetch("/api/exchange-offers", {
-      credentials: "same-origin",
-      cache: "no-store",
-    });
-    if (response.ok) {
-      const body = (await response.json()) as { data?: ExchangeOfferDTO[] };
-      if (body.data) setOffers(body.data);
-    }
+    // Đọc đủ các trang để giữ cả đề nghị gửi và nhận khi API có phân trang.
+    const refreshed: ExchangeOfferDTO[] = [];
+    let page = 1;
+    let total = 0;
+    do {
+      const response = await fetch(`/api/exchange-offers?box=all&page=${page}&limit=100`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error("Không thể tải lại đề nghị trao đổi.");
+      const body = (await response.json()) as {
+        data: { items: ExchangeOfferDTO[]; total: number };
+      };
+      refreshed.push(...body.data.items);
+      total = body.data.total;
+      page += 1;
+      if (body.data.items.length === 0) break;
+    } while (refreshed.length < total);
+    setOffers(refreshed);
   }
 
   async function handleAccept(offerId: string) {
-    if (busyId) return;
+    if (acting.current) return;
+    acting.current = true;
     setBusyId(offerId);
     setError("");
     setNotice("");
     try {
       const response = await fetch(`/api/exchange-offers/${offerId}/accept`, {
-        method: "PATCH",
+        method: "POST",
         credentials: "same-origin",
       });
       const body = (await response.json()) as {
@@ -72,19 +97,27 @@ export function ExchangesWorkspace({
         setError(body.error?.message ?? "Không thể chấp nhận đề nghị trao đổi.");
         return;
       }
-      await refreshOffers();
+      setConfirmState(null);
       setNotice(
         "Đã chấp nhận trao đổi! Cả 2 thiết bị đã chuyển sang IN_TRANSACTION — hãy vào Đơn bán & Giao dịch để xác nhận hoàn tất 2 chiều.",
       );
+      try { await refreshOffers(); }
+      catch { setError("Đã chấp nhận trao đổi nhưng chưa tải lại được danh sách. Vui lòng tải lại trang."); }
     } catch {
       setError("Không thể kết nối máy chủ.");
     } finally {
+      acting.current = false;
       setBusyId(null);
     }
   }
 
   async function handleConfirmedAction() {
-    if (!confirmState || busyId) return;
+    if (!confirmState || acting.current) return;
+    if (confirmState.action === "accept") {
+      await handleAccept(confirmState.id);
+      return;
+    }
+    acting.current = true;
     setBusyId(confirmState.id);
     setError("");
     setNotice("");
@@ -92,7 +125,7 @@ export function ExchangesWorkspace({
       const response = await fetch(
         `/api/exchange-offers/${confirmState.id}/${confirmState.action}`,
         {
-          method: "PATCH",
+          method: "POST",
           credentials: "same-origin",
         },
       );
@@ -121,6 +154,7 @@ export function ExchangesWorkspace({
     } catch {
       setError("Không thể kết nối máy chủ.");
     } finally {
+      acting.current = false;
       setBusyId(null);
     }
   }
@@ -152,11 +186,24 @@ export function ExchangesWorkspace({
         </div>
       )}
 
+      <Card className="space-y-3 rounded-2xl p-4">
+        <h2 className="font-bold text-slate-900">Tạo đề nghị trao đổi</h2>
+        <p className="text-sm text-slate-600">Chọn trong 50 thiết bị nhận trao đổi mới nhất, sau đó chọn thiết bị của bạn để gửi đề nghị.</p>
+        <Select id="exchange-target-listing" label="Thiết bị mục tiêu X" value={selectedTarget?.id ?? ""}
+          onChange={(event) => setSelectedTargetId(event.target.value)} disabled={Boolean(busyId) || createOpen}
+          options={availableTargets.map((target) => ({ value: target.id, label: target.title }))}
+          placeholder="Chưa có thiết bị nhận trao đổi" />
+        <Button type="button" disabled={!selectedTarget || Boolean(busyId)} onClick={() => setCreateOpen(true)}>
+          Chọn thiết bị Y và gửi đề nghị
+        </Button>
+      </Card>
+
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1">
+        <div role="tablist" aria-label="Hộp đề nghị trao đổi" className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1">
           <button
             type="button"
             onClick={() => setTab("all")}
+            role="tab" aria-selected={tab === "all"}
             className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
               tab === "all"
                 ? "bg-indigo-600 text-white"
@@ -168,13 +215,14 @@ export function ExchangesWorkspace({
           <button
             type="button"
             onClick={() => setTab("received")}
+            role="tab" aria-selected={tab === "received"}
             className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
               tab === "received"
                 ? "bg-indigo-600 text-white"
                 : "text-slate-600 hover:bg-slate-50"
             }`}
           >
-            Đã nhận ({receivedOffers.length})
+            Đề nghị đã nhận ({receivedOffers.length})
             {pendingReceivedCount > 0 && (
               <span className="ml-1.5 rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-950">
                 {pendingReceivedCount}
@@ -184,13 +232,14 @@ export function ExchangesWorkspace({
           <button
             type="button"
             onClick={() => setTab("sent")}
+            role="tab" aria-selected={tab === "sent"}
             className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
               tab === "sent"
                 ? "bg-indigo-600 text-white"
                 : "text-slate-600 hover:bg-slate-50"
             }`}
           >
-            Đã gửi ({sentOffers.length})
+            Đề nghị đã gửi ({sentOffers.length})
           </button>
         </div>
 
@@ -384,8 +433,8 @@ export function ExchangesWorkspace({
                       <>
                         <Button
                           size="sm"
-                          disabled={busyId === offer.id}
-                          onClick={() => handleAccept(offer.id)}
+                          disabled={Boolean(busyId)}
+                          onClick={() => { setError(""); setConfirmState({ id: offer.id, action: "accept" }); }}
                         >
                           {busyId === offer.id
                             ? "Đang xử lý..."
@@ -394,9 +443,9 @@ export function ExchangesWorkspace({
                         <Button
                           size="sm"
                           variant="danger"
-                          disabled={busyId === offer.id}
+                          disabled={Boolean(busyId)}
                           onClick={() =>
-                            setConfirmState({ id: offer.id, action: "reject" })
+                            { setError(""); setConfirmState({ id: offer.id, action: "reject" }); }
                           }
                         >
                           Từ chối
@@ -408,9 +457,9 @@ export function ExchangesWorkspace({
                       <Button
                         size="sm"
                         variant="secondary"
-                        disabled={busyId === offer.id}
+                        disabled={Boolean(busyId)}
                         onClick={() =>
-                          setConfirmState({ id: offer.id, action: "cancel" })
+                          { setError(""); setConfirmState({ id: offer.id, action: "cancel" }); }
                         }
                       >
                         Hủy đề nghị
@@ -436,23 +485,35 @@ export function ExchangesWorkspace({
       <ConfirmDialog
         open={confirmState !== null}
         title={
-          confirmState?.action === "reject"
+          confirmState?.action === "accept" ? "Chấp nhận trao đổi thiết bị?" : confirmState?.action === "reject"
             ? "Từ chối đề nghị trao đổi?"
             : "Hủy đề nghị trao đổi?"
         }
         description={
-          confirmState?.action === "reject"
+          confirmState?.action === "accept"
+            ? "Cả hai thiết bị sẽ được giữ chỗ cho giao dịch này. Các đề nghị cạnh tranh đang chờ sẽ bị từ chối."
+            : confirmState?.action === "reject"
             ? "Đề nghị trao đổi này sẽ chuyển sang trạng thái REJECTED."
             : "Đề nghị trao đổi sẽ bị hủy và không thể khôi phục."
         }
         confirmLabel={
-          confirmState?.action === "reject" ? "Xác nhận từ chối" : "Hủy đề nghị"
+          confirmState?.action === "accept" ? "Xác nhận trao đổi" : confirmState?.action === "reject" ? "Xác nhận từ chối" : "Hủy đề nghị"
         }
         confirmVariant={confirmState?.action === "reject" ? "danger" : "primary"}
         isLoading={Boolean(confirmState && busyId === confirmState.id)}
         onConfirm={handleConfirmedAction}
-        onClose={() => setConfirmState(null)}
-      />
+        onClose={() => { if (!acting.current) setConfirmState(null); }}
+      >
+        {error && <p role="alert" className="text-rose-700">{error}</p>}
+      </ConfirmDialog>
+      {selectedTarget && <ExchangeOfferModal open={createOpen} targetListing={selectedTarget}
+        onClose={() => setCreateOpen(false)} onCreated={async () => {
+          setNotice("Đã gửi đề nghị trao đổi thành công.");
+          setTab("sent");
+          setError("");
+          try { await refreshOffers(); }
+          catch { setError("Đề nghị đã được gửi nhưng danh sách chưa tải lại được. Vui lòng tải lại trang."); }
+        }} />}
     </div>
   );
 }

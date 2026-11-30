@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Button,
   Input,
@@ -12,7 +12,7 @@ import {
   formatPriceVnd,
   type SelectOption,
 } from "@/components/ui";
-import { AddToCartButton, useAppSession } from "@/features/cart";
+import { useAppSession } from "@/features/cart";
 import { ROLES } from "@/lib/constants";
 
 const REPORT_REASON_OPTIONS: SelectOption[] = [
@@ -32,6 +32,18 @@ export interface ListingActionSlotsProps {
   isAvailableForDeal: boolean;
   sellerId?: string;
   sellerName: string;
+  /** Action Slot tùy biến từ TV5 (Yêu cầu mua) */
+  purchaseSlot?: ReactNode;
+  /** Handler tùy biến từ TV5 khi bấm gửi yêu cầu mua */
+  onPurchaseAction?: () => void;
+  /** Action Slot tùy biến từ TV7 (Đề nghị trao đổi) */
+  exchangeSlot?: ReactNode;
+  /** Handler tùy biến từ TV7 khi bấm đề nghị trao đổi */
+  onExchangeAction?: () => void;
+  /** Action Slot tùy biến từ TV8 (Báo cáo vi phạm) */
+  reportSlot?: ReactNode;
+  /** Handler tùy biến từ TV8 khi bấm báo cáo vi phạm */
+  onReportAction?: () => void;
 }
 
 type ActiveSlotModal = "purchase" | "exchange" | "report" | null;
@@ -58,11 +70,23 @@ export function ListingActionSlots({
   isAvailableForDeal,
   sellerId,
   sellerName,
+  purchaseSlot,
+  onPurchaseAction,
+  exchangeSlot,
+  onExchangeAction,
+  reportSlot,
+  onReportAction,
 }: ListingActionSlotsProps) {
   const router = useRouter();
-  const { user } = useAppSession();
+  const { user, authLoading, cartListingIds, addToCart, removeFromCart } =
+    useAppSession();
 
   const [activeSlot, setActiveSlot] = useState<ActiveSlotModal>(null);
+  const [cartPending, setCartPending] = useState(false);
+  const [cartNotice, setCartNotice] = useState<{
+    tone: "info" | "error" | "auth";
+    message: string;
+  } | null>(null);
   const [offeredPriceInput, setOfferedPriceInput] = useState<string>(
     String(price),
   );
@@ -85,6 +109,46 @@ export function ListingActionSlots({
 
   const isOwnListing = Boolean(user && sellerId && user.id === sellerId);
   const isSeller = user?.role === ROLES.SELLER;
+  const inCart = cartListingIds.has(listingId);
+
+  async function handleToggleCart() {
+    if (cartPending || !isAvailableForDeal || isOwnListing) return;
+    setCartPending(true);
+    setCartNotice(null);
+
+    // Gọi API /api/cart (POST/DELETE); nếu Guest chưa đăng nhập server trả 401 UNAUTHENTICATED
+    const result = inCart
+      ? await removeFromCart(listingId)
+      : await addToCart(listingId);
+
+    setCartPending(false);
+
+    if (result.unauthenticated) {
+      setCartNotice({
+        tone: "auth",
+        message:
+          result.message ||
+          "Vui lòng đăng nhập để lưu thiết bị vào giỏ / danh sách quan tâm.",
+      });
+      return;
+    }
+
+    if (!result.ok) {
+      setCartNotice({
+        tone: "error",
+        message:
+          result.message || "Không thể cập nhật giỏ / danh sách quan tâm.",
+      });
+      return;
+    }
+
+    setCartNotice({
+      tone: "info",
+      message: inCart
+        ? "Đã gỡ thiết bị khỏi danh sách quan tâm."
+        : "Đã lưu thiết bị vào giỏ / danh sách quan tâm.",
+    });
+  }
 
   useEffect(() => {
     if (activeSlot !== "exchange" || !user) return;
@@ -113,6 +177,18 @@ export function ListingActionSlots({
   }, [activeSlot, user]);
 
   function openModal(slot: ActiveSlotModal) {
+    if (slot === "purchase" && onPurchaseAction) {
+      onPurchaseAction();
+      return;
+    }
+    if (slot === "exchange" && onExchangeAction) {
+      onExchangeAction();
+      return;
+    }
+    if (slot === "report" && onReportAction) {
+      onReportAction();
+      return;
+    }
     if (!user) {
       router.push("/login");
       return;
@@ -240,13 +316,100 @@ export function ListingActionSlots({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
-        <AddToCartButton
-          listingId={listingId}
-          sellerId={sellerId}
-          disabled={!isAvailableForDeal}
-          variant="detail"
-        />
+      {/* Giỏ hàng / Danh sách quan tâm (US-F04-04-01) */}
+      <div
+        data-slot="tv4-cart-action"
+        data-saved={inCart ? "true" : "false"}
+        className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+            Giỏ / Danh sách quan tâm
+          </span>
+          {isOwnListing ? (
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+              Tin của bạn
+            </span>
+          ) : inCart ? (
+            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+              ✓ Đã lưu
+            </span>
+          ) : (
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+              Chưa lưu
+            </span>
+          )}
+        </div>
+
+        {isOwnListing ? (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs font-medium text-slate-600">
+            Đây là thiết bị do chính bạn đăng bán.
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant={inCart ? "secondary" : "outline"}
+              size="md"
+              fullWidth={!inCart}
+              disabled={cartPending || !isAvailableForDeal}
+              onClick={() => void handleToggleCart()}
+              className={inCart ? "flex-1" : ""}
+              aria-pressed={inCart}
+            >
+              <span aria-hidden>{inCart ? "✓" : "🛒"}</span>
+              <span>
+                {cartPending
+                  ? "Đang cập nhật..."
+                  : inCart
+                    ? "Đã lưu trong giỏ (Bấm để bỏ)"
+                    : "Lưu vào giỏ / Danh sách quan tâm"}
+              </span>
+            </Button>
+
+            {inCart && (
+              <Link
+                href="/cart"
+                className="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500"
+              >
+                Xem giỏ hàng →
+              </Link>
+            )}
+          </div>
+        )}
+
+        {!authLoading && !user && !cartNotice && !isOwnListing && (
+          <p className="text-[11px] text-slate-500">
+            Đăng nhập tài khoản để lưu thiết bị vào danh sách quan tâm và xem lại
+            bất cứ lúc nào.
+          </p>
+        )}
+
+        {cartNotice && cartNotice.tone === "auth" && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+          >
+            <span>⚠️ {cartNotice.message}</span>
+            <Link
+              href="/login"
+              className="font-bold text-indigo-700 underline hover:text-indigo-900"
+            >
+              Đăng nhập ngay →
+            </Link>
+          </div>
+        )}
+
+        {cartNotice && cartNotice.tone === "error" && (
+          <p role="alert" className="text-xs font-medium text-rose-600">
+            {cartNotice.message}
+          </p>
+        )}
+
+        {cartNotice && cartNotice.tone === "info" && (
+          <p role="status" className="text-xs font-medium text-emerald-700">
+            ✓ {cartNotice.message}
+          </p>
+        )}
       </div>
 
       {successNotice && (
@@ -288,58 +451,72 @@ export function ListingActionSlots({
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col justify-between rounded-xl border border-indigo-200 bg-white p-3.5 shadow-2xs">
-              <div>
-                <span className="text-xs font-bold text-indigo-950">
-                  🛒 Mua trực tiếp
-                </span>
-                <p className="mt-1 text-[11px] text-slate-600">
-                  Đề xuất giá mua hoặc đồng ý mức giá niêm yết{" "}
-                  <strong>{formatPriceVnd(price)}</strong>.
-                </p>
-              </div>
+            {/* ACTION SLOT 1: TV5 — Yêu cầu mua */}
+            <div
+              data-slot="tv5-purchase-action"
+              className="flex flex-col justify-between rounded-xl border border-indigo-200 bg-white p-3.5 shadow-2xs"
+            >
+              {purchaseSlot ?? (
+                <>
+                  <div>
+                    <span className="text-xs font-bold text-indigo-950">
+                      🛒 Mua trực tiếp
+                    </span>
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      Đề xuất giá mua hoặc đồng ý mức giá niêm yết{" "}
+                      <strong>{formatPriceVnd(price)}</strong>.
+                    </p>
+                  </div>
 
-              <Button
-                variant="primary"
-                size="md"
-                fullWidth
-                disabled={!isAvailableForDeal}
-                onClick={() => openModal("purchase")}
-                className="mt-3"
-              >
-                <span>Gửi yêu cầu mua</span>
-              </Button>
+                  <Button
+                    variant="primary"
+                    size="md"
+                    fullWidth
+                    disabled={!isAvailableForDeal}
+                    onClick={() => openModal("purchase")}
+                    className="mt-3"
+                  >
+                    <span>Gửi yêu cầu mua</span>
+                  </Button>
+                </>
+              )}
             </div>
 
+            {/* ACTION SLOT 2: TV7 — Đề nghị trao đổi */}
             <div
+              data-slot="tv7-exchange-action"
               className={`flex flex-col justify-between rounded-xl border p-3.5 shadow-2xs ${
                 allowExchange
                   ? "border-violet-200 bg-white"
                   : "border-slate-200 bg-slate-100/70"
               }`}
             >
-              <div>
-                <span className="text-xs font-bold text-violet-950">
-                  🔄 Đổi máy (Trade-in)
-                </span>
-                <p className="mt-1 text-[11px] text-slate-600">
-                  {allowExchange
-                    ? exchangePreference ||
-                      "Chủ Shop chấp nhận đổi thiết bị khác kèm bù trừ tiền."
-                    : "Shop hiện chỉ bán thẳng, không bật nhận trao đổi cho tin này."}
-                </p>
-              </div>
+              {exchangeSlot ?? (
+                <>
+                  <div>
+                    <span className="text-xs font-bold text-violet-950">
+                      🔄 Đổi máy (Trade-in)
+                    </span>
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      {allowExchange
+                        ? exchangePreference ||
+                          "Chủ Shop chấp nhận đổi thiết bị khác kèm bù trừ tiền."
+                        : "Shop hiện chỉ bán thẳng, không bật nhận trao đổi cho tin này."}
+                    </p>
+                  </div>
 
-              <Button
-                variant="exchange"
-                size="md"
-                fullWidth
-                disabled={!isAvailableForDeal || !allowExchange}
-                onClick={() => openModal("exchange")}
-                className="mt-3"
-              >
-                <span>Đề nghị trao đổi thiết bị</span>
-              </Button>
+                  <Button
+                    variant="exchange"
+                    size="md"
+                    fullWidth
+                    disabled={!isAvailableForDeal || !allowExchange}
+                    onClick={() => openModal("exchange")}
+                    className="mt-3"
+                  >
+                    <span>Đề nghị trao đổi thiết bị</span>
+                  </Button>
+                </>
+              )}
             </div>
           </div>
 
@@ -352,23 +529,31 @@ export function ListingActionSlots({
         </div>
       )}
 
+      {/* ACTION SLOT 3: TV8 — Báo cáo tin vi phạm */}
       {!isOwnListing && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <div className="flex items-center gap-2 text-xs text-slate-600">
-            <span aria-hidden>🛡️</span>
-            <span>
-              Phát hiện thông tin sai lệch, hàng giả hoặc dấu hiệu lừa đảo?
-            </span>
-          </div>
+        <div
+          data-slot="tv8-report-action"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3"
+        >
+          {reportSlot ?? (
+            <>
+              <div className="flex items-center gap-2 text-xs text-slate-600">
+                <span aria-hidden>🛡️</span>
+                <span>
+                  Phát hiện thông tin sai lệch, hàng giả hoặc dấu hiệu lừa đảo?
+                </span>
+              </div>
 
-          <button
-            type="button"
-            onClick={() => openModal("report")}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
-          >
-            <span aria-hidden>🚩</span>
-            <span>Báo cáo tin vi phạm</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => openModal("report")}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
+              >
+                <span aria-hidden>🚩</span>
+                <span>Báo cáo tin vi phạm</span>
+              </button>
+            </>
+          )}
         </div>
       )}
 
