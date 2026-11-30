@@ -12,13 +12,13 @@
 | Tổng số Acceptance Criteria (AC) | **73** |
 | Tổng số Test Case (TC) | **85** |
 | Độ phủ AC → TC trong Spec | **73/73 (100%)** |
-| Mã TC đã gắn trực tiếp trong Vitest | **40/85 (47%)** |
+| Mã TC đã gắn trực tiếp trong Vitest | **54/85 (64%)** |
 
 ## 2. Thống kê theo từng Chức năng
 
 | Feature | Tên chức năng | Owner | UC | US | AC | TC | TC gắn Vitest | Spec |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| `F01` | Xác thực & Hồ sơ người dùng | TV1 (PM / Scrum Master — Auth Owner) | 4 | 5 | 13 | 14 | 0/14 | [001-auth/spec.md](001-auth/spec.md) |
+| `F01` | Xác thực & Hồ sơ người dùng | TV1 (PM / Scrum Master — Auth Owner) | 4 | 5 | 13 | 14 | 14/14 | [001-auth/spec.md](001-auth/spec.md) |
 | `F02` | Nền tảng, Danh mục & Thương hiệu | TV2 (System / DB Architect — Base Setup & Catalog Owner) | 4 | 4 | 9 | 9 | 9/9 | [002-catalog/spec.md](002-catalog/spec.md) |
 | `F03` | Đăng tin & Quản lý tin bán | TV3 (BA Lead — Listing Owner) | 4 | 4 | 8 | 9 | 0/9 | [003-listing/spec.md](003-listing/spec.md) |
 | `F04` | Khám phá, Tìm kiếm, Lọc & UI Kit | TV4 (UI/UX Lead — Discovery & Shared UI Owner) | 4 | 4 | 8 | 8 | 8/8 | [004-discovery/spec.md](004-discovery/spec.md) |
@@ -31,20 +31,20 @@
 
 | Feature | UC | US | AC | TC | Loại | Kịch bản kiểm thử | File Test | Vị trí trong Vitest | Trạng thái |
 |---|---|---|---|---|---|---|---|---|---|
-| `F01` | `UC-F01-01` | `US-F01-01-01` | `AC-F01-01-01-01` | `TC-F01-01-01-01-1` | Happy | Đăng ký với email, password ≥ 8 ký tự, fullName, phone hợp lệ | `tests/auth.test.ts` | *(chưa gắn ID)* | Pass |
-| `F01` | `UC-F01-01` | `US-F01-01-01` | `AC-F01-01-01-02` | `TC-F01-01-01-02-1` | Negative | Đăng ký lại với email đã tồn tại (khác chữ hoa/thường) | `tests/auth.test.ts` | *(chưa gắn ID)* | Pass |
-| `F01` | `UC-F01-01` | `US-F01-01-01` | `AC-F01-01-01-03` | `TC-F01-01-01-03-1` | Negative | Đăng ký với mật khẩu < 8 ký tự, > 72 byte hoặc email/phone sai | `tests/auth.test.ts` | *(chưa gắn ID)* | Pass |
-| `F01` | `UC-F01-01` | `US-F01-01-01` | `AC-F01-01-01-03` | `TC-F01-01-01-03-2` | Security | Gửi kèm `role: "ADMIN"` trong payload đăng ký | `tests/auth.test.ts` | *(chưa gắn ID)* | Pass |
-| `F01` | `UC-F01-02` | `US-F01-02-01` | `AC-F01-02-01-01` | `TC-F01-02-01-01-1` | Happy | Đăng nhập bằng tài khoản `ACTIVE` hợp lệ | `tests/auth.test.ts` | *(chưa gắn ID)* | Pass |
-| `F01` | `UC-F01-02` | `US-F01-02-01` | `AC-F01-02-01-02` | `TC-F01-02-01-02-1` | Negative | Đăng nhập với mật khẩu sai hoặc email không tồn tại | `tests/auth.test.ts` | *(chưa gắn ID)* | Pass |
-| `F01` | `UC-F01-02` | `US-F01-02-01` | `AC-F01-02-01-03` | `TC-F01-02-01-03-1` | Negative | Đăng nhập vào tài khoản đang `LOCKED` | `tests/auth.test.ts` | *(chưa gắn ID)* | Pass |
-| `F01` | `UC-F01-03` | `US-F01-03-01` | `AC-F01-03-01-01` | `TC-F01-03-01-01-1` | Happy | Gọi `POST /api/auth/logout` | `tests/auth.test.ts` | *(chưa gắn ID)* | Pass |
-| `F01` | `UC-F01-03` | `US-F01-03-01` | `AC-F01-03-01-02` | `TC-F01-03-01-02-1` | Security | Gửi `POST /api/auth/logout` với header `Origin` khác host | `tests/auth.test.ts` | *(chưa gắn ID)* | Pass |
-| `F01` | `UC-F01-04` | `US-F01-04-01` | `AC-F01-04-01-01` | `TC-F01-04-01-01-1` | Happy | Gọi `GET /api/auth/me` với cookie hợp lệ | `tests/auth.test.ts` | *(chưa gắn ID)* | Pass |
-| `F01` | `UC-F01-04` | `US-F01-04-01` | `AC-F01-04-01-02` | `TC-F01-04-01-02-1` | Negative | Gọi `GET /api/auth/me` không cookie / JWT hỏng | `tests/auth.test.ts` | *(chưa gắn ID)* | Pass |
-| `F01` | `UC-F01-04` | `US-F01-04-01` | `AC-F01-04-01-03` | `TC-F01-04-01-03-1` | Security | User thường gọi `requireAdmin` hoặc user bị `LOCKED` dùng cookie cũ | `tests/auth.test.ts` | *(chưa gắn ID)* | Pass |
-| `F01` | `UC-F01-04` | `US-F01-04-02` | `AC-F01-04-02-01` | `TC-F01-04-02-01-1` | Happy | User `ACTIVE` cập nhật `fullName`, `phone`, `avatarUrl` hợp lệ | `tests/auth.test.ts` | *(chưa gắn ID)* | Planned |
-| `F01` | `UC-F01-04` | `US-F01-04-02` | `AC-F01-04-02-02` | `TC-F01-04-02-02-1` | Negative/Security | Guest gọi cập nhật, hoặc gửi `fullName` quá ngắn / `phone` sai / `role: "ADMIN"` | `tests/auth.test.ts` | *(chưa gắn ID)* | Planned |
+| `F01` | `UC-F01-01` | `US-F01-01-01` | `AC-F01-01-01-01` | `TC-F01-01-01-01-1` | Happy | Đăng ký với email, password ≥ 8 ký tự, fullName, phone hợp lệ | `tests/auth.test.ts` | `tests/auth.test.ts:178` | Pass |
+| `F01` | `UC-F01-01` | `US-F01-01-01` | `AC-F01-01-01-02` | `TC-F01-01-01-02-1` | Negative | Đăng ký lại với email đã tồn tại (khác chữ hoa/thường) | `tests/auth.test.ts` | `tests/auth.test.ts:220` | Pass |
+| `F01` | `UC-F01-01` | `US-F01-01-01` | `AC-F01-01-01-03` | `TC-F01-01-01-03-1` | Negative | Đăng ký với mật khẩu < 8 ký tự, > 72 byte hoặc email/phone sai | `tests/auth.test.ts` | `tests/auth.test.ts:235` | Pass |
+| `F01` | `UC-F01-01` | `US-F01-01-01` | `AC-F01-01-01-03` | `TC-F01-01-01-03-2` | Security | Gửi kèm `role: "ADMIN"` trong payload đăng ký | `tests/auth.test.ts` | `tests/auth.test.ts:202` | Pass |
+| `F01` | `UC-F01-02` | `US-F01-02-01` | `AC-F01-02-01-01` | `TC-F01-02-01-01-1` | Happy | Đăng nhập bằng tài khoản `ACTIVE` hợp lệ | `tests/auth.test.ts` | `tests/auth.test.ts:265` | Pass |
+| `F01` | `UC-F01-02` | `US-F01-02-01` | `AC-F01-02-01-02` | `TC-F01-02-01-02-1` | Negative | Đăng nhập với mật khẩu sai hoặc email không tồn tại | `tests/auth.test.ts` | `tests/auth.test.ts:272` | Pass |
+| `F01` | `UC-F01-02` | `US-F01-02-01` | `AC-F01-02-01-03` | `TC-F01-02-01-03-1` | Negative | Đăng nhập vào tài khoản đang `LOCKED` | `tests/auth.test.ts` | `tests/auth.test.ts:316` | Pass |
+| `F01` | `UC-F01-03` | `US-F01-03-01` | `AC-F01-03-01-01` | `TC-F01-03-01-01-1` | Happy | Gọi `POST /api/auth/logout` | `tests/auth.test.ts` | `tests/auth.test.ts:361` | Pass |
+| `F01` | `UC-F01-03` | `US-F01-03-01` | `AC-F01-03-01-02` | `TC-F01-03-01-02-1` | Security | Gửi `POST /api/auth/logout` với header `Origin` khác host | `tests/auth.test.ts` | `tests/auth.test.ts:336` | Pass |
+| `F01` | `UC-F01-04` | `US-F01-04-01` | `AC-F01-04-01-01` | `TC-F01-04-01-01-1` | Happy | Gọi `GET /api/auth/me` với cookie hợp lệ | `tests/auth.test.ts` | `tests/auth.test.ts:284` | Pass |
+| `F01` | `UC-F01-04` | `US-F01-04-01` | `AC-F01-04-01-02` | `TC-F01-04-01-02-1` | Negative | Gọi `GET /api/auth/me` không cookie / JWT hỏng | `tests/auth.test.ts` | `tests/auth.test.ts:291` | Pass |
+| `F01` | `UC-F01-04` | `US-F01-04-01` | `AC-F01-04-01-03` | `TC-F01-04-01-03-1` | Security | User thường gọi `requireAdmin` hoặc user bị `LOCKED` dùng cookie cũ | `tests/auth.test.ts` | `tests/auth.test.ts:309` | Pass |
+| `F01` | `UC-F01-04` | `US-F01-04-02` | `AC-F01-04-02-01` | `TC-F01-04-02-01-1` | Happy | User `ACTIVE` cập nhật `fullName`, `phone`, `avatarUrl` hợp lệ | `tests/auth.test.ts` | `tests/auth.test.ts:60` | Pass |
+| `F01` | `UC-F01-04` | `US-F01-04-02` | `AC-F01-04-02-02` | `TC-F01-04-02-02-1` | Negative/Security | Guest, tài khoản khóa, khác origin, dữ liệu sai hoặc gửi `role: "ADMIN"` | `tests/auth.test.ts` | `tests/auth.test.ts:115` | Pass |
 | `F02` | `UC-F02-01` | `US-F02-01-01` | `AC-F02-01-01-01` | `TC-F02-01-01-01-1` | Happy | Gọi `GET /api/categories` kiểm tra status, format `{ data }`, sort `vi`, `listingCount` | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:119` | Pass |
 | `F02` | `UC-F02-01` | `US-F02-01-01` | `AC-F02-01-01-02` | `TC-F02-01-01-02-1` | Security | Guest hoặc User thường gọi `POST /api/categories` | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:139` | Pass |
 | `F02` | `UC-F02-02` | `US-F02-02-01` | `AC-F02-02-01-01` | `TC-F02-02-01-01-1` | Happy | Gọi `GET /api/brands` | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:163` | Pass |

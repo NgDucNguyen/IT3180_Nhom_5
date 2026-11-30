@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Container } from "@/components/layout";
 import { Card, StatusBadge } from "@/components/ui";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
+import { ProfileForm } from "@/features/auth/components/ProfileForm";
 import { AuthError } from "@/features/auth/errors";
 import { getCurrentUser } from "@/lib/auth";
 import { ROLES, USER_STATUS } from "@/lib/constants";
@@ -59,8 +60,8 @@ export default async function ProfilePage() {
           <Card className="rounded-3xl p-6 shadow-sm sm:p-8">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-6">
               <div className="flex items-center gap-4">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-xl font-extrabold text-white shadow-xs">
-                  {user.fullName.charAt(0).toUpperCase()}
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-indigo-600 text-xl font-extrabold text-white shadow-xs">
+                  {user.avatarUrl ? <img src={user.avatarUrl} alt={`Ảnh đại diện của ${user.fullName}`} className="h-full w-full object-cover" /> : user.fullName.charAt(0).toUpperCase()}
                 </div>
                 <div>
                   <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
@@ -152,6 +153,12 @@ export default async function ProfilePage() {
 
               <LogoutButton />
             </div>
+          </Card>
+
+          <Card className="rounded-3xl p-6 shadow-sm sm:p-8">
+            <h2 className="text-lg font-extrabold text-slate-900">Chỉnh sửa hồ sơ</h2>
+            <p className="mt-2 text-sm text-slate-600">Cập nhật thông tin cá nhân. Email và vai trò tài khoản được giữ nguyên.</p>
+            <ProfileForm fullName={user.fullName} phone={user.phone} avatarUrl={user.avatarUrl} />
           </Card>
 
           {/* Thẻ vai trò C2C theo từng Actor */}
