@@ -20,33 +20,37 @@ import {
  * Kiểm tra quy tắc chuyển trạng thái - phần dễ bị phá nhất khi 8 người
  * cùng sửa code.
  */
-describe("Listing state machine", () => {
-  it("Admin duyệt: PENDING -> ACTIVE", () => {
+describe("F02 / UC-F02-03 / US-F02-03-01 — Listing state machine", () => {
+  it("TC-F02-03-01-01-1 [AC-F02-03-01-01]: Admin duyệt PENDING -> ACTIVE và sửa nội dung ACTIVE/HIDDEN -> PENDING", () => {
     expect(canTransitionListing(LISTING_STATUS.PENDING, LISTING_STATUS.ACTIVE)).toBe(true);
+    expect(canTransitionListing(LISTING_STATUS.ACTIVE, LISTING_STATUS.PENDING)).toBe(true);
+    expect(canTransitionListing(LISTING_STATUS.HIDDEN, LISTING_STATUS.PENDING)).toBe(true);
+    expect(canTransitionListing(LISTING_STATUS.REJECTED, LISTING_STATUS.PENDING)).toBe(true);
   });
 
-  it("Chỉ tin ACTIVE mới hiển thị công khai", () => {
+  it("TC-F02-03-01-01-1 [AC-F02-03-01-01]: Chỉ tin ACTIVE mới hiển thị công khai", () => {
     expect(isListingPubliclyVisible(LISTING_STATUS.ACTIVE)).toBe(true);
     expect(isListingPubliclyVisible(LISTING_STATUS.PENDING)).toBe(false);
     expect(isListingPubliclyVisible(LISTING_STATUS.HIDDEN)).toBe(false);
   });
 
-  it("Không thể mua/trao đổi tin đang HIDDEN hoặc IN_TRANSACTION", () => {
+  it("TC-F02-03-01-01-1 [AC-F02-03-01-01]: Không thể mua/trao đổi tin đang HIDDEN hoặc IN_TRANSACTION", () => {
     expect(isListingAvailableForDeal(LISTING_STATUS.ACTIVE)).toBe(true);
     expect(isListingAvailableForDeal(LISTING_STATUS.HIDDEN)).toBe(false);
     expect(isListingAvailableForDeal(LISTING_STATUS.IN_TRANSACTION)).toBe(false);
     expect(isListingAvailableForDeal(LISTING_STATUS.SOLD)).toBe(false);
   });
 
-  it("SOLD là trạng thái cuối, không quay lại được", () => {
+  it("TC-F02-03-01-01-1 [AC-F02-03-01-01]: SOLD và EXCHANGED là trạng thái cuối, không quay lại được", () => {
     expect(canTransitionListing(LISTING_STATUS.SOLD, LISTING_STATUS.ACTIVE)).toBe(false);
     expect(canTransitionListing(LISTING_STATUS.SOLD, LISTING_STATUS.PENDING)).toBe(false);
+    expect(canTransitionListing(LISTING_STATUS.EXCHANGED, LISTING_STATUS.ACTIVE)).toBe(false);
     expect(() =>
       assertListingTransition(LISTING_STATUS.SOLD, LISTING_STATUS.ACTIVE),
     ).toThrow("không hợp lệ");
   });
 
-  it("Hoàn tất giao dịch: IN_TRANSACTION -> SOLD / EXCHANGED", () => {
+  it("TC-F02-03-01-01-1 [AC-F02-03-01-01]: Hoàn tất giao dịch IN_TRANSACTION -> SOLD / EXCHANGED", () => {
     expect(
       canTransitionListing(LISTING_STATUS.IN_TRANSACTION, LISTING_STATUS.SOLD),
     ).toBe(true);
@@ -58,15 +62,16 @@ describe("Listing state machine", () => {
     ).toBe(true);
   });
 
-  it("Hủy giao dịch đưa tin về ACTIVE", () => {
+  it("TC-F02-03-01-01-1 [AC-F02-03-01-01]: Hủy giao dịch đưa tin về ACTIVE", () => {
     expect(
       canTransitionListing(LISTING_STATUS.IN_TRANSACTION, LISTING_STATUS.ACTIVE),
     ).toBe(true);
   });
 
-  it("Chặn sửa tin khi đang IN_TRANSACTION, SOLD hoặc EXCHANGED", () => {
+  it("TC-F02-03-01-01-1 [AC-F02-03-01-01]: Chặn sửa tin khi đang IN_TRANSACTION, SOLD hoặc EXCHANGED", () => {
     expect(isListingEditable(LISTING_STATUS.ACTIVE)).toBe(true);
     expect(isListingEditable(LISTING_STATUS.PENDING)).toBe(true);
+    expect(isListingEditable(LISTING_STATUS.HIDDEN)).toBe(true);
     expect(isListingEditable(LISTING_STATUS.REJECTED)).toBe(true);
     expect(isListingEditable(LISTING_STATUS.IN_TRANSACTION)).toBe(false);
     expect(isListingEditable(LISTING_STATUS.SOLD)).toBe(false);
@@ -74,8 +79,8 @@ describe("Listing state machine", () => {
   });
 });
 
-describe("PurchaseRequest & ExchangeOffer state machine", () => {
-  it("PurchaseRequest chỉ xử lý được khi còn PENDING", () => {
+describe("F02 / UC-F02-03 / US-F02-03-01 — PurchaseRequest, ExchangeOffer & Transaction state machine", () => {
+  it("TC-F02-03-01-02-1 [AC-F02-03-01-02]: PurchaseRequest chỉ xử lý được khi còn PENDING", () => {
     expect(canTransitionPurchaseRequest("PENDING", "ACCEPTED")).toBe(true);
     expect(canTransitionPurchaseRequest("PENDING", "CANCELLED")).toBe(true);
     expect(canTransitionPurchaseRequest("ACCEPTED", "REJECTED")).toBe(false);
@@ -84,7 +89,7 @@ describe("PurchaseRequest & ExchangeOffer state machine", () => {
     ).toThrow("không hợp lệ");
   });
 
-  it("ExchangeOffer chỉ xử lý được khi còn PENDING", () => {
+  it("TC-F02-03-01-02-1 [AC-F02-03-01-02]: ExchangeOffer chỉ xử lý được khi còn PENDING", () => {
     expect(canTransitionExchangeOffer("PENDING", "ACCEPTED")).toBe(true);
     expect(canTransitionExchangeOffer("PENDING", "REJECTED")).toBe(true);
     expect(canTransitionExchangeOffer("PENDING", "CANCELLED")).toBe(true);
@@ -93,15 +98,13 @@ describe("PurchaseRequest & ExchangeOffer state machine", () => {
       assertExchangeOfferTransition("CANCELLED", "ACCEPTED"),
     ).toThrow("không hợp lệ");
   });
-});
 
-describe("Transaction state machine", () => {
-  it("Chỉ COMPLETED khi cả 2 bên xác nhận", () => {
+  it("TC-F02-03-01-02-1 [AC-F02-03-01-02]: Transaction chỉ COMPLETED khi cả 2 bên xác nhận", () => {
     expect(isTransactionReadyToComplete({ buyerConfirmed: true, sellerConfirmed: true })).toBe(true);
     expect(isTransactionReadyToComplete({ buyerConfirmed: true, sellerConfirmed: false })).toBe(false);
   });
 
-  it("COMPLETED là trạng thái cuối", () => {
+  it("TC-F02-03-01-02-1 [AC-F02-03-01-02]: Transaction COMPLETED là trạng thái cuối", () => {
     expect(canTransitionTransaction("COMPLETED", "CANCELLED")).toBe(false);
     expect(() => assertTransactionTransition("COMPLETED", "CANCELLED")).toThrow(
       "không hợp lệ",
