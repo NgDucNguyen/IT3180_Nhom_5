@@ -96,3 +96,12 @@ src/features/purchase/http-check.ts
   README có lệnh tái hiện quality gate trên DB seed riêng, không che giấu lỗi baseline.
 - Người dùng đã xác nhận kiểm tra luồng gửi/hủy/gửi lại trên web và yêu cầu bàn giao GitHub.
 - Nhánh bàn giao: `feat/tv5-sprint2-purchase`; PR vào `main`, chờ thành viên khác review.
+
+## Kiểm tra trước PR sau đồng bộ main — 2026-11-30
+
+- Đồng bộ các thay đổi mới của TV2/TV4/TV7/TV8 từ main; xung đột duy nhất là
+  `specs/traceability-matrix.md`, được sinh lại bằng script hiện tại.
+- `npm run check`: **214/214 test đạt** trên DB seed kiểm thử riêng (9 TC F05 đạt).
+- `npm run build`: đạt; smoke test HTTP bản build mới đạt.
+- Truy vết toàn nhóm: 8 feature / 73 AC / 85 TC, không thiếu AC → TC.
+  Riêng F05: 9/9 TC Pass và liên kết đúng tên test Vitest.

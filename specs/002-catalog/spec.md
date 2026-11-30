@@ -38,14 +38,14 @@ Cung cấp nền tảng kỹ thuật dùng chung cho 8 thành viên (schema Pris
 **Acceptance Criteria (AC):**
 
 - **AC-F02-01-01-01**: **Given** DB đã seed tối thiểu 5 danh mục, **When** gọi `GET /api/categories`, **Then** trả `200` đúng format `{ data }`, sắp xếp theo thứ tự tiếng Việt và mỗi mục có `listingCount` kiểu số (không lộ `_count`).
-- **AC-F02-01-01-02**: **Given** endpoint danh mục chỉ cho phép đọc, **When** gọi `POST /api/categories`, **Then** trả `405` với `error.code = "FORBIDDEN"`.
+- **AC-F02-01-01-02**: **Given** thao tác tạo danh mục yêu cầu quyền Admin (`requireAdmin`), **When** Guest hoặc User thường gọi `POST /api/categories`, **Then** trả `401 UNAUTHENTICATED` (Guest) hoặc `403 FORBIDDEN` (User thường).
 
 **Test Cases (TC) từ AC:**
 
 | TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
 |---|---|---|---|---|---|---|
 | `TC-F02-01-01-01-1` | `AC-F02-01-01-01` | Happy | Gọi `GET /api/categories` kiểm tra status, format `{ data }`, sort `vi`, `listingCount` | Trả `200`, ≥ 5 danh mục, đúng sort `vi`, có `listingCount` số nguyên ≥ 0 | `tests/api-catalog.test.ts` | Pass |
-| `TC-F02-01-01-02-1` | `AC-F02-01-01-02` | Negative | Gọi `POST /api/categories` | Trả `405` và `error.code === "FORBIDDEN"` | `tests/api-catalog.test.ts` | Pass |
+| `TC-F02-01-01-02-1` | `AC-F02-01-01-02` | Security | Guest hoặc User thường gọi `POST /api/categories` | Trả `401 UNAUTHENTICATED` / `403 FORBIDDEN` | `tests/api-catalog.test.ts` | Pass |
 
 ---
 
@@ -53,7 +53,7 @@ Cung cấp nền tảng kỹ thuật dùng chung cho 8 thành viên (schema Pris
 
 - **Actor**: Guest, Registered User, Admin
 - **Luồng chính**: Client gọi `GET /api/brands` → trả `200 { data: [...] }` sắp xếp theo tiếng Việt kèm `listingCount`.
-- **Luồng ngoại lệ**: Gọi `POST /api/brands` → trả `405 FORBIDDEN`.
+- **Luồng ngoại lệ**: Guest/User thường gọi `POST /api/brands` → `401 UNAUTHENTICATED` / `403 FORBIDDEN`.
 
 #### US-F02-02-01: Tra cứu danh sách thương hiệu và truy vấn theo slug (Priority: P1)
 
@@ -62,7 +62,7 @@ Cung cấp nền tảng kỹ thuật dùng chung cho 8 thành viên (schema Pris
 **Acceptance Criteria (AC):**
 
 - **AC-F02-02-01-01**: **Given** DB đã seed tối thiểu 6 thương hiệu, **When** gọi `GET /api/brands`, **Then** trả `200 { data }` sắp xếp theo `vi` và chứa Apple, Samsung, Sony.
-- **AC-F02-02-01-02**: **Given** endpoint thương hiệu chỉ cho phép đọc, **When** gọi `POST /api/brands`, **Then** trả `405` với `error.code = "FORBIDDEN"`.
+- **AC-F02-02-01-02**: **Given** thao tác tạo thương hiệu yêu cầu quyền Admin (`requireAdmin`), **When** Guest hoặc User thường gọi `POST /api/brands`, **Then** trả `401 UNAUTHENTICATED` (Guest) hoặc `403 FORBIDDEN` (User thường).
 - **AC-F02-02-01-03**: **Given** slug hợp lệ hoặc không tồn tại, **When** gọi `getCategoryBySlug` / `getBrandBySlug`, **Then** trả đúng bản ghi hoặc `null`.
 
 **Test Cases (TC) từ AC:**
@@ -70,7 +70,7 @@ Cung cấp nền tảng kỹ thuật dùng chung cho 8 thành viên (schema Pris
 | TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
 |---|---|---|---|---|---|---|
 | `TC-F02-02-01-01-1` | `AC-F02-02-01-01` | Happy | Gọi `GET /api/brands` | Trả `200`, ≥ 6 thương hiệu, đúng sort `vi` | `tests/api-catalog.test.ts` | Pass |
-| `TC-F02-02-01-02-1` | `AC-F02-02-01-02` | Negative | Gọi `POST /api/brands` | Trả `405` và `error.code === "FORBIDDEN"` | `tests/api-catalog.test.ts` | Pass |
+| `TC-F02-02-01-02-1` | `AC-F02-02-01-02` | Security | Guest hoặc User thường gọi `POST /api/brands` | Trả `401 UNAUTHENTICATED` / `403 FORBIDDEN` | `tests/api-catalog.test.ts` | Pass |
 | `TC-F02-02-01-03-1` | `AC-F02-02-01-03` | Happy/Edge | Gọi `getCategoryBySlug` / `getBrandBySlug` với slug thật và slug không tồn tại | Trả đúng object hoặc `null` | `tests/api-catalog.test.ts` | Pass |
 
 ---
@@ -118,14 +118,14 @@ Cung cấp nền tảng kỹ thuật dùng chung cho 8 thành viên (schema Pris
 
 | TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
 |---|---|---|---|---|---|---|
-| `TC-F02-04-01-01-1` | `AC-F02-04-01-01` | Happy | Admin tạo mới và sửa danh mục / thương hiệu hợp lệ | Trả `201`/`200`, dữ liệu mới xuất hiện ở `GET /api/categories` hoặc `GET /api/brands` | `tests/api-catalog.test.ts` | Planned |
-| `TC-F02-04-01-02-1` | `AC-F02-04-01-02` | Security/Negative | User thường gọi API tạo/sửa hoặc Admin gửi `slug` trùng | Trả `403 FORBIDDEN` hoặc `409 CONFLICT` | `tests/api-catalog.test.ts` | Planned |
+| `TC-F02-04-01-01-1` | `AC-F02-04-01-01` | Happy | Admin tạo mới và sửa danh mục / thương hiệu hợp lệ | Trả `201`/`200`, dữ liệu mới xuất hiện ở `GET /api/categories` hoặc `GET /api/brands` | `tests/api-catalog.test.ts` | Pass |
+| `TC-F02-04-01-02-1` | `AC-F02-04-01-02` | Security/Negative | User thường gọi API tạo/sửa hoặc Admin gửi `slug` trùng | Trả `403 FORBIDDEN` hoặc `409 CONFLICT` | `tests/api-catalog.test.ts` | Pass |
 
 ---
 
 ## 3. Ràng buộc dữ liệu, Trạng thái & Hợp đồng API
 
-- **API Endpoints**: `GET /api/categories`, `GET /api/brands`.
+- **API Endpoints**: `GET/POST /api/categories`, `PATCH /api/categories/[id]`, `GET/POST /api/brands`, `PATCH /api/brands/[id]`.
 - **Shared Modules**: `src/lib/prisma.ts`, `src/lib/constants.ts`, `src/lib/api-response.ts`, `src/lib/listing-state.ts`, `prisma/schema.prisma`, `prisma/seed.ts`.
 
 ---
@@ -141,3 +141,5 @@ Cung cấp nền tảng kỹ thuật dùng chung cho 8 thành viên (schema Pris
 | `F02` | `UC-F02-02` | `US-F02-02-01` | `AC-F02-02-01-03` | `TC-F02-02-01-03-1` | `src/features/catalog/queries.ts` | `tests/api-catalog.test.ts` |
 | `F02` | `UC-F02-03` | `US-F02-03-01` | `AC-F02-03-01-01` | `TC-F02-03-01-01-1` | `src/lib/listing-state.ts`, `src/lib/constants.ts` | `tests/listing-state.test.ts` |
 | `F02` | `UC-F02-03` | `US-F02-03-01` | `AC-F02-03-01-02` | `TC-F02-03-01-02-1` | `src/lib/listing-state.ts`, `src/lib/constants.ts` | `tests/listing-state.test.ts` |
+| `F02` | `UC-F02-04` | `US-F02-04-01` | `AC-F02-04-01-01` | `TC-F02-04-01-01-1` | `src/app/api/categories/**`, `src/app/api/brands/**`, `src/features/catalog/service.ts` | `tests/api-catalog.test.ts` |
+| `F02` | `UC-F02-04` | `US-F02-04-01` | `AC-F02-04-01-02` | `TC-F02-04-01-02-1` | `src/app/api/categories/**`, `src/app/api/brands/**`, `src/features/catalog/validation.ts` | `tests/api-catalog.test.ts` |

@@ -5,7 +5,7 @@ import { assertSameOrigin } from "@/features/auth/validation";
 import {
   createExchangeOffer,
   exchangeErrorResponse,
-  listExchangeOffers,
+  listExchangeOffersPage,
   listMyExchangeableListings,
   parseExchangeOfferInput,
 } from "@/features/exchange/service";
@@ -15,17 +15,13 @@ export async function GET(request: NextRequest) {
     const user = await requireUser(request);
     const params = request.nextUrl.searchParams;
     const includeOwn = params.get("includeOwn") === "true";
-    const boxParam = params.get("box");
-    const box =
-      boxParam === "sent" || boxParam === "received" ? boxParam : "all";
-
-    const [offers, ownListings] = await Promise.all([
-      listExchangeOffers(user.id, box),
+    const [offersPage, ownListings] = await Promise.all([
+      listExchangeOffersPage(user.id, params),
       includeOwn ? listMyExchangeableListings(user.id) : Promise.resolve(undefined),
     ]);
 
     const response = ok(
-      includeOwn ? { offers, ownListings } : offers,
+      includeOwn ? { ...offersPage, offers: offersPage.items, ownListings } : offersPage,
     );
     response.headers.set("Cache-Control", "no-store");
     return response;

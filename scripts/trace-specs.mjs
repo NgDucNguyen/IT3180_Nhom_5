@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 /**
- * Script tự động quét toàn bộ specs/<feature>/spec.md để:
+ * Script tự động quét 2 chiều toàn bộ specs/<feature>/spec.md và tests/*.test.ts để:
  *  1. Kiểm tra tính toàn vẹn của cây phân cấp F -> UC -> US -> AC -> TC
- *  2. Sinh bảng truy vết tổng hợp tại specs/traceability-matrix.md
- *  3. Hỗ trợ truy xuất nhanh danh sách theo bộ lọc:
- *       node scripts/trace-specs.mjs --feature F01
- *       node scripts/trace-specs.mjs --uc UC-F03-01
- *       node scripts/trace-specs.mjs --us US-F06-01-01
- *       node scripts/trace-specs.mjs --ac AC-F01-01-01-01
- *       node scripts/trace-specs.mjs --tc TC-F02-01-01-01-1
+ *  2. Đối chiếu mã TC trong Spec với code test Vitest thật (kèm file + số dòng)
+ *  3. Sinh bảng truy vết tổng hợp tại specs/traceability-matrix.md
+ *  4. Hỗ trợ truy xuất nhanh danh sách theo bộ lọc:
+ *       node scripts/trace-specs.mjs --feature F02
+ *       node scripts/trace-specs.mjs --uc UC-F02-04
+ *       node scripts/trace-specs.mjs --us US-F02-04-01
+ *       node scripts/trace-specs.mjs --ac AC-F02-04-01-01
+ *       node scripts/trace-specs.mjs --tc TC-F02-04-01-01-1
  */
 
 import fs from "node:fs";
@@ -16,6 +17,7 @@ import path from "node:path";
 
 const ROOT = process.cwd();
 const SPECS_DIR = path.join(ROOT, "specs");
+const TESTS_DIR = path.join(ROOT, "tests");
 const OUTPUT_FILE = path.join(SPECS_DIR, "traceability-matrix.md");
 
 function parseArgs(argv) {
@@ -40,7 +42,38 @@ function getSpecFiles() {
     .sort();
 }
 
-function parseSpecFile(filePath) {
+/** Quét toàn bộ tests/*.test.ts để tìm các mã TC-Fxx-... đã được gắn trong Vitest. */
+function scanVitestTcLocations() {
+  const map = new Map();
+  if (!fs.existsSync(TESTS_DIR)) return map;
+
+  const testFiles = fs
+    .readdirSync(TESTS_DIR, { withFileTypes: true })
+    .filter((d) => d.isFile() && d.name.endsWith(".test.ts"))
+    .map((d) => path.join(TESTS_DIR, d.name))
+    .sort();
+
+  const tcRegex = /TC-F\d{2}-\d{2}-\d{2}-\d{2}-\d+/g;
+
+  for (const filePath of testFiles) {
+    const rel = path.relative(ROOT, filePath).replaceAll("\\", "/");
+    const lines = fs.readFileSync(filePath, "utf8").split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const matches = lines[i].match(tcRegex);
+      if (!matches) continue;
+      for (const tcId of matches) {
+        if (!map.has(tcId)) {
+          map.set(tcId, []);
+        }
+        map.get(tcId).push(`${rel}:${i + 1}`);
+      }
+    }
+  }
+
+  return map;
+}
+
+function parseSpecFile(filePath, tcLocations) {
   const relPath = path.relative(ROOT, filePath).replaceAll("\\", "/");
   const content = fs.readFileSync(filePath, "utf8");
   const lines = content.split(/\r?\n/);
@@ -61,7 +94,6 @@ function parseSpecFile(filePath) {
   let currentUs = null;
 
   for (const line of lines) {
-    // Header: # Feature Specification: F01 — ...
     const titleMatch = line.match(/^#\s+Feature Specification:\s+(F\d{2})\s+[—-]\s+(.+)$/);
     if (titleMatch) {
       feature.id = titleMatch[1];
@@ -81,7 +113,6 @@ function parseSpecFile(filePath) {
       continue;
     }
 
-    // Use Case: ### UC-F01-01: ...
     const ucMatch = line.match(/^###\s+(UC-F\d{2}-\d{2}):\s+(.+)$/);
     if (ucMatch) {
       currentUc = {
@@ -94,7 +125,6 @@ function parseSpecFile(filePath) {
       continue;
     }
 
-    // User Story: #### US-F01-01-01: ...
     const usMatch = line.match(/^####\s+(US-F\d{2}-\d{2}-\d{2}):\s+(.+?)(?:\s+\(Priority:.*\))?$/);
     if (usMatch) {
       currentUs = {
@@ -107,7 +137,6 @@ function parseSpecFile(filePath) {
       continue;
     }
 
-    // Acceptance Criteria: - **AC-F01-01-01-01**: ...
     const acMatch = line.match(/^-\s+\*\*(AC-F\d{2}-\d{2}-\d{2}-\d{2})\*\*:\s+(.+)$/);
     if (acMatch) {
       feature.acs.push({
@@ -120,15 +149,16 @@ function parseSpecFile(filePath) {
       continue;
     }
 
-    // Test Case row: | `TC-F01-01-01-01-1` | `AC-F01-01-01-01` | Loại | Kịch bản | Kết quả | `tests/...` | Trạng thái |
     const tcMatch = line.match(
       /^\|\s*`(TC-F\d{2}-\d{2}-\d{2}-\d{2}-\d+)`\s*\|\s*`(AC-F\d{2}-\d{2}-\d{2}-\d{2})`\s*\|\s*([^|]+)\|\s*([^|]+)\|\s*([^|]+)\|\s*`([^`]+)`\s*\|\s*([^|]+)\|$/
     );
     if (tcMatch) {
+      const tcId = tcMatch[1];
       const acId = tcMatch[2];
       const acObj = feature.acs.find((a) => a.id === acId);
+      const codeRefs = tcLocations.get(tcId) ?? [];
       feature.tcs.push({
-        id: tcMatch[1],
+        id: tcId,
         acId,
         usId: acObj ? acObj.usId : currentUs ? currentUs.id : "",
         ucId: acObj ? acObj.ucId : currentUc ? currentUc.id : "",
@@ -138,6 +168,7 @@ function parseSpecFile(filePath) {
         expected: tcMatch[5].trim(),
         testFile: tcMatch[6].trim(),
         status: tcMatch[7].trim(),
+        codeRefs,
         specFile: relPath,
       });
     }
@@ -151,49 +182,58 @@ function buildMatrixMarkdown(features, missingAcs) {
   const totalUs = features.reduce((sum, f) => sum + f.uss.length, 0);
   const totalAc = features.reduce((sum, f) => sum + f.acs.length, 0);
   const totalTc = features.reduce((sum, f) => sum + f.tcs.length, 0);
+  const linkedTc = features.reduce(
+    (sum, f) => sum + f.tcs.filter((tc) => tc.codeRefs.length > 0).length,
+    0
+  );
   const coveredAc = totalAc - missingAcs.length;
   const coveragePct = totalAc === 0 ? 100 : Math.round((coveredAc / totalAc) * 100);
+  const linkedPct = totalTc === 0 ? 100 : Math.round((linkedTc / totalTc) * 100);
 
   const lines = [
     "# Traceability Matrix — ElectroSwap C2C (IT3180 Nhóm 5)",
     "",
-    "> File này được sinh tự động bằng `node scripts/trace-specs.mjs`. Không sửa tay — hãy cập nhật trong từng `specs/0xx-<slug>/spec.md` rồi chạy lại script.",
+    "> File này được sinh tự động bằng `node scripts/trace-specs.mjs` (quét 2 chiều `specs/*/spec.md` ↔ `tests/*.test.ts`). Không sửa tay — hãy cập nhật trong từng `spec.md` và file test rồi chạy lại script.",
     "",
     "## 1. Tổng quan độ phủ Spec → Test",
     "",
-    `| Chỉ số | Giá trị |`,
-    `|---|---|`,
+    "| Chỉ số | Giá trị |",
+    "|---|---|",
     `| Tổng số Chức năng (Feature) | **${features.length}** |`,
     `| Tổng số Use Case (UC) | **${totalUc}** |`,
     `| Tổng số User Story (US) | **${totalUs}** |`,
     `| Tổng số Acceptance Criteria (AC) | **${totalAc}** |`,
     `| Tổng số Test Case (TC) | **${totalTc}** |`,
-    `| Độ phủ AC → TC | **${coveredAc}/${totalAc} (${coveragePct}%)** |`,
+    `| Độ phủ AC → TC trong Spec | **${coveredAc}/${totalAc} (${coveragePct}%)** |`,
+    `| Mã TC đã gắn trực tiếp trong Vitest | **${linkedTc}/${totalTc} (${linkedPct}%)** |`,
     "",
     "## 2. Thống kê theo từng Chức năng",
     "",
-    "| Feature | Tên chức năng | Owner | UC | US | AC | TC | Spec |",
-    "|---|---|---|---:|---:|---:|---:|---|",
+    "| Feature | Tên chức năng | Owner | UC | US | AC | TC | TC gắn Vitest | Spec |",
+    "|---|---|---|---:|---:|---:|---:|---:|---|",
   ];
 
   for (const f of features) {
+    const fLinked = f.tcs.filter((tc) => tc.codeRefs.length > 0).length;
     lines.push(
-      `| \`${f.id}\` | ${f.title} | ${f.owner} | ${f.ucs.length} | ${f.uss.length} | ${f.acs.length} | ${f.tcs.length} | [${path.basename(path.dirname(f.file))}/spec.md](${path.basename(path.dirname(f.file))}/spec.md) |`
+      `| \`${f.id}\` | ${f.title} | ${f.owner} | ${f.ucs.length} | ${f.uss.length} | ${f.acs.length} | ${f.tcs.length} | ${fLinked}/${f.tcs.length} | [${path.basename(path.dirname(f.file))}/spec.md](${path.basename(path.dirname(f.file))}/spec.md) |`
     );
   }
 
   lines.push(
     "",
-    "## 3. Danh sách truy vết chi tiết (F → UC → US → AC → TC)",
+    "## 3. Danh sách truy vết chi tiết (F → UC → US → AC → TC ↔ Vitest)",
     "",
-    "| Feature | UC | US | AC | TC | Loại | Kịch bản kiểm thử | File Test | Trạng thái |",
-    "|---|---|---|---|---|---|---|---|---|"
+    "| Feature | UC | US | AC | TC | Loại | Kịch bản kiểm thử | File Test | Vị trí trong Vitest | Trạng thái |",
+    "|---|---|---|---|---|---|---|---|---|---|"
   );
 
   for (const f of features) {
     for (const tc of f.tcs) {
+      const refCell =
+        tc.codeRefs.length > 0 ? `\`${tc.codeRefs[0]}\`` : "*(chưa gắn ID)*";
       lines.push(
-        `| \`${tc.featureId}\` | \`${tc.ucId}\` | \`${tc.usId}\` | \`${tc.acId}\` | \`${tc.id}\` | ${tc.type} | ${tc.scenario} | \`${tc.testFile}\` | ${tc.status} |`
+        `| \`${tc.featureId}\` | \`${tc.ucId}\` | \`${tc.usId}\` | \`${tc.acId}\` | \`${tc.id}\` | ${tc.type} | ${tc.scenario} | \`${tc.testFile}\` | ${refCell} | ${tc.status} |`
       );
     }
   }
@@ -214,12 +254,14 @@ function buildMatrixMarkdown(features, missingAcs) {
 function main() {
   const filters = parseArgs(process.argv.slice(2));
   const specFiles = getSpecFiles();
-  const features = specFiles.map(parseSpecFile);
+  const tcLocations = scanVitestTcLocations();
+  const features = specFiles.map((filePath) => parseSpecFile(filePath, tcLocations));
 
   const allTcs = features.flatMap((f) => f.tcs);
   const allAcs = features.flatMap((f) => f.acs);
   const coveredAcIds = new Set(allTcs.map((tc) => tc.acId));
   const missingAcs = allAcs.filter((ac) => !coveredAcIds.has(ac.id));
+  const linkedCount = allTcs.filter((tc) => tc.codeRefs.length > 0).length;
 
   const hasFilter = Object.keys(filters).length > 0;
   if (hasFilter) {
@@ -234,8 +276,10 @@ function main() {
 
     process.stdout.write(`Kết quả truy xuất (${matched.length} TC):\n`);
     for (const tc of matched) {
+      const refText =
+        tc.codeRefs.length > 0 ? `Linked: ${tc.codeRefs[0]}` : "Unlinked";
       process.stdout.write(
-        `- ${tc.id} | ${tc.acId} | ${tc.usId} | ${tc.ucId} | [${tc.status}] ${tc.scenario} (${tc.testFile})\n`
+        `- ${tc.id} | ${tc.acId} | ${tc.usId} | ${tc.ucId} | [${tc.status} | ${refText}] ${tc.scenario}\n`
       );
     }
     return;
@@ -245,7 +289,7 @@ function main() {
   fs.writeFileSync(OUTPUT_FILE, md, "utf8");
 
   process.stdout.write(
-    `Đã cập nhật specs/traceability-matrix.md: ${features.length} Features, ${allAcs.length} AC, ${allTcs.length} TC (AC thiếu TC: ${missingAcs.length}).\n`
+    `Đã cập nhật specs/traceability-matrix.md: ${features.length} Features, ${allAcs.length} AC, ${allTcs.length} TC (AC thiếu TC: ${missingAcs.length}, TC đã gắn trong Vitest: ${linkedCount}/${allTcs.length}).\n`
   );
 
   if (missingAcs.length > 0) {

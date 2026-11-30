@@ -97,24 +97,26 @@ Module này **không có giao diện người dùng riêng** ở thời điểm 
 
 ## 7. TIÊU CHÍ CHẤP NHẬN
 
-- [ ] `npx prisma db push` tạo đủ 8 bảng, không lỗi
-- [ ] `npx prisma db seed` chạy 2 lần liên tiếp vẫn ra đúng 4 user / 5 danh mục /
+- [x] `npx prisma db push` tạo đủ 8 bảng, không lỗi
+- [x] `npx prisma db seed` chạy 2 lần liên tiếp vẫn ra đúng 4 user / 5 danh mục /
       6 thương hiệu / 11 tin đăng
-- [ ] `GET /api/categories` trả 200 kèm `listingCount` đúng
-- [ ] `GET /api/brands` trả 200 kèm `listingCount` đúng
-- [ ] `npm run check` xanh (typecheck + 9 test state machine)
-- [ ] Post `POST /api/categories` trả 405 (không cho ghi)
-- [ ] `docs/diagrams/erd.md` khớp 100% với `schema.prisma`
+- [x] `GET /api/categories` trả 200 kèm `listingCount` đúng
+- [x] `GET /api/brands` trả 200 kèm `listingCount` đúng
+- [x] `npm run check` xanh (typecheck + Vitest)
+- [x] `POST/PATCH /api/categories` và `/api/brands` bảo vệ bằng `requireAdmin` + `assertSameOrigin` (Admin `201`/`200`, Guest `401`, User thường / cross-site `403`, trùng slug `409`)
+- [x] `docs/diagrams/erd.md` và `src/lib/listing-state.ts` đồng bộ 100% (bao gồm cạnh `ACTIVE/HIDDEN → PENDING`)
 
 ---
 
 ## 8. TRUY VẾT
 
+> Chi tiết truy vết 5 tầng `F02 → UC → US → AC → TC` xem tại [specs/002-catalog/spec.md](../../specs/002-catalog/spec.md) và [specs/traceability-matrix.md](../../specs/traceability-matrix.md).
+
 | Yêu cầu | File hiện thực | Test |
 |---|---|---|
 | FR-2.01 | `prisma/schema.prisma` | `docs/diagrams/erd.md`, `docs/diagrams/architecture.md` |
-| FR-2.02 | `src/features/catalog/queries.ts`, `src/app/api/categories/route.ts` | `tests/api-catalog.test.ts` |
-| FR-2.03 | `src/features/catalog/queries.ts`, `src/app/api/brands/route.ts` | `tests/api-catalog.test.ts` |
+| FR-2.02 | `src/features/catalog/queries.ts`, `src/features/catalog/service.ts`, `src/app/api/categories/**` | `tests/api-catalog.test.ts` |
+| FR-2.03 | `src/features/catalog/queries.ts`, `src/features/catalog/service.ts`, `src/app/api/brands/**` | `tests/api-catalog.test.ts` |
 | FR-2.04 | `prisma/seed.ts` | `tests/api-catalog.test.ts` |
 | FR-2.06 | `src/lib/listing-state.ts`, `src/lib/constants.ts` | `tests/listing-state.test.ts` |
 | FR-2.07 | `src/lib/api-response.ts` | `tests/api-catalog.test.ts` |
