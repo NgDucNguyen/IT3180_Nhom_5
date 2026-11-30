@@ -3,7 +3,7 @@
 - **Feature ID**: `F04`
 - **Feature Folder**: `specs/004-discovery/`
 - **Owner**: TV4 (UI/UX Lead — Discovery & Shared UI Owner)
-- **Status**: Implemented (Sprint 1)
+- **Status**: Implemented (Sprint 1–2)
 - **Created**: 2026-11-30
 - **Legacy SRS**: `docs/srs/module-tv4-discovery.md`
 
@@ -137,3 +137,5 @@ Cung cấp bộ UI Kit dùng chung (`src/components/ui/**`), Shared Layout (`Nav
 | `F04` | `UC-F04-03` | `US-F04-03-01` | `AC-F04-03-01-01` | `TC-F04-03-01-01-1` | `src/app/listings/[id]/page.tsx`, `src/features/discovery/queries.ts` | `tests/discovery.test.ts` |
 | `F04` | `UC-F04-03` | `US-F04-03-01` | `AC-F04-03-01-02` | `TC-F04-03-01-02-1` | `src/features/discovery/queries.ts` | `tests/discovery.test.ts` |
 | `F04` | `UC-F04-03` | `US-F04-03-01` | `AC-F04-03-01-03` | `TC-F04-03-01-03-1` | `src/features/discovery/utils.ts` | `tests/discovery.test.ts` |
+| `F04` | `UC-F04-04` | `US-F04-04-01` | `AC-F04-04-01-01` | `TC-F04-04-01-01-1` | `src/features/discovery/components/ListingActionSlots.tsx`, `src/app/api/cart/route.ts` | `tests/cart.test.ts` |
+| `F04` | `UC-F04-04` | `US-F04-04-01` | `AC-F04-04-01-02` | `TC-F04-04-01-02-1` | `src/features/discovery/components/ListingActionSlots.tsx`, `src/app/api/cart/route.ts` | `tests/cart.test.ts` |

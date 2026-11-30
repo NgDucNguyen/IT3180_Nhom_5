@@ -159,7 +159,7 @@ afterAll(async () => {
 });
 
 describe("API Giỏ hàng (/api/cart)", () => {
-  it("từ chối khi chưa đăng nhập (401 UNAUTHENTICATED)", async () => {
+  it("TC-F04-04-01-02-1 [AC-F04-04-01-02]: từ chối khi Guest chưa đăng nhập (401 UNAUTHENTICATED)", async () => {
     await expectError(
       await getCartRoute(makeRequest()),
       401,
@@ -186,7 +186,7 @@ describe("API Giỏ hàng (/api/cart)", () => {
     );
   });
 
-  it("không cho tự thêm thiết bị của chính mình hoặc tin chưa ACTIVE", async () => {
+  it("TC-F04-04-01-02-1 [AC-F04-04-01-02]: chặn tự thêm tin mình, tin chưa ACTIVE hoặc listingId không tồn tại (404 NOT_FOUND)", async () => {
     await expectError(
       await addToCartRoute(
         makeRequest("", "POST", { listingId: ownListingId }, sessionCookie(buyerId)),
@@ -210,7 +210,7 @@ describe("API Giỏ hàng (/api/cart)", () => {
     );
   });
 
-  it("thêm vào giỏ, tính tổng, chặn thêm trùng và xóa từng mục / xóa toàn bộ", async () => {
+  it("TC-F04-04-01-01-1 [AC-F04-04-01-01]: user thêm tin ACTIVE vào giỏ, xem danh sách, chặn thêm trùng và xóa khỏi giỏ", async () => {
     const add1 = await addToCartRoute(
       makeRequest("", "POST", { listingId: activeListingId }, sessionCookie(buyerId)),
     );

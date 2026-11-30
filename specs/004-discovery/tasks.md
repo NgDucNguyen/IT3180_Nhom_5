@@ -7,9 +7,9 @@
 ## Checklist Sprint 2
 
 ### Phase 1 — Hoàn thiện Giỏ quan tâm (`US-F04-04-01`) & Tích hợp Action Slots
-- [ ] **T001** `[US-F04-04-01]` Đảm bảo nút "Lưu vào giỏ / Danh sách quan tâm" (`CartItem`) trên `/listings/[id]` hiển thị rõ trạng thái đã lưu / chưa lưu, thông báo khi Guest chưa đăng nhập (`401`).
-- [ ] **T002** `[F04]` Kiểm tra `ListingActionSlots.tsx` sẵn sàng nhận handler/component thật từ TV5 (`tv5-purchase-action`), TV7 (`tv7-exchange-action`), TV8 (`tv8-report-action`) mà các TV khác không cần sửa `layout.tsx`.
+- [x] **T001** `[US-F04-04-01]` Đảm bảo nút "Lưu vào giỏ / Danh sách quan tâm" (`CartItem`) trên `/listings/[id]` hiển thị rõ trạng thái đã lưu / chưa lưu, thông báo khi Guest chưa đăng nhập (`401`).
+- [x] **T002** `[F04]` Kiểm tra `ListingActionSlots.tsx` sẵn sàng nhận handler/component thật từ TV5 (`tv5-purchase-action`), TV7 (`tv7-exchange-action`), TV8 (`tv8-report-action`) mà các TV khác không cần sửa `layout.tsx`.
 
 ### Phase 2 — Kiểm thử & Truy vết (`AC` → `TC`)
-- [ ] **T003** `[F04]` Gắn mã `TC-F04-... [AC-F04-...]` vào tên các `it(...)` trong `tests/discovery.test.ts` và `tests/cart.test.ts` khớp 100% với `specs/004-discovery/spec.md`.
-- [ ] **T004** `[F04]` Chạy `npm run check`, `npm run build` và `node scripts/trace-specs.mjs`.
+- [x] **T003** `[F04]` Gắn mã `TC-F04-... [AC-F04-...]` vào tên các `it(...)` trong `tests/discovery.test.ts` và `tests/cart.test.ts` khớp 100% với `specs/004-discovery/spec.md`.
+- [x] **T004** `[F04]` Chạy `npm run check`, `npm run build` và `node scripts/trace-specs.mjs`.
