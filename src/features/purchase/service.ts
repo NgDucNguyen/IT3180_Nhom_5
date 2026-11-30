@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import {
-  LISTING_STATUS,
   PURCHASE_REQUEST_STATUS,
+  isListingStatus,
   type PurchaseRequestStatus,
 } from "@/lib/constants";
 import {
@@ -10,6 +10,14 @@ import {
 } from "@/lib/listing-state";
 import { prisma } from "@/lib/prisma";
 import { PurchaseError } from "./errors";
+import {
+  validateCreatePurchaseRequestInput,
+  type CreatePurchaseRequestInput,
+  type PurchaseRequestFilters,
+} from "./validation";
+
+// Giữ export cũ để các nơi đang import parser từ service tiếp tục hoạt động.
+export { parseCreatePurchaseRequestInput } from "./validation";
 
 const PURCHASE_REQUEST_SELECT = {
   id: true,
@@ -54,65 +62,12 @@ export type PurchaseRequestDTO = Prisma.PurchaseRequestGetPayload<{
   select: typeof PURCHASE_REQUEST_SELECT;
 }>;
 
-/** Parse & kiểm tra dữ liệu tạo yêu cầu mua (POST /api/purchase-requests). */
-export async function parseCreatePurchaseRequestInput(request: Request) {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    throw new PurchaseError("VALIDATION_ERROR", "Nội dung JSON không hợp lệ.", 400);
-  }
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    throw new PurchaseError("VALIDATION_ERROR", "Dữ liệu không hợp lệ.", 400);
-  }
-  const input = body as Record<string, unknown>;
-  const listingId =
-    typeof input.listingId === "string" ? input.listingId.trim() : "";
-  if (!listingId) {
-    throw new PurchaseError("VALIDATION_ERROR", "Thiếu mã sản phẩm.", 400);
-  }
-
-  let offeredPrice = 0;
-  if (input.offeredPrice !== undefined && input.offeredPrice !== null && input.offeredPrice !== "") {
-    const parsedPrice = Number(input.offeredPrice);
-    if (
-      !Number.isInteger(parsedPrice) ||
-      parsedPrice < 0 ||
-      parsedPrice > 2_147_483_647
-    ) {
-      throw new PurchaseError(
-        "VALIDATION_ERROR",
-        "Giá đề nghị phải là số nguyên từ 0 đến 2.147.483.647 VND.",
-        400,
-      );
-    }
-    offeredPrice = parsedPrice;
-  }
-
-  let message: string | null = null;
-  if (input.message !== undefined && input.message !== null) {
-    if (typeof input.message !== "string") {
-      throw new PurchaseError("VALIDATION_ERROR", "Lời nhắn không hợp lệ.", 400);
-    }
-    const trimmed = input.message.trim();
-    if (trimmed.length > 500) {
-      throw new PurchaseError(
-        "VALIDATION_ERROR",
-        "Lời nhắn tối đa 500 ký tự.",
-        400,
-      );
-    }
-    message = trimmed || null;
-  }
-
-  return { listingId, offeredPrice, message };
-}
-
 /** Tạo yêu cầu mua mới cho 1 sản phẩm đang ACTIVE. */
 export async function createPurchaseRequest(
   buyerId: string,
-  input: { listingId: string; offeredPrice: number; message: string | null },
+  rawInput: CreatePurchaseRequestInput,
 ) {
+  const input = validateCreatePurchaseRequestInput(rawInput);
   return prisma.$transaction(async (tx) => {
     const listing = await tx.listing.findUnique({
       where: { id: input.listingId },
@@ -130,9 +85,7 @@ export async function createPurchaseRequest(
       );
     }
     if (
-      !isListingAvailableForDeal(
-        listing.status as typeof LISTING_STATUS.ACTIVE,
-      )
+      !isListingStatus(listing.status) || !isListingAvailableForDeal(listing.status)
     ) {
       throw new PurchaseError(
         "CONFLICT",
@@ -172,6 +125,22 @@ export async function createPurchaseRequest(
       select: PURCHASE_REQUEST_SELECT,
     });
   });
+}
+
+/** Danh sách người mua có phân trang; cả count và items dùng cùng điều kiện lọc. */
+export async function getBuyerPurchaseRequests(buyerId: string, filters: PurchaseRequestFilters) {
+  const where = { buyerId, ...(filters.status ? { status: filters.status } : {}) };
+  const [total, items] = await prisma.$transaction([
+    prisma.purchaseRequest.count({ where }),
+    prisma.purchaseRequest.findMany({
+      where,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: filters.skip,
+      take: filters.limit,
+      select: PURCHASE_REQUEST_SELECT,
+    }),
+  ]);
+  return { items, page: filters.page, limit: filters.limit, total };
 }
 
 /** Danh sách yêu cầu mua: sent (người mua đã gửi) hoặc received (Shop nhận được). */
@@ -221,9 +190,16 @@ export async function cancelPurchaseRequest(buyerId: string, requestId: string) 
       );
     }
 
-    return tx.purchaseRequest.update({
-      where: { id: existing.id },
+    // Cập nhật có điều kiện để không ghi đè nếu người bán vừa phản hồi yêu cầu.
+    const changed = await tx.purchaseRequest.updateMany({
+      where: { id: existing.id, buyerId, status: PURCHASE_REQUEST_STATUS.PENDING },
       data: { status: PURCHASE_REQUEST_STATUS.CANCELLED },
+    });
+    if (changed.count !== 1) {
+      throw new PurchaseError("CONFLICT", "Yêu cầu mua đã được xử lý, không thể hủy.", 409);
+    }
+    return tx.purchaseRequest.findUniqueOrThrow({
+      where: { id: existing.id },
       select: PURCHASE_REQUEST_SELECT,
     });
   });
