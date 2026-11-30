@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { prisma } from "@/lib/prisma";
 import {
   LISTING_STATUS,
   PURCHASE_REQUEST_STATUS,
@@ -13,6 +14,14 @@ import {
   getListingStatusOnComplete,
   hasAlreadyConfirmed,
 } from "@/features/transaction/rules";
+import {
+  cancelTransaction,
+  confirmTransaction,
+} from "@/features/transaction/service";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("Transaction rules (TV6)", () => {
   describe("checkAcceptPurchaseRequest", () => {
@@ -23,17 +32,17 @@ describe("Transaction rules (TV6)", () => {
       listingStatus: LISTING_STATUS.ACTIVE,
     };
 
-    it("cho phép khi đúng chủ tin, request PENDING, listing ACTIVE", () => {
+    it("TC-F06-01-01-01-1 [AC-F06-01-01-01]: chấp nhận request PENDING trên listing ACTIVE", () => {
       expect(checkAcceptPurchaseRequest(base)).toEqual({ ok: true });
     });
 
-    it("trả 403 khi người gọi không phải chủ tin", () => {
+    it("TC-F06-01-01-02-2 [AC-F06-01-01-02]: từ chối người không phải chủ tin", () => {
       expect(
         checkAcceptPurchaseRequest({ ...base, actorId: "other" }),
       ).toMatchObject({ ok: false, code: "FORBIDDEN", status: 403 });
     });
 
-    it("trả 409 khi request không còn PENDING", () => {
+    it("TC-F06-01-01-02-3 [AC-F06-01-01-02]: từ chối request không còn PENDING", () => {
       expect(
         checkAcceptPurchaseRequest({
           ...base,
@@ -42,7 +51,7 @@ describe("Transaction rules (TV6)", () => {
       ).toMatchObject({ ok: false, code: "CONFLICT", status: 409 });
     });
 
-    it("trả 409 khi listing đã IN_TRANSACTION (chống double-booking)", () => {
+    it("TC-F06-01-01-02-1 [AC-F06-01-01-02]: từ chối listing đã IN_TRANSACTION", () => {
       expect(
         checkAcceptPurchaseRequest({
           ...base,
@@ -53,7 +62,7 @@ describe("Transaction rules (TV6)", () => {
   });
 
   describe("checkRejectPurchaseRequest", () => {
-    it("cho phép chủ tin từ chối request PENDING", () => {
+    it("TC-F06-02-01-01-1 [AC-F06-02-01-01]: cho phép chủ tin từ chối request PENDING", () => {
       expect(
         checkRejectPurchaseRequest({
           actorId: "seller-1",
@@ -63,7 +72,7 @@ describe("Transaction rules (TV6)", () => {
       ).toEqual({ ok: true });
     });
 
-    it("trả 409 khi request đã ACCEPTED", () => {
+    it("TC-F06-02-01-02-1 [AC-F06-02-01-02]: từ chối request đã ACCEPTED", () => {
       expect(
         checkRejectPurchaseRequest({
           actorId: "seller-1",
@@ -83,17 +92,17 @@ describe("Transaction rules (TV6)", () => {
       type: TRANSACTION_TYPE.PURCHASE,
     };
 
-    it("cho phép buyer khi giao dịch IN_PROGRESS loại PURCHASE", () => {
+    it("TC-F06-03-01-01-8 [AC-F06-03-01-01]: cho phép buyer trên giao dịch PURCHASE đang tiến hành", () => {
       expect(checkCanActOnTransaction(base)).toEqual({ ok: true });
     });
 
-    it("trả 403 khi người gọi không thuộc giao dịch", () => {
+    it("TC-F06-03-01-02-1 [AC-F06-03-01-02]: từ chối người ngoài giao dịch", () => {
       expect(
         checkCanActOnTransaction({ ...base, actorId: "stranger" }),
       ).toMatchObject({ ok: false, code: "FORBIDDEN", status: 403 });
     });
 
-    it("trả 409 khi giao dịch đã COMPLETED", () => {
+    it("TC-F06-03-01-02-2 [AC-F06-03-01-02]: từ chối xác nhận giao dịch đã hoàn tất", () => {
       expect(
         checkCanActOnTransaction({
           ...base,
@@ -102,20 +111,20 @@ describe("Transaction rules (TV6)", () => {
       ).toMatchObject({ ok: false, code: "CONFLICT", status: 409 });
     });
 
-    it("trả 409 khi là giao dịch EXCHANGE (Sprint 1 chưa hỗ trợ)", () => {
+    it("TC-F06-03-03-01-2 [AC-F06-03-03-01]: cho phép xác nhận giao dịch EXCHANGE đang tiến hành", () => {
       expect(
         checkCanActOnTransaction({
           ...base,
           type: TRANSACTION_TYPE.EXCHANGE,
         }),
-      ).toMatchObject({ ok: false, code: "CONFLICT", status: 409 });
+      ).toEqual({ ok: true });
     });
   });
 
   describe("applyConfirmation", () => {
     const ids = { buyerId: "buyer-1", sellerId: "seller-1" };
 
-    it("chỉ bật cờ người mua, chưa đủ 2 cờ thì chưa hoàn tất", () => {
+    it("TC-F06-03-01-01-2 [AC-F06-03-01-01]: chỉ bật cờ xác nhận của người mua", () => {
       expect(
         applyConfirmation({
           ...ids,
@@ -126,7 +135,7 @@ describe("Transaction rules (TV6)", () => {
       ).toEqual({ buyerConfirmed: true, sellerConfirmed: false, isReady: false });
     });
 
-    it("hoàn tất khi bên kia đã xác nhận trước", () => {
+    it("TC-F06-03-01-01-3 [AC-F06-03-01-01]: hoàn tất khi bên kia đã xác nhận trước", () => {
       expect(
         applyConfirmation({
           ...ids,
@@ -137,7 +146,7 @@ describe("Transaction rules (TV6)", () => {
       ).toEqual({ buyerConfirmed: true, sellerConfirmed: true, isReady: true });
     });
 
-    it("bấm lặp không làm mất cờ đã có (idempotent)", () => {
+    it("TC-F06-03-01-01-4 [AC-F06-03-01-01]: xác nhận lặp giữ nguyên cờ đã có", () => {
       expect(
         applyConfirmation({
           ...ids,
@@ -150,7 +159,7 @@ describe("Transaction rules (TV6)", () => {
   });
 
   describe("hasAlreadyConfirmed", () => {
-    it("nhận biết người mua đã xác nhận", () => {
+    it("TC-F06-03-01-01-5 [AC-F06-03-01-01]: nhận biết người mua đã xác nhận", () => {
       expect(
         hasAlreadyConfirmed({
           actorId: "buyer-1",
@@ -161,7 +170,7 @@ describe("Transaction rules (TV6)", () => {
       ).toBe(true);
     });
 
-    it("người bán chưa xác nhận thì trả false", () => {
+    it("TC-F06-03-01-01-6 [AC-F06-03-01-01]: nhận biết người bán chưa xác nhận", () => {
       expect(
         hasAlreadyConfirmed({
           actorId: "seller-1",
@@ -174,16 +183,208 @@ describe("Transaction rules (TV6)", () => {
   });
 
   describe("getListingStatusOnComplete", () => {
-    it("PURCHASE chuyển listing sang SOLD", () => {
+    it("TC-F06-03-01-01-7 [AC-F06-03-01-01]: hoàn tất PURCHASE chuyển listing sang SOLD", () => {
       expect(getListingStatusOnComplete(TRANSACTION_TYPE.PURCHASE)).toBe(
         LISTING_STATUS.SOLD,
       );
     });
 
-    it("EXCHANGE chuyển listing sang EXCHANGED", () => {
+    it("TC-F06-03-03-01-3 [AC-F06-03-03-01]: hoàn tất EXCHANGE chuyển listing sang EXCHANGED", () => {
       expect(getListingStatusOnComplete(TRANSACTION_TYPE.EXCHANGE)).toBe(
         LISTING_STATUS.EXCHANGED,
       );
     });
+  });
+});
+
+describe("Transaction service cho giao dịch EXCHANGE", () => {
+  const exchangeTransaction = {
+    id: "transaction-exchange",
+    type: TRANSACTION_TYPE.EXCHANGE,
+    listingId: "listing-x",
+    secondaryListingId: "listing-y",
+    buyerId: "buyer-1",
+    sellerId: "seller-1",
+    status: TRANSACTION_STATUS.IN_PROGRESS,
+    buyerConfirmed: true,
+    sellerConfirmed: false,
+    listing: { id: "listing-x", status: LISTING_STATUS.IN_TRANSACTION },
+    secondaryListing: { id: "listing-y", status: LISTING_STATUS.IN_TRANSACTION },
+  };
+  const purchaseTransaction = {
+    ...exchangeTransaction,
+    type: TRANSACTION_TYPE.PURCHASE,
+    secondaryListingId: null,
+    buyerConfirmed: true,
+    secondaryListing: null,
+  };
+
+  it("TC-F06-03-03-01-1 [AC-F06-03-03-01]: hoàn tất EXCHANGE và chuyển đồng thời cả hai listing sang EXCHANGED", async () => {
+    const listingUpdate = vi
+      .spyOn(prisma.listing, "update")
+      .mockResolvedValue({} as never);
+    const transactionUpdate = vi
+      .spyOn(prisma.transaction, "update")
+      .mockResolvedValue({} as never);
+    vi.spyOn(prisma.transaction, "findUnique").mockResolvedValue(
+      exchangeTransaction as never,
+    );
+    const prismaTransaction = vi
+      .spyOn(prisma, "$transaction")
+      .mockImplementation(async (callback) => callback(prisma));
+
+    await confirmTransaction("seller-1", exchangeTransaction.id);
+
+    expect(prismaTransaction).toHaveBeenCalledOnce();
+    expect(listingUpdate).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: { id: "listing-x" },
+        data: { status: LISTING_STATUS.EXCHANGED },
+      }),
+    );
+    expect(listingUpdate).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        where: { id: "listing-y" },
+        data: { status: LISTING_STATUS.EXCHANGED },
+      }),
+    );
+    expect(transactionUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: exchangeTransaction.id },
+        data: expect.objectContaining({
+          status: TRANSACTION_STATUS.COMPLETED,
+          buyerConfirmed: true,
+          sellerConfirmed: true,
+          completedAt: expect.any(Date),
+        }),
+      }),
+    );
+  });
+
+  it("TC-F06-03-03-02-1 [AC-F06-03-03-02]: hủy EXCHANGE và mở khóa đồng thời cả hai listing về ACTIVE", async () => {
+    const listingUpdate = vi
+      .spyOn(prisma.listing, "update")
+      .mockResolvedValue({} as never);
+    const transactionUpdate = vi
+      .spyOn(prisma.transaction, "update")
+      .mockResolvedValue({} as never);
+    vi.spyOn(prisma.transaction, "findUnique").mockResolvedValue(
+      exchangeTransaction as never,
+    );
+    const prismaTransaction = vi
+      .spyOn(prisma, "$transaction")
+      .mockImplementation(async (callback) => callback(prisma));
+
+    await cancelTransaction("buyer-1", exchangeTransaction.id);
+
+    expect(prismaTransaction).toHaveBeenCalledOnce();
+    expect(listingUpdate).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: { id: "listing-x" },
+        data: { status: LISTING_STATUS.ACTIVE },
+      }),
+    );
+    expect(listingUpdate).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        where: { id: "listing-y" },
+        data: { status: LISTING_STATUS.ACTIVE },
+      }),
+    );
+    expect(transactionUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: exchangeTransaction.id },
+        data: { status: TRANSACTION_STATUS.CANCELLED },
+      }),
+    );
+  });
+
+  it("TC-F06-03-01-01-1 [AC-F06-03-01-01]: buyer và seller xác nhận PURCHASE để hoàn tất và chuyển listing sang SOLD", async () => {
+    const listingUpdate = vi
+      .spyOn(prisma.listing, "update")
+      .mockResolvedValue({} as never);
+    const transactionUpdate = vi
+      .spyOn(prisma.transaction, "update")
+      .mockResolvedValue({} as never);
+    vi.spyOn(prisma.transaction, "findUnique").mockResolvedValue(
+      purchaseTransaction as never,
+    );
+    vi
+      .spyOn(prisma, "$transaction")
+      .mockImplementation(async (callback) => callback(prisma));
+
+    await confirmTransaction("seller-1", purchaseTransaction.id);
+
+    expect(listingUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "listing-x" },
+        data: { status: LISTING_STATUS.SOLD },
+      }),
+    );
+    expect(transactionUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: purchaseTransaction.id },
+        data: expect.objectContaining({
+          status: TRANSACTION_STATUS.COMPLETED,
+          buyerConfirmed: true,
+          sellerConfirmed: true,
+          completedAt: expect.any(Date),
+        }),
+      }),
+    );
+  });
+
+  it("TC-F06-03-02-01-1 [AC-F06-03-02-01]: hủy PURCHASE đang IN_PROGRESS và mở listing lại ACTIVE", async () => {
+    const listingUpdate = vi
+      .spyOn(prisma.listing, "update")
+      .mockResolvedValue({} as never);
+    const transactionUpdate = vi
+      .spyOn(prisma.transaction, "update")
+      .mockResolvedValue({} as never);
+    vi.spyOn(prisma.transaction, "findUnique").mockResolvedValue(
+      purchaseTransaction as never,
+    );
+    vi
+      .spyOn(prisma, "$transaction")
+      .mockImplementation(async (callback) => callback(prisma));
+
+    await cancelTransaction("buyer-1", purchaseTransaction.id);
+
+    expect(listingUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "listing-x" },
+        data: { status: LISTING_STATUS.ACTIVE },
+      }),
+    );
+    expect(transactionUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: purchaseTransaction.id },
+        data: { status: TRANSACTION_STATUS.CANCELLED },
+      }),
+    );
+  });
+
+  it("TC-F06-03-02-02-1 [AC-F06-03-02-02]: từ chối người ngoài giao dịch khi hủy PURCHASE", async () => {
+    const listingUpdate = vi
+      .spyOn(prisma.listing, "update")
+      .mockResolvedValue({} as never);
+    const transactionUpdate = vi
+      .spyOn(prisma.transaction, "update")
+      .mockResolvedValue({} as never);
+    vi.spyOn(prisma.transaction, "findUnique").mockResolvedValue(
+      purchaseTransaction as never,
+    );
+    vi
+      .spyOn(prisma, "$transaction")
+      .mockImplementation(async (callback) => callback(prisma));
+
+    await expect(
+      cancelTransaction("stranger", purchaseTransaction.id),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
+    expect(listingUpdate).not.toHaveBeenCalled();
+    expect(transactionUpdate).not.toHaveBeenCalled();
   });
 });

@@ -355,12 +355,26 @@ export async function confirmTransaction(actorId: string, transactionId: string)
         row.listing.status as ListingStatus,
         nextListingStatus,
       );
+      if (
+        row.type === TRANSACTION_TYPE.EXCHANGE &&
+        (!row.secondaryListingId || !row.secondaryListing)
+      ) {
+        throw new TransactionServiceError(
+          "CONFLICT",
+          "Giao dịch trao đổi phải có đủ hai thiết bị.",
+          409,
+        );
+      }
       await tx.listing.update({
         where: { id: row.listingId },
         data: { status: nextListingStatus },
       });
 
-      if (row.secondaryListingId && row.secondaryListing) {
+      if (
+        row.type === TRANSACTION_TYPE.EXCHANGE &&
+        row.secondaryListingId &&
+        row.secondaryListing
+      ) {
         assertListingTransition(
           row.secondaryListing.status as ListingStatus,
           nextListingStatus,
@@ -417,6 +431,20 @@ export async function cancelTransaction(actorId: string, transactionId: string) 
       TRANSACTION_STATUS.CANCELLED,
     );
 
+    if (
+      row.type === TRANSACTION_TYPE.EXCHANGE &&
+      (!row.secondaryListingId ||
+        !row.secondaryListing ||
+        row.listing.status !== LISTING_STATUS.IN_TRANSACTION ||
+        row.secondaryListing.status !== LISTING_STATUS.IN_TRANSACTION)
+    ) {
+      throw new TransactionServiceError(
+        "CONFLICT",
+        "Giao dịch trao đổi phải có đủ hai thiết bị đang được khóa.",
+        409,
+      );
+    }
+
     if (row.listing.status === LISTING_STATUS.IN_TRANSACTION) {
       assertListingTransition(
         row.listing.status as ListingStatus,
@@ -429,6 +457,7 @@ export async function cancelTransaction(actorId: string, transactionId: string) 
     }
 
     if (
+      row.type === TRANSACTION_TYPE.EXCHANGE &&
       row.secondaryListingId &&
       row.secondaryListing?.status === LISTING_STATUS.IN_TRANSACTION
     ) {

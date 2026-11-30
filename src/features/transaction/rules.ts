@@ -90,10 +90,6 @@ export function checkCanActOnTransaction(params: {
   if (!canTransitionTransaction(params.status, TRANSACTION_STATUS.COMPLETED)) {
     return deny("CONFLICT", 409, "Giao dịch không còn ở trạng thái IN_PROGRESS");
   }
-  // Quy tắc 11: Sprint 1 chỉ xử lý giao dịch mua
-  if (params.type !== TRANSACTION_TYPE.PURCHASE) {
-    return deny("CONFLICT", 409, "Chưa hỗ trợ xác nhận giao dịch trao đổi");
-  }
   return allowed;
 }
 
