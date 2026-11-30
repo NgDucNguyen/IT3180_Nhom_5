@@ -10,9 +10,9 @@
 | Tổng số Use Case (UC) | **29** |
 | Tổng số User Story (US) | **34** |
 | Tổng số Acceptance Criteria (AC) | **73** |
-| Tổng số Test Case (TC) | **85** |
+| Tổng số Test Case (TC) | **96** |
 | Độ phủ AC → TC trong Spec | **73/73 (100%)** |
-| Mã TC đã gắn trực tiếp trong Vitest | **40/85 (47%)** |
+| Mã TC đã gắn trực tiếp trong Vitest | **62/96 (65%)** |
 
 ## 2. Thống kê theo từng Chức năng
 
@@ -23,7 +23,7 @@
 | `F03` | Đăng tin & Quản lý tin bán | TV3 (BA Lead — Listing Owner) | 4 | 4 | 8 | 9 | 0/9 | [003-listing/spec.md](003-listing/spec.md) |
 | `F04` | Khám phá, Tìm kiếm, Lọc & UI Kit | TV4 (UI/UX Lead — Discovery & Shared UI Owner) | 4 | 4 | 8 | 8 | 8/8 | [004-discovery/spec.md](004-discovery/spec.md) |
 | `F05` | Yêu cầu mua (Phía người mua) | TV5 (Workflow Analyst — Purchase Request Owner) | 3 | 3 | 7 | 9 | 9/9 | [005-purchase/spec.md](005-purchase/spec.md) |
-| `F06` | Xử lý đơn mua & Lịch sử giao dịch | TV6 (Workflow Analyst — Transaction Owner) | 3 | 5 | 10 | 11 | 0/11 | [006-transaction/spec.md](006-transaction/spec.md) |
+| `F06` | Xử lý đơn mua & Lịch sử giao dịch | TV6 (Workflow Analyst — Transaction Owner) | 3 | 5 | 10 | 22 | 22/22 | [006-transaction/spec.md](006-transaction/spec.md) |
 | `F07` | Đề nghị Trao đổi thiết bị | TV7 (BA/Designer — Exchange Owner) | 3 | 5 | 9 | 14 | 14/14 | [007-exchange/spec.md](007-exchange/spec.md) |
 | `F08` | Báo cáo vi phạm & Quản trị Admin | TV8 (QA / Test Lead — Report & Admin Owner) | 4 | 4 | 9 | 11 | 0/11 | [008-admin-report/spec.md](008-admin-report/spec.md) |
 
@@ -80,17 +80,28 @@
 | `F05` | `UC-F05-02` | `US-F05-02-01` | `AC-F05-02-01-02` | `TC-F05-02-01-02-1` | Negative | Guest gọi API hoặc truyền `status=INVALID` | `tests/purchase.test.ts` | `tests/purchase.test.ts:207` | Pass |
 | `F05` | `UC-F05-03` | `US-F05-03-01` | `AC-F05-03-01-01` | `TC-F05-03-01-01-1` | Happy | Chủ yêu cầu hủy `PurchaseRequest` đang `PENDING` | `tests/purchase.test.ts` | `tests/purchase.test.ts:213` | Pass |
 | `F05` | `UC-F05-03` | `US-F05-03-01` | `AC-F05-03-01-02` | `TC-F05-03-01-02-1` | Negative | Hủy yêu cầu đã `ACCEPTED` hoặc hủy yêu cầu của người khác | `tests/purchase.test.ts` | `tests/purchase.test.ts:224` | Pass |
-| `F06` | `UC-F06-01` | `US-F06-01-01` | `AC-F06-01-01-01` | `TC-F06-01-01-01-1` | Happy | Chấp nhận 1 request khi listing có 2 request `PENDING` | `tests/transaction.test.ts` | *(chưa gắn ID)* | Pass |
-| `F06` | `UC-F06-01` | `US-F06-01-01` | `AC-F06-01-01-02` | `TC-F06-01-01-02-1` | Concurrency | Gọi accept đồng thời cho 2 request cùng 1 listing (double-booking) | `tests/transaction.test.ts` | *(chưa gắn ID)* | Pass |
-| `F06` | `UC-F06-01` | `US-F06-01-01` | `AC-F06-01-01-02` | `TC-F06-01-01-02-2` | Security | Người không phải chủ listing gọi accept | `tests/transaction.test.ts` | *(chưa gắn ID)* | Pass |
-| `F06` | `UC-F06-02` | `US-F06-02-01` | `AC-F06-02-01-01` | `TC-F06-02-01-01-1` | Happy | Chủ listing từ chối request `PENDING` | `tests/transaction.test.ts` | *(chưa gắn ID)* | Pass |
-| `F06` | `UC-F06-02` | `US-F06-02-01` | `AC-F06-02-01-02` | `TC-F06-02-01-02-1` | Negative | Từ chối request không còn `PENDING` hoặc sai chủ tin | `tests/transaction.test.ts` | *(chưa gắn ID)* | Pass |
-| `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-01` | `TC-F06-03-01-01-1` | Happy | Buyer xác nhận (giữ `IN_PROGRESS`), lặp lại vẫn `200`, Seller xác nhận → `COMPLETED` | `tests/transaction.test.ts` | *(chưa gắn ID)* | Pass |
-| `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-02` | `TC-F06-03-01-02-1` | Negative | Người thứ 3 confirm hoặc confirm lại sau khi đã `COMPLETED` | `tests/transaction.test.ts` | *(chưa gắn ID)* | Pass |
-| `F06` | `UC-F06-03` | `US-F06-03-02` | `AC-F06-03-02-01` | `TC-F06-03-02-01-1` | Happy | Buyer hoặc Seller hủy giao dịch đang `IN_PROGRESS` | `tests/transaction.test.ts` | *(chưa gắn ID)* | Pass |
-| `F06` | `UC-F06-03` | `US-F06-03-02` | `AC-F06-03-02-02` | `TC-F06-03-02-02-1` | Negative | Hủy giao dịch đã `COMPLETED` hoặc người ngoài hủy | `tests/transaction.test.ts` | *(chưa gắn ID)* | Pass |
-| `F06` | `UC-F06-03` | `US-F06-03-03` | `AC-F06-03-03-01` | `TC-F06-03-03-01-1` | Happy | Hai bên xác nhận hoàn tất giao dịch `EXCHANGE` | `tests/transaction.test.ts` | *(chưa gắn ID)* | Planned |
-| `F06` | `UC-F06-03` | `US-F06-03-03` | `AC-F06-03-03-02` | `TC-F06-03-03-02-1` | Happy | Một bên hủy giao dịch `EXCHANGE` đang `IN_PROGRESS` | `tests/transaction.test.ts` | *(chưa gắn ID)* | Planned |
+| `F06` | `UC-F06-01` | `US-F06-01-01` | `AC-F06-01-01-01` | `TC-F06-01-01-01-1` | Happy | Chấp nhận 1 request khi listing có 2 request `PENDING` | `tests/transaction.test.ts` | `tests/transaction.test.ts:35` | Pass |
+| `F06` | `UC-F06-01` | `US-F06-01-01` | `AC-F06-01-01-02` | `TC-F06-01-01-02-1` | Concurrency | Gọi accept đồng thời cho 2 request cùng 1 listing (double-booking) | `tests/transaction.test.ts` | `tests/transaction.test.ts:54` | Pass |
+| `F06` | `UC-F06-01` | `US-F06-01-01` | `AC-F06-01-01-02` | `TC-F06-01-01-02-2` | Security | Người không phải chủ listing gọi accept | `tests/transaction.test.ts` | `tests/transaction.test.ts:39` | Pass |
+| `F06` | `UC-F06-01` | `US-F06-01-01` | `AC-F06-01-01-02` | `TC-F06-01-01-02-3` | Negative | Chấp nhận request không còn `PENDING` | `tests/transaction.test.ts` | `tests/transaction.test.ts:45` | Pass |
+| `F06` | `UC-F06-02` | `US-F06-02-01` | `AC-F06-02-01-01` | `TC-F06-02-01-01-1` | Happy | Chủ listing từ chối request `PENDING` | `tests/transaction.test.ts` | `tests/transaction.test.ts:65` | Pass |
+| `F06` | `UC-F06-02` | `US-F06-02-01` | `AC-F06-02-01-02` | `TC-F06-02-01-02-1` | Negative | Từ chối request không còn `PENDING` hoặc sai chủ tin | `tests/transaction.test.ts` | `tests/transaction.test.ts:75` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-01` | `TC-F06-03-01-01-1` | Happy | Buyer xác nhận (giữ `IN_PROGRESS`), lặp lại vẫn `200`, Seller xác nhận → `COMPLETED` | `tests/transaction.test.ts` | `tests/transaction.test.ts:305` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-02` | `TC-F06-03-01-02-1` | Negative | Người thứ 3 confirm hoặc confirm lại sau khi đã `COMPLETED` | `tests/transaction.test.ts` | `tests/transaction.test.ts:99` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-02` | `TC-F06-03-01-02-2` | Negative | Từ chối xác nhận giao dịch đã `COMPLETED` | `tests/transaction.test.ts` | `tests/transaction.test.ts:105` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-01` | `TC-F06-03-01-01-2` | Rule | Chỉ bật cờ xác nhận của người mua khi mới có một bên xác nhận | `tests/transaction.test.ts` | `tests/transaction.test.ts:127` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-01` | `TC-F06-03-01-01-3` | Rule | Người xác nhận thứ hai bật cờ còn thiếu | `tests/transaction.test.ts` | `tests/transaction.test.ts:138` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-01` | `TC-F06-03-01-01-4` | Rule | Xác nhận lặp giữ nguyên cờ đã có | `tests/transaction.test.ts` | `tests/transaction.test.ts:149` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-01` | `TC-F06-03-01-01-5` | Rule | Nhận biết người mua đã xác nhận | `tests/transaction.test.ts` | `tests/transaction.test.ts:162` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-01` | `TC-F06-03-01-01-6` | Rule | Nhận biết người bán chưa xác nhận | `tests/transaction.test.ts` | `tests/transaction.test.ts:173` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-01` | `TC-F06-03-01-01-7` | Rule | Xác định listing của giao dịch `PURCHASE` khi hoàn tất | `tests/transaction.test.ts` | `tests/transaction.test.ts:186` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-01` | `TC-F06-03-01-01-8` | Rule | Kiểm tra buyer là bên tham gia hợp lệ của giao dịch `PURCHASE` đang tiến hành | `tests/transaction.test.ts` | `tests/transaction.test.ts:95` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-02` | `AC-F06-03-02-01` | `TC-F06-03-02-01-1` | Happy | Buyer hoặc Seller hủy giao dịch đang `IN_PROGRESS` | `tests/transaction.test.ts` | `tests/transaction.test.ts:340` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-02` | `AC-F06-03-02-02` | `TC-F06-03-02-02-1` | Negative | Hủy giao dịch đã `COMPLETED` hoặc người ngoài hủy | `tests/transaction.test.ts` | `tests/transaction.test.ts:370` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-03` | `AC-F06-03-03-01` | `TC-F06-03-03-01-1` | Happy | Hai bên xác nhận hoàn tất giao dịch `EXCHANGE` | `tests/transaction.test.ts` | `tests/transaction.test.ts:222` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-03` | `AC-F06-03-03-01` | `TC-F06-03-03-01-2` | Rule | Người tham gia được phép thao tác trên giao dịch `EXCHANGE` đang tiến hành | `tests/transaction.test.ts` | `tests/transaction.test.ts:114` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-03` | `AC-F06-03-03-01` | `TC-F06-03-03-01-3` | Rule | Xác định trạng thái listing của giao dịch `EXCHANGE` khi hoàn tất | `tests/transaction.test.ts` | `tests/transaction.test.ts:192` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-03` | `AC-F06-03-03-02` | `TC-F06-03-03-02-1` | Happy | Một bên hủy giao dịch `EXCHANGE` đang `IN_PROGRESS` | `tests/transaction.test.ts` | `tests/transaction.test.ts:266` | Pass |
 | `F07` | `UC-F07-01` | `US-F07-01-01` | `AC-F07-01-01-01` | `TC-F07-01-01-01-1` | Happy | Validate đề nghị hợp lệ (đổi ngang `cashTopUp = 0` và có tiền bù > 0) | `tests/exchange.test.ts` | `tests/exchange.test.ts:48` | Pass |
 | `F07` | `UC-F07-01` | `US-F07-01-01` | `AC-F07-01-01-02` | `TC-F07-01-01-02-1` | Negative | X === Y hoặc `cashTopUp` âm/số thập phân/vượt Int | `tests/exchange.test.ts` | `tests/exchange.test.ts:59` | Pass |
 | `F07` | `UC-F07-01` | `US-F07-01-01` | `AC-F07-01-01-02` | `TC-F07-01-01-02-2` | Security | X thuộc B hoặc Y không thuộc B | `tests/exchange.test.ts` | `tests/exchange.test.ts:69` | Pass |

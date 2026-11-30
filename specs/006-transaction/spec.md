@@ -3,7 +3,7 @@
 - **Feature ID**: `F06`
 - **Feature Folder**: `specs/006-transaction/`
 - **Owner**: TV6 (Workflow Analyst — Transaction Owner)
-- **Status**: Implemented (Sprint 1 — luồng `PURCHASE`; luồng `EXCHANGE` mở rộng ở Sprint 3)
+- **Status**: Implemented (Sprint 1 — luồng `PURCHASE`; Sprint 2 — luồng `EXCHANGE` và UI giao dịch)
 - **Created**: 2026-11-30
 - **Legacy SRS**: `docs/srs/module-tv6-transaction.md`
 
@@ -47,6 +47,7 @@ Cho phép người bán chấp nhận hoặc từ chối yêu cầu mua; khi ch�
 | `TC-F06-01-01-01-1` | `AC-F06-01-01-01` | Happy | Chấp nhận 1 request khi listing có 2 request `PENDING` | Trả `201`, request A `ACCEPTED`, request B `REJECTED`, listing `IN_TRANSACTION`, tạo 1 Transaction | `tests/transaction.test.ts` | Pass |
 | `TC-F06-01-01-02-1` | `AC-F06-01-01-02` | Concurrency | Gọi accept đồng thời cho 2 request cùng 1 listing (double-booking) | Đúng 1 request `201`, request còn lại `409 CONFLICT` | `tests/transaction.test.ts` | Pass |
 | `TC-F06-01-01-02-2` | `AC-F06-01-01-02` | Security | Người không phải chủ listing gọi accept | Trả `403 FORBIDDEN` | `tests/transaction.test.ts` | Pass |
+| `TC-F06-01-01-02-3` | `AC-F06-01-01-02` | Negative | Chấp nhận request không còn `PENDING` | Trả `409 CONFLICT` | `tests/transaction.test.ts` | Pass |
 
 ---
 
@@ -105,10 +106,18 @@ Cho phép người bán chấp nhận hoặc từ chối yêu cầu mua; khi ch�
 |---|---|---|---|---|---|---|
 | `TC-F06-03-01-01-1` | `AC-F06-03-01-01` | Happy | Buyer xác nhận (giữ `IN_PROGRESS`), lặp lại vẫn `200`, Seller xác nhận → `COMPLETED` | Giao dịch `COMPLETED`, `completedAt != null`, listing `SOLD` | `tests/transaction.test.ts` | Pass |
 | `TC-F06-03-01-02-1` | `AC-F06-03-01-02` | Negative | Người thứ 3 confirm hoặc confirm lại sau khi đã `COMPLETED` | Trả `403 FORBIDDEN` hoặc `409 CONFLICT` | `tests/transaction.test.ts` | Pass |
+| `TC-F06-03-01-02-2` | `AC-F06-03-01-02` | Negative | Từ chối xác nhận giao dịch đã `COMPLETED` | Trả `409 CONFLICT` | `tests/transaction.test.ts` | Pass |
+| `TC-F06-03-01-01-2` | `AC-F06-03-01-01` | Rule | Chỉ bật cờ xác nhận của người mua khi mới có một bên xác nhận | Buyer đã xác nhận, seller chưa xác nhận, giao dịch chưa sẵn sàng hoàn tất | `tests/transaction.test.ts` | Pass |
+| `TC-F06-03-01-01-3` | `AC-F06-03-01-01` | Rule | Người xác nhận thứ hai bật cờ còn thiếu | Cả hai cờ xác nhận được bật, giao dịch sẵn sàng hoàn tất | `tests/transaction.test.ts` | Pass |
+| `TC-F06-03-01-01-4` | `AC-F06-03-01-01` | Rule | Xác nhận lặp giữ nguyên cờ đã có | Cờ xác nhận không bị thay đổi hoặc mất | `tests/transaction.test.ts` | Pass |
+| `TC-F06-03-01-01-5` | `AC-F06-03-01-01` | Rule | Nhận biết người mua đã xác nhận | Trả `true` | `tests/transaction.test.ts` | Pass |
+| `TC-F06-03-01-01-6` | `AC-F06-03-01-01` | Rule | Nhận biết người bán chưa xác nhận | Trả `false` | `tests/transaction.test.ts` | Pass |
+| `TC-F06-03-01-01-7` | `AC-F06-03-01-01` | Rule | Xác định listing của giao dịch `PURCHASE` khi hoàn tất | Listing chuyển sang `SOLD` | `tests/transaction.test.ts` | Pass |
+| `TC-F06-03-01-01-8` | `AC-F06-03-01-01` | Rule | Kiểm tra buyer là bên tham gia hợp lệ của giao dịch `PURCHASE` đang tiến hành | Trả kết quả hợp lệ | `tests/transaction.test.ts` | Pass |
 | `TC-F06-03-02-01-1` | `AC-F06-03-02-01` | Happy | Buyer hoặc Seller hủy giao dịch đang `IN_PROGRESS` | Trả `200`, giao dịch `CANCELLED`, listing về `ACTIVE` | `tests/transaction.test.ts` | Pass |
 | `TC-F06-03-02-02-1` | `AC-F06-03-02-02` | Negative | Hủy giao dịch đã `COMPLETED` hoặc người ngoài hủy | Trả `409 CONFLICT` hoặc `403 FORBIDDEN` | `tests/transaction.test.ts` | Pass |
 
-#### US-F06-03-03: Xác nhận hoàn tất & Hủy giao dịch Trao đổi (EXCHANGE — Priority: P1 — Sprint 3)
+#### US-F06-03-03: Xác nhận hoàn tất & Hủy giao dịch Trao đổi (EXCHANGE — Priority: P1 — Sprint 2)
 
 > Là **Hai bên tham gia giao dịch trao đổi**, tôi muốn khi cả hai xác nhận hoàn tất thì cả hai thiết bị cùng chuyển sang `EXCHANGED`, và khi một bên hủy thì cả hai thiết bị cùng được mở khóa về `ACTIVE`.
 
@@ -121,8 +130,10 @@ Cho phép người bán chấp nhận hoặc từ chối yêu cầu mua; khi ch�
 
 | TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
 |---|---|---|---|---|---|---|
-| `TC-F06-03-03-01-1` | `AC-F06-03-03-01` | Happy | Hai bên xác nhận hoàn tất giao dịch `EXCHANGE` | Giao dịch `COMPLETED`, cả X và Y cùng chuyển `EXCHANGED` | `tests/transaction.test.ts` | Planned |
-| `TC-F06-03-03-02-1` | `AC-F06-03-03-02` | Happy | Một bên hủy giao dịch `EXCHANGE` đang `IN_PROGRESS` | Giao dịch `CANCELLED`, cả X và Y cùng quay về `ACTIVE` | `tests/transaction.test.ts` | Planned |
+| `TC-F06-03-03-01-1` | `AC-F06-03-03-01` | Happy | Hai bên xác nhận hoàn tất giao dịch `EXCHANGE` | Giao dịch `COMPLETED`, cả X và Y cùng chuyển `EXCHANGED` | `tests/transaction.test.ts` | Pass |
+| `TC-F06-03-03-01-2` | `AC-F06-03-03-01` | Rule | Người tham gia được phép thao tác trên giao dịch `EXCHANGE` đang tiến hành | Trả kết quả hợp lệ | `tests/transaction.test.ts` | Pass |
+| `TC-F06-03-03-01-3` | `AC-F06-03-03-01` | Rule | Xác định trạng thái listing của giao dịch `EXCHANGE` khi hoàn tất | Listing chuyển sang `EXCHANGED` | `tests/transaction.test.ts` | Pass |
+| `TC-F06-03-03-02-1` | `AC-F06-03-03-02` | Happy | Một bên hủy giao dịch `EXCHANGE` đang `IN_PROGRESS` | Giao dịch `CANCELLED`, cả X và Y cùng quay về `ACTIVE` | `tests/transaction.test.ts` | Pass |
 
 ---
 
@@ -138,10 +149,12 @@ Cho phép người bán chấp nhận hoặc từ chối yêu cầu mua; khi ch�
 | Feature | UC | US | AC | TC | File hiện thực | File kiểm thử |
 |---|---|---|---|---|---|---|
 | `F06` | `UC-F06-01` | `US-F06-01-01` | `AC-F06-01-01-01` | `TC-F06-01-01-01-1` | `src/app/api/purchase-requests/[id]/accept/route.ts` | `tests/transaction.test.ts` |
-| `F06` | `UC-F06-01` | `US-F06-01-01` | `AC-F06-01-01-02` | `TC-F06-01-01-02-1`, `TC-F06-01-01-02-2` | `src/app/api/purchase-requests/[id]/accept/route.ts` | `tests/transaction.test.ts` |
+| `F06` | `UC-F06-01` | `US-F06-01-01` | `AC-F06-01-01-02` | `TC-F06-01-01-02-1`, `TC-F06-01-01-02-2`, `TC-F06-01-01-02-3` | `src/app/api/purchase-requests/[id]/accept/route.ts` | `tests/transaction.test.ts` |
 | `F06` | `UC-F06-02` | `US-F06-02-01` | `AC-F06-02-01-01` | `TC-F06-02-01-01-1` | `src/app/api/purchase-requests/[id]/reject/route.ts` | `tests/transaction.test.ts` |
 | `F06` | `UC-F06-02` | `US-F06-02-01` | `AC-F06-02-01-02` | `TC-F06-02-01-02-1` | `src/app/api/purchase-requests/[id]/reject/route.ts` | `tests/transaction.test.ts` |
-| `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-01` | `TC-F06-03-01-01-1` | `src/app/api/transactions/[id]/confirm/route.ts` | `tests/transaction.test.ts` |
-| `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-02` | `TC-F06-03-01-02-1` | `src/app/api/transactions/[id]/confirm/route.ts` | `tests/transaction.test.ts` |
+| `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-01` | `TC-F06-03-01-01-1`, `TC-F06-03-01-01-2`, `TC-F06-03-01-01-3`, `TC-F06-03-01-01-4`, `TC-F06-03-01-01-5`, `TC-F06-03-01-01-6`, `TC-F06-03-01-01-7`, `TC-F06-03-01-01-8` | `src/app/api/transactions/[id]/confirm/route.ts` | `tests/transaction.test.ts` |
+| `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-02` | `TC-F06-03-01-02-1`, `TC-F06-03-01-02-2` | `src/app/api/transactions/[id]/confirm/route.ts` | `tests/transaction.test.ts` |
 | `F06` | `UC-F06-03` | `US-F06-03-02` | `AC-F06-03-02-01` | `TC-F06-03-02-01-1` | `src/app/api/transactions/[id]/cancel/route.ts` | `tests/transaction.test.ts` |
 | `F06` | `UC-F06-03` | `US-F06-03-02` | `AC-F06-03-02-02` | `TC-F06-03-02-02-1` | `src/app/api/transactions/[id]/cancel/route.ts` | `tests/transaction.test.ts` |
+| `F06` | `UC-F06-03` | `US-F06-03-03` | `AC-F06-03-03-01` | `TC-F06-03-03-01-1`, `TC-F06-03-03-01-2`, `TC-F06-03-03-01-3` | `src/app/api/transactions/[id]/confirm/route.ts` | `tests/transaction.test.ts` |
+| `F06` | `UC-F06-03` | `US-F06-03-03` | `AC-F06-03-03-02` | `TC-F06-03-03-02-1` | `src/app/api/transactions/[id]/cancel/route.ts` | `tests/transaction.test.ts` |
