@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useRef, useState, useTransition } from "react";
 import {
   Button,
   Card,
@@ -11,26 +12,33 @@ import {
   StatusBadge,
   resolveListingImages,
 } from "@/components/ui";
-import { PURCHASE_REQUEST_STATUS } from "@/lib/constants";
+import { LISTING_STATUS, PURCHASE_REQUEST_STATUS } from "@/lib/constants";
 import type { PurchaseRequestDTO } from "@/features/purchase/service";
+import { PurchaseRequestButton } from "./PurchaseRequestButton";
 
 export interface BuyerRequestsViewProps {
-  initialRequests: PurchaseRequestDTO[];
+  requests: PurchaseRequestDTO[];
+  filtered?: boolean;
 }
 
-export function BuyerRequestsView({ initialRequests }: BuyerRequestsViewProps) {
-  const [requests, setRequests] = useState(initialRequests);
+export function BuyerRequestsView({ requests, filtered = false }: BuyerRequestsViewProps) {
+  const router = useRouter();
+  const submitting = useRef(false);
+  const [refreshing, startRefresh] = useTransition();
   const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   async function handleCancel() {
-    if (!cancelTargetId || pending) return;
+    if (!cancelTargetId || submitting.current) return;
+    submitting.current = true;
     setPending(true);
     setError("");
+    setNotice("");
     try {
       const response = await fetch(
-        `/api/purchase-requests/${cancelTargetId}/cancel`,
+        `/api/purchase-requests/${encodeURIComponent(cancelTargetId)}/cancel`,
         {
           method: "PATCH",
           credentials: "same-origin",
@@ -40,35 +48,34 @@ export function BuyerRequestsView({ initialRequests }: BuyerRequestsViewProps) {
         data?: PurchaseRequestDTO;
         error?: { message?: string };
       };
-      if (!response.ok || !body.data) {
-        setError(body.error?.message ?? "Không thể hủy yêu cầu mua.");
+      if (response.status === 401) {
+        router.push("/login");
         return;
       }
-      setRequests((prev) =>
-        prev.map((item) => (item.id === cancelTargetId ? body.data! : item)),
-      );
+      if (!response.ok || !body.data) {
+        setError(body.error?.message ?? "Không thể hủy yêu cầu mua.");
+        // Tải trạng thái mới nếu người bán đã phản hồi trước thao tác hủy.
+        if (response.status === 409 || response.status === 404) {
+          setCancelTargetId(null);
+          startRefresh(() => router.refresh());
+        }
+        return;
+      }
       setCancelTargetId(null);
+      setNotice("Đã hủy yêu cầu mua.");
+      // Nạp lại cả tổng số và trang hiện tại, tránh giữ mục đã hủy trong bộ lọc PENDING.
+      startRefresh(() => router.refresh());
     } catch {
       setError("Không thể kết nối máy chủ.");
     } finally {
+      submitting.current = false;
       setPending(false);
     }
   }
 
-  if (requests.length === 0) {
-    return (
-      <EmptyState
-        icon="🛍️"
-        title="Bạn chưa gửi yêu cầu mua nào"
-        description="Khi xem chi tiết sản phẩm của bất kỳ Shop nào, hãy bấm 'Gửi yêu cầu mua' để đặt giữ máy và theo dõi tại đây."
-        actionLabel="Khám phá thiết bị ngay"
-        actionHref="/listings"
-      />
-    );
-  }
-
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" aria-busy={pending || refreshing}>
+      {notice && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
       {error && (
         <div
           role="alert"
@@ -77,6 +84,14 @@ export function BuyerRequestsView({ initialRequests }: BuyerRequestsViewProps) {
           {error}
         </div>
       )}
+
+      {requests.length === 0 && <EmptyState
+        icon="🛍️"
+        title={filtered ? "Chưa có yêu cầu ở trạng thái này" : "Bạn chưa gửi yêu cầu mua nào"}
+        description="Bạn có thể chọn trạng thái khác hoặc khám phá thiết bị để gửi yêu cầu mua."
+        actionLabel={filtered ? "Xem tất cả yêu cầu" : "Khám phá thiết bị"}
+        actionHref={filtered ? "/buyer/requests" : "/listings"}
+      />}
 
       {requests.map((req) => {
         const images = resolveListingImages(undefined, req.listing.imagesJson);
@@ -158,11 +173,20 @@ export function BuyerRequestsView({ initialRequests }: BuyerRequestsViewProps) {
                   <Button
                     variant="danger"
                     size="sm"
-                    onClick={() => setCancelTargetId(req.id)}
+                    disabled={pending || refreshing}
+                    onClick={() => { setError(""); setCancelTargetId(req.id); }}
                   >
                     Hủy yêu cầu
                   </Button>
                 )}
+                {(req.status === PURCHASE_REQUEST_STATUS.CANCELLED || req.status === PURCHASE_REQUEST_STATUS.REJECTED)
+                  && req.listing.status === LISTING_STATUS.ACTIVE && (
+                    <PurchaseRequestButton
+                      listingId={req.listingId} listingTitle={req.listing.title}
+                      price={req.listing.price} sellerId={req.listing.sellerId}
+                      isAvailableForDeal={true} label="Gửi lại yêu cầu"
+                    />
+                  )}
               </div>
             </div>
           </Card>
@@ -171,14 +195,16 @@ export function BuyerRequestsView({ initialRequests }: BuyerRequestsViewProps) {
 
       <ConfirmDialog
         open={Boolean(cancelTargetId)}
-        onClose={() => setCancelTargetId(null)}
+        onClose={() => { if (!submitting.current) setCancelTargetId(null); }}
         onConfirm={() => void handleCancel()}
         title="Hủy yêu cầu mua này?"
         description="Yêu cầu sẽ chuyển sang trạng thái Đã hủy và không thể khôi phục."
         confirmLabel="Xác nhận hủy"
         confirmVariant="danger"
         isLoading={pending}
-      />
+      >
+        {error ? <p role="alert" className="text-sm text-rose-700">{error}</p> : undefined}
+      </ConfirmDialog>
     </div>
   );
 }
