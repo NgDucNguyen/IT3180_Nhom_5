@@ -70,15 +70,15 @@
 | `F04` | `UC-F04-03` | `US-F04-03-01` | `AC-F04-03-01-03` | `TC-F04-03-01-03-1` | Edge | Parse `specsJson` / `imagesJson` lỗi cú pháp JSON | `tests/discovery.test.ts` | Pass |
 | `F04` | `UC-F04-04` | `US-F04-04-01` | `AC-F04-04-01-01` | `TC-F04-04-01-01-1` | Happy | User thêm tin `ACTIVE` vào giỏ, xem danh sách và xóa khỏi giỏ | `tests/cart.test.ts` | Pass |
 | `F04` | `UC-F04-04` | `US-F04-04-01` | `AC-F04-04-01-02` | `TC-F04-04-01-02-1` | Negative | Guest thêm vào giỏ hoặc truyền `listingId` không tồn tại | `tests/cart.test.ts` | Pass |
-| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-01` | `TC-F05-01-01-01-1` | Happy | Gửi yêu cầu mua với `offeredPrice = 0` (đồng ý giá niêm yết) và với giá thương lượng dương | `tests/purchase.test.ts` | Planned |
-| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-02` | `TC-F05-01-01-02-1` | Happy | Gửi yêu cầu mua mới sau khi yêu cầu trước đã `CANCELLED` hoặc `REJECTED` | `tests/purchase.test.ts` | Planned |
-| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-02` | `TC-F05-01-01-02-2` | Negative | Gửi yêu cầu mua trùng khi đang có `PENDING` hoặc tin đang `IN_TRANSACTION`/`HIDDEN` | `tests/purchase.test.ts` | Planned |
-| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-03` | `TC-F05-01-01-03-1` | Security | Người bán tự gửi yêu cầu mua tin của chính mình hoặc Guest gọi API | `tests/purchase.test.ts` | Planned |
-| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-03` | `TC-F05-01-01-03-2` | Negative | Gửi `offeredPrice < 0`, số thập phân, vượt Int hoặc `listingId` không tồn tại | `tests/purchase.test.ts` | Planned |
-| `F05` | `UC-F05-02` | `US-F05-02-01` | `AC-F05-02-01-01` | `TC-F05-02-01-01-1` | Happy | Lấy danh sách yêu cầu mua của tôi có lọc `status=PENDING` và phân trang `page=1&limit=20` | `tests/purchase.test.ts` | Planned |
-| `F05` | `UC-F05-02` | `US-F05-02-01` | `AC-F05-02-01-02` | `TC-F05-02-01-02-1` | Negative | Guest gọi API hoặc truyền `status=INVALID` | `tests/purchase.test.ts` | Planned |
-| `F05` | `UC-F05-03` | `US-F05-03-01` | `AC-F05-03-01-01` | `TC-F05-03-01-01-1` | Happy | Chủ yêu cầu hủy `PurchaseRequest` đang `PENDING` | `tests/purchase.test.ts` | Planned |
-| `F05` | `UC-F05-03` | `US-F05-03-01` | `AC-F05-03-01-02` | `TC-F05-03-01-02-1` | Negative | Hủy yêu cầu đã `ACCEPTED` hoặc hủy yêu cầu của người khác | `tests/purchase.test.ts` | Planned |
+| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-01` | `TC-F05-01-01-01-1` | Happy | Gửi yêu cầu mua với `offeredPrice = 0` (đồng ý giá niêm yết) và với giá thương lượng dương | `tests/purchase.test.ts` | Pass |
+| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-02` | `TC-F05-01-01-02-1` | Happy | Gửi yêu cầu mua mới sau khi yêu cầu trước đã `CANCELLED` hoặc `REJECTED` | `tests/purchase.test.ts` | Pass |
+| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-02` | `TC-F05-01-01-02-2` | Negative | Gửi yêu cầu mua trùng khi đang có `PENDING` hoặc tin đang `IN_TRANSACTION`/`HIDDEN` | `tests/purchase.test.ts` | Pass |
+| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-03` | `TC-F05-01-01-03-1` | Security | Người bán tự gửi yêu cầu mua tin của chính mình hoặc Guest gọi API | `tests/purchase.test.ts` | Pass |
+| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-03` | `TC-F05-01-01-03-2` | Negative | Gửi `offeredPrice < 0`, số thập phân, vượt Int hoặc `listingId` không tồn tại | `tests/purchase.test.ts` | Pass |
+| `F05` | `UC-F05-02` | `US-F05-02-01` | `AC-F05-02-01-01` | `TC-F05-02-01-01-1` | Happy | Lấy danh sách yêu cầu mua của tôi có lọc `status=PENDING` và phân trang `page=1&limit=20` | `tests/purchase.test.ts` | Pass |
+| `F05` | `UC-F05-02` | `US-F05-02-01` | `AC-F05-02-01-02` | `TC-F05-02-01-02-1` | Negative | Guest gọi API hoặc truyền `status=INVALID` | `tests/purchase.test.ts` | Pass |
+| `F05` | `UC-F05-03` | `US-F05-03-01` | `AC-F05-03-01-01` | `TC-F05-03-01-01-1` | Happy | Chủ yêu cầu hủy `PurchaseRequest` đang `PENDING` | `tests/purchase.test.ts` | Pass |
+| `F05` | `UC-F05-03` | `US-F05-03-01` | `AC-F05-03-01-02` | `TC-F05-03-01-02-1` | Negative | Hủy yêu cầu đã `ACCEPTED` hoặc hủy yêu cầu của người khác | `tests/purchase.test.ts` | Pass |
 | `F06` | `UC-F06-01` | `US-F06-01-01` | `AC-F06-01-01-01` | `TC-F06-01-01-01-1` | Happy | Chấp nhận 1 request khi listing có 2 request `PENDING` | `tests/transaction.test.ts` | Pass |
 | `F06` | `UC-F06-01` | `US-F06-01-01` | `AC-F06-01-01-02` | `TC-F06-01-01-02-1` | Concurrency | Gọi accept đồng thời cho 2 request cùng 1 listing (double-booking) | `tests/transaction.test.ts` | Pass |
 | `F06` | `UC-F06-01` | `US-F06-01-01` | `AC-F06-01-01-02` | `TC-F06-01-01-02-2` | Security | Người không phải chủ listing gọi accept | `tests/transaction.test.ts` | Pass |
