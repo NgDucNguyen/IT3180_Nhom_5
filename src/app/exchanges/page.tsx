@@ -4,7 +4,7 @@ import { Container } from "@/components/layout";
 import { Card } from "@/components/ui";
 import { AuthError } from "@/features/auth/errors";
 import { ExchangesWorkspace } from "@/features/exchange/components/ExchangesWorkspace";
-import { listExchangeOffers } from "@/features/exchange/service";
+import { listExchangeOffers, listExchangeTargets } from "@/features/exchange/service";
 import { getCurrentUser } from "@/lib/auth";
 import { ROLES } from "@/lib/constants";
 
@@ -48,7 +48,9 @@ export default async function ExchangesPage() {
     );
   }
 
-  const offers = await listExchangeOffers(user.id, "all");
+  const [offers, targets] = await Promise.all([
+    listExchangeOffers(user.id, "all"), listExchangeTargets(user.id),
+  ]);
 
   return (
     <main className="py-8 sm:py-10">
@@ -78,6 +80,7 @@ export default async function ExchangesPage() {
           currentUserId={user.id}
           currentUserRole={user.role}
           initialOffers={offers}
+          exchangeTargets={targets}
         />
       </Container>
     </main>

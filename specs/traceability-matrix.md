@@ -7,11 +7,11 @@
 | Chỉ số | Giá trị |
 |---|---|
 | Tổng số Chức năng (Feature) | **8** |
-| Tổng số Use Case (UC) | **28** |
-| Tổng số User Story (US) | **31** |
-| Tổng số Acceptance Criteria (AC) | **68** |
-| Tổng số Test Case (TC) | **78** |
-| Độ phủ AC → TC | **68/68 (100%)** |
+| Tổng số Use Case (UC) | **29** |
+| Tổng số User Story (US) | **34** |
+| Tổng số Acceptance Criteria (AC) | **73** |
+| Tổng số Test Case (TC) | **85** |
+| Độ phủ AC → TC | **73/73 (100%)** |
 
 ## 2. Thống kê theo từng Chức năng
 
@@ -23,7 +23,7 @@
 | `F04` | Khám phá, Tìm kiếm, Lọc & UI Kit | TV4 (UI/UX Lead — Discovery & Shared UI Owner) | 4 | 4 | 8 | 8 | [004-discovery/spec.md](004-discovery/spec.md) |
 | `F05` | Yêu cầu mua (Phía người mua) | TV5 (Workflow Analyst — Purchase Request Owner) | 3 | 3 | 7 | 9 | [005-purchase/spec.md](005-purchase/spec.md) |
 | `F06` | Xử lý đơn mua & Lịch sử giao dịch | TV6 (Workflow Analyst — Transaction Owner) | 3 | 5 | 10 | 11 | [006-transaction/spec.md](006-transaction/spec.md) |
-| `F07` | Đề nghị Trao đổi thiết bị | TV7 (BA/Designer — Exchange Owner) | 2 | 2 | 4 | 7 | [007-exchange/spec.md](007-exchange/spec.md) |
+| `F07` | Đề nghị Trao đổi thiết bị | TV7 (BA/Designer — Exchange Owner) | 3 | 5 | 9 | 14 | [007-exchange/spec.md](007-exchange/spec.md) |
 | `F08` | Báo cáo vi phạm & Quản trị Admin | TV8 (QA / Test Lead — Report & Admin Owner) | 4 | 4 | 9 | 11 | [008-admin-report/spec.md](008-admin-report/spec.md) |
 
 ## 3. Danh sách truy vết chi tiết (F → UC → US → AC → TC)
@@ -94,9 +94,16 @@
 | `F07` | `UC-F07-01` | `US-F07-01-01` | `AC-F07-01-01-02` | `TC-F07-01-01-02-1` | Negative | X === Y hoặc `cashTopUp` âm/số thập phân/vượt Int | `tests/exchange.test.ts` | Pass |
 | `F07` | `UC-F07-01` | `US-F07-01-01` | `AC-F07-01-01-02` | `TC-F07-01-01-02-2` | Security | X thuộc B hoặc Y không thuộc B | `tests/exchange.test.ts` | Pass |
 | `F07` | `UC-F07-01` | `US-F07-01-01` | `AC-F07-01-01-02` | `TC-F07-01-01-02-3` | Negative | X/Y không `ACTIVE`, X tắt `allowExchange`, hoặc đã có đề nghị `PENDING` trùng cặp | `tests/exchange.test.ts` | Pass |
-| `F07` | `UC-F07-02` | `US-F07-02-01` | `AC-F07-02-01-01` | `TC-F07-02-01-01-1` | Happy | A chấp nhận đề nghị hợp lệ | `tests/exchange.test.ts` | Planned |
-| `F07` | `UC-F07-02` | `US-F07-02-01` | `AC-F07-02-01-01` | `TC-F07-02-01-01-2` | Happy/Rule | Khi chấp nhận offer (X, Y) có kèm offer/purchase request `PENDING` khác nhắm vào X hoặc Y | `tests/exchange.test.ts` | Planned |
-| `F07` | `UC-F07-02` | `US-F07-02-01` | `AC-F07-02-01-02` | `TC-F07-02-01-02-1` | Negative | Chấp nhận khi Y đã bị khóa ở giao dịch khác | `tests/exchange.test.ts` | Planned |
+| `F07` | `UC-F07-01` | `US-F07-01-02` | `AC-F07-01-02-01` | `TC-F07-01-02-01-1` | Happy/Rule | Tạo đề nghị, giả mạo danh tính và gửi trùng | `tests/exchange.test.ts` | Pass |
+| `F07` | `UC-F07-01` | `US-F07-01-02` | `AC-F07-01-02-01` | `TC-F07-01-02-01-2` | Security | Phân trang sent/received theo phiên | `tests/exchange.test.ts` | Pass |
+| `F07` | `UC-F07-01` | `US-F07-01-02` | `AC-F07-01-02-02` | `TC-F07-01-02-02-1` | Negative | Thiếu phiên, JSON sai, đầu vào sai, thiếu tin, sai quyền | `tests/exchange.test.ts` | Pass |
+| `F07` | `UC-F07-02` | `US-F07-02-01` | `AC-F07-02-01-01` | `TC-F07-02-01-01-1` | Happy | A chấp nhận đề nghị hợp lệ | `tests/exchange.test.ts` | Pass |
+| `F07` | `UC-F07-02` | `US-F07-02-01` | `AC-F07-02-01-01` | `TC-F07-02-01-01-2` | Happy/Rule | Khi chấp nhận offer (X, Y) có kèm offer/purchase request `PENDING` khác nhắm vào X hoặc Y | `tests/exchange.test.ts` | Pass |
+| `F07` | `UC-F07-02` | `US-F07-02-01` | `AC-F07-02-01-02` | `TC-F07-02-01-02-1` | Negative | Chấp nhận khi Y đã bị khóa ở giao dịch khác | `tests/exchange.test.ts` | Pass |
+| `F07` | `UC-F07-02` | `US-F07-02-01` | `AC-F07-02-01-02` | `TC-F07-02-01-02-2` | Security | Sai người nhận, thiếu phiên hoặc đề nghị không tồn tại | `tests/exchange.test.ts` | Pass |
+| `F07` | `UC-F07-02` | `US-F07-02-02` | `AC-F07-02-02-01` | `TC-F07-02-02-01-1` | Happy/Security | Reject/cancel theo quyền, chặn xử lý lại | `tests/exchange.test.ts` | Pass |
+| `F07` | `UC-F07-03` | `US-F07-03-01` | `AC-F07-03-01-01` | `TC-F07-03-01-01-1` | UI | Render tab, cặp máy, tiền bù, quyền thao tác và danh sách rỗng | `tests/exchange.test.ts` | Pass |
+| `F07` | `UC-F07-03` | `US-F07-03-01` | `AC-F07-03-01-02` | `TC-F07-03-01-02-1` | UI/API | Modal nhận X và API nạp thiết bị Y theo phiên | `tests/exchange.test.ts` | Pass |
 | `F08` | `UC-F08-01` | `US-F08-01-01` | `AC-F08-01-01-01` | `TC-F08-01-01-01-1` | Happy | User gửi báo cáo hợp lệ cho tin `ACTIVE` của người khác | `tests/report-admin.test.ts` | Planned |
 | `F08` | `UC-F08-01` | `US-F08-01-01` | `AC-F08-01-01-02` | `TC-F08-01-01-02-1` | Security | Tự báo cáo tin của chính mình | `tests/report-admin.test.ts` | Planned |
 | `F08` | `UC-F08-01` | `US-F08-01-01` | `AC-F08-01-01-02` | `TC-F08-01-01-02-2` | Negative | Gửi báo cáo lần 2 khi báo cáo đầu trên cùng tin vẫn đang `PENDING` | `tests/report-admin.test.ts` | Planned |
