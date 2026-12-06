@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Container } from "@/components/layout";
 import { Button, Card, Input } from "@/components/ui";
+import { notifyAuthChanged } from "@/features/cart";
 import { isValidPhoneNumber } from "@/features/auth/phone";
 
 const DEMO_ACCOUNTS = [
-  { email: "admin@nhom5.vn", roleLabel: "Quản trị viên" },
-  { email: "an@nhom5.vn", roleLabel: "Người dùng" },
-  { email: "binh@nhom5.vn", roleLabel: "Người dùng" },
-  { email: "chi@nhom5.vn", roleLabel: "Người dùng" },
+  { email: "admin@nhom5.vn", roleLabel: "Quản trị viên (Admin)" },
+  { email: "mua@nhom5.vn", roleLabel: "Người mua (Chưa mở Shop)" },
+  { email: "an@nhom5.vn", roleLabel: "Chủ Shop · An Tech Store" },
+  { email: "binh@nhom5.vn", roleLabel: "Chủ Shop · Bình Mobile" },
 ] as const;
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
@@ -65,6 +66,8 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         setError(message);
         return;
       }
+      // Đồng bộ lại Navbar và giỏ hàng sau khi đăng nhập/đăng ký thành công.
+      notifyAuthChanged();
       // Điều hướng cố định trong ứng dụng, không nhận URL tùy ý từ người gửi.
       router.replace("/listings");
       router.refresh();

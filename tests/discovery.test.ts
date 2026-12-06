@@ -10,6 +10,7 @@ import {
   getHomeFeaturedData,
   getListingDetailById,
   normalizeDiscoverySearchParams,
+  parseImagesJson,
   parseSpecsJson,
   searchActiveListings,
   serializeDiscoverySearchParams,
@@ -83,20 +84,24 @@ describe("Shared UI Helpers — StatusBadge & PriceText (TV4)", () => {
 });
 
 describe("Discovery Utils — Chuẩn hoá bộ lọc & Thông số kỹ thuật (TV4)", () => {
-  it("parseSpecsJson và formatSpecLabel chuyển đổi đúng thông số kỹ thuật", () => {
+  it("TC-F04-03-01-03-1 [AC-F04-03-01-03]: parseSpecsJson và parseImagesJson xử lý JSON lỗi cú pháp an toàn không crash", () => {
     const specs = parseSpecsJson('{"screen":"6.7 inch","battery":"98%"}');
     expect(specs).toEqual({ screen: "6.7 inch", battery: "98%" });
     expect(formatSpecLabel("screen")).toBe("Màn hình");
     expect(parseSpecsJson("bad-json")).toEqual({});
+    expect(parseImagesJson("{bad-json")).toEqual([
+      "/images/placeholder-device.svg",
+    ]);
   });
 
-  it("normalizeDiscoverySearchParams tự động hoán đổi khi minPrice > maxPrice và chặn tham số sai", () => {
+  it("TC-F04-02-01-02-1 [AC-F04-02-01-02]: normalizeDiscoverySearchParams tự hoán đổi minPrice > maxPrice và đưa sort/condition sai về mặc định", () => {
     const normalized = normalizeDiscoverySearchParams({
       q: "  MacBook  ",
       condition: "INVALID_CONDITION",
       minPrice: "30000000",
       maxPrice: "10000000",
       allowExchange: "true",
+      sort: "invalid",
       page: "-3",
     });
 
@@ -105,6 +110,7 @@ describe("Discovery Utils — Chuẩn hoá bộ lọc & Thông số kỹ thuật
     expect(normalized.minPrice).toBe(10000000);
     expect(normalized.maxPrice).toBe(30000000);
     expect(normalized.allowExchange).toBe(true);
+    expect(normalized.sort).toBe("newest");
     expect(normalized.page).toBe(1);
   });
 
@@ -133,24 +139,39 @@ describe("Discovery Prisma Queries — Tìm kiếm, Lọc & Xem chi tiết (TV4)
     expect(catalog.totalExchangeListings).toBeGreaterThanOrEqual(6);
   });
 
-  it("getHomeFeaturedData trả danh sách tin mới nhất và tin nhận trao đổi cho Trang chủ", async () => {
+  it("TC-F04-01-01-01-1 [AC-F04-01-01-01]: getHomeFeaturedData chỉ trả tin ACTIVE và khu vực trao đổi đều có allowExchange = true", async () => {
     const homeData = await getHomeFeaturedData();
     expect(homeData.exchangeListings.length).toBeGreaterThan(0);
     expect(homeData.latestListings.length).toBeGreaterThan(0);
+    for (const item of homeData.latestListings) {
+      expect(item.status).toBe(LISTING_STATUS.ACTIVE);
+    }
     for (const item of homeData.exchangeListings) {
       expect(item.allowExchange).toBe(true);
       expect(item.status).toBe(LISTING_STATUS.ACTIVE);
     }
   });
 
-  it("searchActiveListings chỉ trả về tin ACTIVE và lọc chính xác theo tiêu chí", async () => {
-    const result = await searchActiveListings({
+  it("TC-F04-02-01-01-1 [AC-F04-02-01-01]: searchActiveListings chỉ trả tin ACTIVE và lọc chính xác theo danh mục + allowExchange", async () => {
+    const phoneResult = await searchActiveListings({
+      category: "dien-thoai",
+      allowExchange: "true",
+    });
+
+    expect(phoneResult.items.length).toBeGreaterThan(0);
+    for (const item of phoneResult.items) {
+      expect(item.status).toBe(LISTING_STATUS.ACTIVE);
+      expect(item.category.slug).toBe("dien-thoai");
+      expect(item.allowExchange).toBe(true);
+    }
+
+    const laptopResult = await searchActiveListings({
       category: "laptop",
       allowExchange: "true",
     });
 
-    expect(result.items.length).toBeGreaterThan(0);
-    for (const item of result.items) {
+    expect(laptopResult.items.length).toBeGreaterThan(0);
+    for (const item of laptopResult.items) {
       expect(item.status).toBe(LISTING_STATUS.ACTIVE);
       expect(item.category.slug).toBe("laptop");
       expect(item.allowExchange).toBe(true);
@@ -174,7 +195,7 @@ describe("Discovery Prisma Queries — Tìm kiếm, Lọc & Xem chi tiết (TV4)
     }
   });
 
-  it("getListingDetailById trả chi tiết đầy đủ cho tin ACTIVE và không lộ passwordHash", async () => {
+  it("TC-F04-03-01-01-1 [AC-F04-03-01-01]: getListingDetailById trả chi tiết đầy đủ cho tin ACTIVE và không lộ passwordHash", async () => {
     const { listing, relatedListings } =
       await getListingDetailById("lst-iphone15pm");
 
@@ -185,7 +206,7 @@ describe("Discovery Prisma Queries — Tìm kiếm, Lọc & Xem chi tiết (TV4)
     expect(relatedListings.length).toBeGreaterThan(0);
   });
 
-  it("getListingDetailById trả null đối với tin PENDING hoặc ID không tồn tại (case lỗi/bảo mật)", async () => {
+  it("TC-F04-03-01-02-1 [AC-F04-03-01-02]: getListingDetailById trả null đối với tin PENDING hoặc ID không tồn tại", async () => {
     const pendingRes = await getListingDetailById("lst-tab-s9");
     expect(pendingRes.listing).toBeNull();
 

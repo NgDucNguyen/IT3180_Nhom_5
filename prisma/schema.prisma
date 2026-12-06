@@ -26,7 +26,7 @@ datasource db {
 
 // ---------------------------------------------------------------------------
 // 1. USER
-// role   : USER | ADMIN
+// role   : USER (Người mua) | SELLER (Người bán / Chủ Shop) | ADMIN
 // status : ACTIVE | LOCKED
 // ---------------------------------------------------------------------------
 model User {
@@ -41,6 +41,7 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  shop             Shop?
   listings         Listing[]
   purchaseRequests PurchaseRequest[]
   offersProposed   ExchangeOffer[]   @relation("OfferProposer")
@@ -48,6 +49,7 @@ model User {
   dealsAsBuyer     Transaction[]     @relation("DealBuyer")
   dealsAsSeller    Transaction[]     @relation("DealSeller")
   reports          Report[]
+  cartItems        CartItem[]
 
   @@index([role])
   @@index([status])
@@ -119,6 +121,7 @@ model Listing {
   dealsAsPrimary         Transaction[]     @relation("DealPrimaryListing")
   dealsAsSecondary       Transaction[]     @relation("DealSecondaryListing")
   reports                Report[]
+  cartItems              CartItem[]
 
   @@index([sellerId])
   @@index([categoryId])
@@ -246,4 +249,51 @@ model Report {
   @@index([listingId])
   @@index([reporterId])
   @@map("reports")
+}
+
+// ---------------------------------------------------------------------------
+// 9. CART ITEM  (giỏ hàng lưu theo người dùng)
+// Mỗi người dùng chỉ lưu tối đa 1 bản ghi cho mỗi tin đăng (@@unique([userId, listingId])).
+// Không cho phép thêm tin của chính mình hoặc tin không còn ACTIVE.
+// ---------------------------------------------------------------------------
+model CartItem {
+  id        String   @id @default(cuid())
+  userId    String
+  listingId String
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, listingId])
+  @@index([userId, createdAt])
+  @@index([listingId])
+  @@map("cart_items")
+}
+
+// ---------------------------------------------------------------------------
+// 10. SHOP  (hồ sơ Cửa hàng của Người bán — nâng cấp từ tài khoản Buyer)
+// Quan hệ 1-1 với User. Khi nâng cấp thành Shop, User.role chuyển thành SELLER.
+// Người bán vẫn đi mua hàng tại các Shop khác như người mua bình thường.
+// ---------------------------------------------------------------------------
+model Shop {
+  id           String   @id @default(cuid())
+  ownerId      String   @unique
+  name         String
+  slug         String   @unique
+  avatarUrl    String?
+  tagline      String?
+  description  String?
+  city         String   @default("Hà Nội")
+  address      String?
+  contactPhone String?
+  bannerTheme  String   @default("indigo")
+  isVerified   Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([slug])
+  @@map("shops")
 }

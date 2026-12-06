@@ -1,142 +1,239 @@
-import { describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { NextRequest } from "next/server";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { GET, POST } from "@/app/api/purchase-requests/route";
+import { PATCH } from "@/app/api/purchase-requests/[id]/cancel/route";
+import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
 import {
-  LISTING_STATUS,
-  PURCHASE_REQUEST_STATUS,
+  CONDITION, LISTING_STATUS, PURCHASE_REQUEST_STATUS, ROLES, USER_STATUS,
+  type PurchaseRequestStatus,
 } from "@/lib/constants";
-import {
-  validateCancelPurchaseRequest,
-  validatePurchaseRequest,
-} from "@/features/purchase/service";
-import type {
-  PurchaseRequestSnapshot,
-  PurchaseRequestValidationInput,
-} from "@/features/purchase/types";
+import { prisma } from "@/lib/prisma";
 
-// Dữ liệu giả độc lập DB: Sprint 1 chỉ kiểm thử điều kiện nghiệp vụ.
-const listing = Object.freeze({
-  id: "listing-1",
-  sellerId: "seller-1",
-  status: LISTING_STATUS.ACTIVE,
-});
-const pendingRequest: PurchaseRequestSnapshot = Object.freeze({
-  buyerId: "buyer-1",
-  listingId: listing.id,
-  status: PURCHASE_REQUEST_STATUS.PENDING,
-});
+const suffix = randomUUID();
+const previousSecret = process.env.JWT_SECRET;
+const userIds: string[] = [];
+let buyerId: string;
+let sellerId: string;
+let otherBuyerId: string;
+let lockedId: string;
+let categoryId: string;
+let listingId: string;
+const listedPrice = 8_500_000;
 
-function validInput(): PurchaseRequestValidationInput {
-  return {
-    buyerId: pendingRequest.buyerId,
-    offeredPrice: 5_000_000,
-    listing,
-    existingRequests: [],
-  };
+function request(method: string, path = "", body?: unknown, userId: string | null = buyerId,
+  headers: Record<string, string> = {}) {
+  return new NextRequest(`http://localhost:3000/api/purchase-requests${path}`, {
+    method,
+    headers: {
+      "Content-Type": "application/json", Origin: "http://localhost:3000",
+      ...(userId ? { Cookie: `${AUTH_COOKIE_NAME}=${createSessionToken(userId)}` } : {}),
+      ...headers,
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
 }
 
-describe("Gửi yêu cầu mua — INV-PUR-01 đến INV-PUR-04", () => {
-  it("Chấp nhận người mua khác chủ tin, tin ACTIVE và giá hợp lệ", () => {
-    expect(validatePurchaseRequest(validInput())).toEqual({ valid: true });
+function cancel(id: string, userId: string | null = buyerId, headers: Record<string, string> = {}) {
+  return PATCH(request("PATCH", `/${id}/cancel`, undefined, userId, headers), {
+    params: Promise.resolve({ id }),
   });
+}
 
-  it.each([0, 1, 2_147_483_647])("Chấp nhận giá nguyên hợp lệ %s VND", (offeredPrice) => {
-    expect(validatePurchaseRequest({ ...validInput(), offeredPrice })).toEqual({ valid: true });
-  });
+async function expectError(response: Response, status: number, code: string) {
+  expect(response.status).toBe(status);
+  expect(await response.json()).toMatchObject({ error: { code, message: expect.any(String) } });
+  expect(response.headers.get("cache-control")).toBe("no-store");
+}
 
-  it.each([
-    LISTING_STATUS.PENDING,
-    LISTING_STATUS.REJECTED,
-    LISTING_STATUS.HIDDEN,
-    LISTING_STATUS.IN_TRANSACTION,
-    LISTING_STATUS.SOLD,
-    LISTING_STATUS.EXCHANGED,
-    "INVALID_STATUS",
-  ])("Chặn tin không ACTIVE: %s", (status) => {
-    expect(validatePurchaseRequest({ ...validInput(), listing: { ...listing, status } }))
-      .toMatchObject({ valid: false, status: 409, error: { code: "CONFLICT" } });
+async function fixture(status: PurchaseRequestStatus = PURCHASE_REQUEST_STATUS.PENDING,
+  owner = buyerId, createdAt = new Date()) {
+  return prisma.purchaseRequest.create({
+    data: { listingId, buyerId: owner, offeredPrice: listedPrice, status, createdAt },
+    select: { id: true, status: true },
   });
+}
 
-  it("Trả NOT_FOUND khi tin không tồn tại", () => {
-    expect(validatePurchaseRequest({ ...validInput(), listing: null }))
-      .toMatchObject({ valid: false, status: 404, error: { code: "NOT_FOUND" } });
-  });
+beforeAll(async () => {
+  process.env.JWT_SECRET = randomUUID() + randomUUID();
+  for (const label of ["buyer", "seller", "other", "locked"]) {
+    const user = await prisma.user.create({
+      data: {
+        email: `tv5-s2-${label}-${suffix}@example.test`, fullName: `TV5 ${label}`,
+        passwordHash: "fixture-not-for-login",
+        role: label === "seller" ? ROLES.SELLER : ROLES.USER,
+        status: label === "locked" ? USER_STATUS.LOCKED : USER_STATUS.ACTIVE,
+      },
+      select: { id: true },
+    });
+    userIds.push(user.id);
+  }
+  [buyerId, sellerId, otherBuyerId, lockedId] = userIds;
+  categoryId = (await prisma.category.create({
+    data: { name: "TV5 Sprint 2 fixture", slug: `tv5-s2-${suffix}` }, select: { id: true },
+  })).id;
+  listingId = (await prisma.listing.create({
+    data: {
+      sellerId, categoryId, title: "Thiết bị kiểm thử TV5", description: "Fixture riêng TV5",
+      price: listedPrice, condition: CONDITION.GOOD, status: LISTING_STATUS.ACTIVE,
+    },
+    select: { id: true },
+  })).id;
+}, 20_000);
 
-  it("Chặn người mua gửi yêu cầu trên tin của chính mình", () => {
-    expect(validatePurchaseRequest({ ...validInput(), buyerId: listing.sellerId }))
-      .toMatchObject({ valid: false, status: 400, error: { code: "VALIDATION_ERROR" } });
-  });
-
-  it("Chặn yêu cầu PENDING cùng người mua và tin, kể cả khi nằm cuối danh sách", () => {
-    expect(validatePurchaseRequest({
-      ...validInput(),
-      existingRequests: [
-        { ...pendingRequest, buyerId: "other-buyer" },
-        { ...pendingRequest, listingId: "other-listing" },
-        pendingRequest,
-      ],
-    })).toMatchObject({ valid: false, status: 409, error: { code: "CONFLICT" } });
-  });
-
-  it("Không chặn yêu cầu PENDING của người khác trên cùng tin", () => {
-    expect(validatePurchaseRequest({
-      ...validInput(),
-      existingRequests: [{ ...pendingRequest, buyerId: "other-buyer" }],
-    })).toEqual({ valid: true });
-  });
-
-  it("Không chặn yêu cầu PENDING của cùng người mua trên tin khác", () => {
-    expect(validatePurchaseRequest({
-      ...validInput(),
-      existingRequests: [{ ...pendingRequest, listingId: "other-listing" }],
-    })).toEqual({ valid: true });
-  });
-
-  it.each([
-    PURCHASE_REQUEST_STATUS.ACCEPTED,
-    PURCHASE_REQUEST_STATUS.REJECTED,
-    PURCHASE_REQUEST_STATUS.CANCELLED,
-  ])("Yêu cầu cũ %s không chặn gửi mới nếu tin vẫn ACTIVE", (status) => {
-    expect(validatePurchaseRequest({
-      ...validInput(),
-      existingRequests: [{ ...pendingRequest, status }],
-    })).toEqual({ valid: true });
-  });
-
-  it.each([
-    -1, 0.5, NaN, Infinity, -Infinity, 2_147_483_648,
-    Number.MAX_SAFE_INTEGER + 1, "0", "5000000", "abc", null, undefined, true,
-  ])("Chặn giá sai mà không tự ép thành 0: %s", (offeredPrice) => {
-    expect(validatePurchaseRequest({ ...validInput(), offeredPrice }))
-      .toMatchObject({ valid: false, status: 400, error: { code: "VALIDATION_ERROR" } });
-  });
+beforeEach(async () => {
+  // Chỉ xóa yêu cầu trên listing fixture của TV5; không đụng dữ liệu seed.
+  await prisma.purchaseRequest.deleteMany({ where: { listingId } });
+  await prisma.listing.update({ where: { id: listingId }, data: { status: LISTING_STATUS.ACTIVE }, select: { id: true } });
 });
 
-describe("Hủy yêu cầu mua — INV-PUR-05", () => {
-  it("Cho phép chủ yêu cầu hủy PENDING theo chuyển trạng thái CANCELLED", () => {
-    expect(validateCancelPurchaseRequest({ buyerId: pendingRequest.buyerId, request: pendingRequest }))
-      .toEqual({ valid: true });
-    // Validation không tự ghi trạng thái hay sửa bản ghi đầu vào.
-    expect(pendingRequest.status).toBe(PURCHASE_REQUEST_STATUS.PENDING);
+afterAll(async () => {
+  try {
+    if (listingId) {
+      await prisma.purchaseRequest.deleteMany({ where: { listingId } });
+      await prisma.listing.deleteMany({ where: { id: listingId } });
+    }
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    if (categoryId) await prisma.category.deleteMany({ where: { id: categoryId } });
+  } finally {
+    if (previousSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previousSecret;
+  }
+});
+
+describe.sequential("F05 — API yêu cầu mua Sprint 2", () => {
+  it("TC-F05-01-01-01-1 [AC-F05-01-01-01]: giá niêm yết/giá thương lượng, đúng buyer của phiên", async () => {
+    for (const offeredPrice of [0, 7_000_000, 2_147_483_647]) {
+      const response = await POST(request("POST", "", {
+        listingId, offeredPrice, message: "  Muốn mua thiết bị  ",
+        buyerId: otherBuyerId, status: PURCHASE_REQUEST_STATUS.ACCEPTED,
+      }));
+      expect(response.status).toBe(201);
+      const body = await response.json();
+      expect(body.data).toMatchObject({
+        listingId, buyerId, status: PURCHASE_REQUEST_STATUS.PENDING,
+        offeredPrice: offeredPrice === 0 ? listedPrice : offeredPrice,
+        message: "Muốn mua thiết bị", transaction: null,
+      });
+      expect(JSON.stringify(body)).not.toContain("passwordHash");
+      const stored = await prisma.purchaseRequest.findUnique({
+        where: { id: body.data.id }, select: { buyerId: true, status: true, offeredPrice: true },
+      });
+      expect(stored).toMatchObject({ buyerId, status: PURCHASE_REQUEST_STATUS.PENDING });
+      expect(await prisma.listing.findUnique({ where: { id: listingId }, select: { status: true } }))
+        .toEqual({ status: LISTING_STATUS.ACTIVE });
+      await prisma.purchaseRequest.deleteMany({ where: { listingId } });
+    }
   });
 
-  it.each([
-    PURCHASE_REQUEST_STATUS.ACCEPTED,
-    PURCHASE_REQUEST_STATUS.REJECTED,
-    PURCHASE_REQUEST_STATUS.CANCELLED,
-    "INVALID_STATUS",
-  ])("Chặn hủy yêu cầu có trạng thái %s", (status) => {
-    expect(validateCancelPurchaseRequest({
-      buyerId: pendingRequest.buyerId,
-      request: { ...pendingRequest, status },
-    })).toMatchObject({ valid: false, status: 409, error: { code: "CONFLICT" } });
+  it("TC-F05-01-01-02-1 [AC-F05-01-01-02]: gửi lại sau CANCELLED/REJECTED, không mở lại yêu cầu cũ", async () => {
+    for (const status of [PURCHASE_REQUEST_STATUS.CANCELLED, PURCHASE_REQUEST_STATUS.REJECTED]) {
+      const old = await fixture(status);
+      const response = await POST(request("POST", "", { listingId, offeredPrice: 0 }));
+      expect(response.status).toBe(201);
+      expect((await response.json()).data.id).not.toBe(old.id);
+      expect(await prisma.purchaseRequest.findUnique({ where: { id: old.id }, select: { status: true } }))
+        .toEqual({ status });
+      await prisma.purchaseRequest.deleteMany({ where: { listingId } });
+    }
   });
 
-  it("Chặn người khác hủy yêu cầu đang PENDING", () => {
-    expect(validateCancelPurchaseRequest({ buyerId: "other-buyer", request: pendingRequest }))
-      .toMatchObject({ valid: false, status: 403, error: { code: "FORBIDDEN" } });
+  it("TC-F05-01-01-02-2 [AC-F05-01-01-02]: chặn trùng PENDING và tin không ACTIVE", async () => {
+    await fixture();
+    await expectError(await POST(request("POST", "", { listingId, offeredPrice: 0 })), 409, "CONFLICT");
+    expect(await prisma.purchaseRequest.count({ where: { listingId, buyerId } })).toBe(1);
+    // Người mua khác vẫn được gửi trên cùng tin đang ACTIVE.
+    expect((await POST(request("POST", "", { listingId, offeredPrice: 0 }, otherBuyerId))).status).toBe(201);
+    await prisma.purchaseRequest.deleteMany({ where: { listingId } });
+    for (const status of [LISTING_STATUS.IN_TRANSACTION, LISTING_STATUS.HIDDEN,
+      LISTING_STATUS.PENDING, LISTING_STATUS.REJECTED, LISTING_STATUS.SOLD, LISTING_STATUS.EXCHANGED]) {
+      await prisma.listing.update({ where: { id: listingId }, data: { status }, select: { id: true } });
+      await expectError(await POST(request("POST", "", { listingId, offeredPrice: 0 })), 409, "CONFLICT");
+    }
+    expect(await prisma.purchaseRequest.count({ where: { listingId } })).toBe(0);
   });
 
-  it("Trả NOT_FOUND khi yêu cầu không tồn tại", () => {
-    expect(validateCancelPurchaseRequest({ buyerId: pendingRequest.buyerId, request: null }))
-      .toMatchObject({ valid: false, status: 404, error: { code: "NOT_FOUND" } });
+  it("TC-F05-01-01-03-1 [AC-F05-01-01-03]: chặn tự mua, Guest, LOCKED và cross-origin", async () => {
+    const input = { listingId, offeredPrice: 0 };
+    await expectError(await POST(request("POST", "", input, sellerId)), 403, "FORBIDDEN");
+    await expectError(await POST(request("POST", "", input, null)), 401, "UNAUTHENTICATED");
+    await expectError(await POST(request("POST", "", input, lockedId)), 403, "FORBIDDEN");
+    await expectError(await POST(request("POST", "", input, buyerId, { Origin: "https://other.example" })), 403, "FORBIDDEN");
+    expect(await prisma.purchaseRequest.count({ where: { listingId } })).toBe(0);
+  });
+
+  it("TC-F05-01-01-03-2 [AC-F05-01-01-03]: giá/JSON/message sai trả 400, tin không tồn tại trả 404", async () => {
+    for (const offeredPrice of [-1, 1.5, 2_147_483_648, "100", true, null, [], {}]) {
+      await expectError(await POST(request("POST", "", { listingId, offeredPrice })), 400, "VALIDATION_ERROR");
+    }
+    for (const body of [null, [], {}, { listingId, offeredPrice: 0, message: 123 },
+      { listingId, offeredPrice: 0, message: "a".repeat(501) }, { listingId: " ", offeredPrice: 0 }]) {
+      await expectError(await POST(request("POST", "", body)), 400, "VALIDATION_ERROR");
+    }
+    const invalidJson = request("POST", "", {});
+    const malformed = new NextRequest(invalidJson.url, { method: "POST", headers: invalidJson.headers, body: "{" });
+    await expectError(await POST(malformed), 400, "VALIDATION_ERROR");
+    await expectError(await POST(request("POST", "", { listingId: `missing-${suffix}`, offeredPrice: 0 })), 404, "NOT_FOUND");
+    expect(await prisma.purchaseRequest.count({ where: { listingId } })).toBe(0);
+    const boundary = await POST(request("POST", "", { listingId, offeredPrice: 0, message: "a".repeat(500) }));
+    expect(boundary.status).toBe(201);
+  });
+
+  it("TC-F05-02-01-01-1 [AC-F05-02-01-01]: chỉ yêu cầu của phiên, lọc trạng thái, phân trang và select an toàn", async () => {
+    const oldest = await fixture(PURCHASE_REQUEST_STATUS.PENDING, buyerId, new Date("2026-01-01"));
+    const newest = await fixture(PURCHASE_REQUEST_STATUS.PENDING, buyerId, new Date("2026-01-03"));
+    await fixture(PURCHASE_REQUEST_STATUS.CANCELLED, buyerId, new Date("2026-01-02"));
+    await fixture(PURCHASE_REQUEST_STATUS.PENDING, otherBuyerId);
+    const first = await GET(request("GET", `?status=PENDING&page=1&limit=1&buyerId=${otherBuyerId}`));
+    expect(first.status).toBe(200);
+    const body = await first.json();
+    expect(body.data).toMatchObject({ page: 1, limit: 1, total: 2 });
+    expect(body.data.items).toHaveLength(1);
+    expect(body.data.items[0]).toMatchObject({ id: newest.id, buyerId, listing: { id: listingId, seller: { id: sellerId } } });
+    expect(JSON.stringify(body)).not.toContain("passwordHash");
+    const second = await (await GET(request("GET", "?status=PENDING&page=2&limit=1"))).json();
+    expect(second.data.items[0].id).toBe(oldest.id);
+    const all = await (await GET(request("GET"))).json();
+    expect(all.data).toMatchObject({ total: 3, page: 1, limit: 20 });
+    expect(all.data.items.map((item: { buyerId: string }) => item.buyerId)).toEqual([buyerId, buyerId, buyerId]);
+    const empty = await (await GET(request("GET", "?status=ACCEPTED&page=2&limit=1"))).json();
+    expect(empty.data).toMatchObject({ items: [], total: 0, page: 2, limit: 1 });
+    const normalized = await (await GET(request("GET", "?page=0.5&limit=0.5"))).json();
+    expect(normalized.data).toMatchObject({ total: 3, page: 1, limit: 20 });
+    const received = await (await GET(request("GET", "?box=received", undefined, sellerId))).json();
+    expect(received.data).toHaveLength(4);
+  });
+
+  it("TC-F05-02-01-02-1 [AC-F05-02-01-02]: Guest/LOCKED bị chặn và status lọc sai trả 400", async () => {
+    await expectError(await GET(request("GET", "", undefined, null)), 401, "UNAUTHENTICATED");
+    await expectError(await GET(request("GET", "", undefined, lockedId)), 403, "FORBIDDEN");
+    await expectError(await GET(request("GET", "?status=INVALID")), 400, "VALIDATION_ERROR");
+  });
+
+  it("TC-F05-03-01-01-1 [AC-F05-03-01-01]: chủ yêu cầu hủy PENDING, không đổi listing", async () => {
+    const pending = await fixture();
+    const response = await cancel(pending.id);
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toMatchObject({ id: pending.id, status: PURCHASE_REQUEST_STATUS.CANCELLED });
+    expect(await prisma.purchaseRequest.findUnique({ where: { id: pending.id }, select: { status: true } }))
+      .toEqual({ status: PURCHASE_REQUEST_STATUS.CANCELLED });
+    expect(await prisma.listing.findUnique({ where: { id: listingId }, select: { status: true } }))
+      .toEqual({ status: LISTING_STATUS.ACTIVE });
+  });
+
+  it("TC-F05-03-01-02-1 [AC-F05-03-01-02]: chặn hủy trạng thái cuối, sai chủ, không tồn tại và cross-origin", async () => {
+    for (const status of [PURCHASE_REQUEST_STATUS.ACCEPTED, PURCHASE_REQUEST_STATUS.REJECTED, PURCHASE_REQUEST_STATUS.CANCELLED]) {
+      const item = await fixture(status);
+      await expectError(await cancel(item.id), 409, "CONFLICT");
+      expect(await prisma.purchaseRequest.findUnique({ where: { id: item.id }, select: { status: true } })).toEqual({ status });
+    }
+    const pending = await fixture();
+    await expectError(await cancel(pending.id, otherBuyerId), 403, "FORBIDDEN");
+    await expectError(await cancel(`missing-${suffix}`), 404, "NOT_FOUND");
+    await expectError(await cancel(pending.id, null), 401, "UNAUTHENTICATED");
+    await expectError(await cancel(pending.id, lockedId), 403, "FORBIDDEN");
+    await expectError(await cancel(pending.id, buyerId, { Origin: "https://other.example" }), 403, "FORBIDDEN");
+    expect(await prisma.purchaseRequest.findUnique({ where: { id: pending.id }, select: { status: true } }))
+      .toEqual({ status: PURCHASE_REQUEST_STATUS.PENDING });
   });
 });

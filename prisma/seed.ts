@@ -88,22 +88,70 @@ const USERS = [
     role: "ADMIN",
   },
   {
+    email: "mua@nhom5.vn",
+    fullName: "Phạm Minh Mua",
+    phone: "0900000005",
+    role: "USER",
+  },
+  {
     email: "an@nhom5.vn",
     fullName: "Nguyễn Văn An",
     phone: "0900000002",
-    role: "USER",
+    role: "SELLER",
   },
   {
     email: "binh@nhom5.vn",
     fullName: "Trần Thị Bình",
     phone: "0900000003",
-    role: "USER",
+    role: "SELLER",
   },
   {
     email: "chi@nhom5.vn",
     fullName: "Lê Minh Chi",
     phone: "0900000004",
-    role: "USER",
+    role: "SELLER",
+  },
+];
+
+const SHOPS = [
+  {
+    ownerEmail: "an@nhom5.vn",
+    name: "An Tech Store",
+    slug: "an-tech-store",
+    tagline: "Chuyên Apple, MacBook & iPad nguyên zin — Bảo hành trách nhiệm 1-1",
+    description:
+      "Cửa hàng chuyên thu mua, trao đổi và bán các dòng iPhone, MacBook, iPad, Apple Watch chính hãng VN/A và xách tay tuyển chọn. Kiểm tra máy trực tiếp tại Hà Nội.",
+    city: "Hà Nội",
+    address: "Số 18 Tạ Quang Bửu, Hai Bà Trưng, Hà Nội",
+    contactPhone: "0900000002",
+    bannerTheme: "indigo",
+    isVerified: true,
+  },
+  {
+    ownerEmail: "binh@nhom5.vn",
+    name: "Bình Mobile & Gear",
+    slug: "binh-mobile-gear",
+    tagline: "Flagship Samsung, Dell XPS & phụ kiện sạc cáp GaN chính hãng",
+    description:
+      "Chuyên smartphone Android cao cấp, laptop doanh nhân Dell và phụ kiện công nghệ chất lượng cao. Hỗ trợ test trực tiếp và bao test 7 ngày.",
+    city: "TP. Hồ Chí Minh",
+    address: "268 Lý Thường Kiệt, Quận 10, TP. HCM",
+    contactPhone: "0900000003",
+    bannerTheme: "emerald",
+    isVerified: true,
+  },
+  {
+    ownerEmail: "chi@nhom5.vn",
+    name: "Chi Gaming & Audio Hub",
+    slug: "chi-gaming-audio-hub",
+    tagline: "Laptop Gaming hiệu năng cao, Tai nghe chống ồn Sony & Giao lưu thiết bị",
+    description:
+      "Chuyên giao lưu, trao đổi Laptop Gaming ROG/Legion, Xiaomi flagship và thiết bị âm thanh Sony cao cấp.",
+    city: "Đà Nẵng",
+    address: "54 Nguyễn Lương Bằng, Liên Chiểu, Đà Nẵng",
+    contactPhone: "0900000004",
+    bannerTheme: "rose",
+    isVerified: false,
   },
 ];
 
@@ -121,6 +169,7 @@ interface SeedListing {
   price: number;
   condition: "NEW" | "LIKE_NEW" | "GOOD" | "FAIR";
   specs: Record<string, string>;
+  images?: string[];
   allowExchange: boolean;
   exchangePreference: string | null;
   status:
@@ -150,6 +199,7 @@ const LISTINGS: SeedListing[] = [
       storage: "256GB",
       battery: "98%",
     },
+    images: ["/images/iphone-15-pro-max.jpg"],
     allowExchange: true,
     exchangePreference: "Muốn đổi sang MacBook Air M2/M3, bù tiền hợp lý",
     status: "ACTIVE",
@@ -170,6 +220,7 @@ const LISTINGS: SeedListing[] = [
       storage: "512GB",
       battery: "5000 mAh",
     },
+    images: ["/images/samsung-s24-ultra.jpg"],
     allowExchange: false,
     exchangePreference: null,
     status: "ACTIVE",
@@ -190,6 +241,7 @@ const LISTINGS: SeedListing[] = [
       storage: "256GB",
       battery: "4610 mAh",
     },
+    images: ["/images/xiaomi-14.png"],
     allowExchange: true,
     exchangePreference: "Đổi sang iPhone 13/14, bù tiền thương lượng",
     status: "ACTIVE",
@@ -210,6 +262,7 @@ const LISTINGS: SeedListing[] = [
       storage: "512GB SSD",
       screen: '13.6" Liquid Retina',
     },
+    images: ["/images/macbook-air-m3.jpg"],
     allowExchange: true,
     exchangePreference: "Đổi sang MacBook Pro 14 M3 Pro, mình bù tiền",
     status: "ACTIVE",
@@ -230,6 +283,7 @@ const LISTINGS: SeedListing[] = [
       storage: "512GB SSD",
       screen: '13.4" FHD+',
     },
+    images: ["/images/dell-xps-13.png"],
     allowExchange: false,
     exchangePreference: null,
     status: "ACTIVE",
@@ -250,6 +304,7 @@ const LISTINGS: SeedListing[] = [
       ram: "16GB DDR5",
       storage: "1TB SSD",
     },
+    images: ["/images/asus-rog-zephyrus-g14.jpg"],
     allowExchange: true,
     exchangePreference: "Đổi sang MacBook Pro để làm đồ hoạ",
     status: "ACTIVE",
@@ -270,6 +325,7 @@ const LISTINGS: SeedListing[] = [
       storage: "256GB",
       connectivity: "WiFi",
     },
+    images: ["/images/ipad-pro-m2.jpg"],
     allowExchange: true,
     exchangePreference: "Đổi sang iPad Air 13 hoặc máy tính bảng Android cao cấp",
     status: "ACTIVE",
@@ -290,6 +346,7 @@ const LISTINGS: SeedListing[] = [
       storage: "128GB",
       battery: "8400 mAh",
     },
+    images: ["/images/samsung-galaxy-tab-s9.png"],
     allowExchange: false,
     exchangePreference: null,
     status: "PENDING",
@@ -310,6 +367,7 @@ const LISTINGS: SeedListing[] = [
       connectivity: "Bluetooth 5.2",
       anc: "Có",
     },
+    images: ["/images/sony-wh-1000xm5.png"],
     allowExchange: true,
     exchangePreference: "Đổi sang AirPods Pro 2 hoặc đồng hồ thông minh",
     status: "ACTIVE",
@@ -330,6 +388,7 @@ const LISTINGS: SeedListing[] = [
       battery: "95%",
       strap: "Sport Band",
     },
+    images: ["/images/apple-watch-series-9.jpg"],
     allowExchange: false,
     exchangePreference: null,
     status: "SOLD",
@@ -348,6 +407,7 @@ const LISTINGS: SeedListing[] = [
       ports: "2C + 1A",
       cable: "USB-C to USB-C 2m",
     },
+    images: ["/images/anker-65w-gan.png"],
     allowExchange: false,
     exchangePreference: null,
     status: "ACTIVE",
@@ -413,6 +473,31 @@ async function main() {
   }
   console.log(`   ✓ ${USERS.length} người dùng (mật khẩu: ${DEMO_PASSWORD})`);
 
+  // --- Shops ---
+  for (const shop of SHOPS) {
+    const ownerId = userIdByEmail.get(shop.ownerEmail);
+    if (!ownerId) {
+      throw new Error(`Seed lỗi: thiếu user cho shop ${shop.slug}`);
+    }
+    const shopData = {
+      name: shop.name,
+      slug: shop.slug,
+      tagline: shop.tagline,
+      description: shop.description,
+      city: shop.city,
+      address: shop.address,
+      contactPhone: shop.contactPhone,
+      bannerTheme: shop.bannerTheme,
+      isVerified: shop.isVerified,
+    };
+    await prisma.shop.upsert({
+      where: { ownerId },
+      update: shopData,
+      create: { ownerId, ...shopData },
+    });
+  }
+  console.log(`   ✓ ${SHOPS.length} cửa hàng (Shop)`);
+
   // --- Listings ---
   for (const listing of LISTINGS) {
     const sellerId = userIdByEmail.get(listing.seller);
@@ -432,7 +517,7 @@ async function main() {
       price: listing.price,
       condition: listing.condition,
       specsJson: JSON.stringify(listing.specs),
-      imagesJson: JSON.stringify([PLACEHOLDER_IMAGE]),
+      imagesJson: JSON.stringify(listing.images ?? [PLACEHOLDER_IMAGE]),
       allowExchange: listing.allowExchange,
       exchangePreference: listing.exchangePreference,
       status: listing.status,
@@ -446,8 +531,38 @@ async function main() {
   }
   console.log(`   ✓ ${LISTINGS.length} tin đăng`);
 
+  // --- Sample PurchaseRequest & Report (idempotent) ---
+  const buyerId = userIdByEmail.get("mua@nhom5.vn");
+  if (buyerId) {
+    await prisma.purchaseRequest.upsert({
+      where: { id: "pr-demo-1" },
+      update: {},
+      create: {
+        id: "pr-demo-1",
+        listingId: "lst-iphone15pm",
+        buyerId,
+        offeredPrice: 25_000_000,
+        message: "Mình ở Hai Bà Trưng, có thể qua Shop xem và kiểm máy chiều nay ạ.",
+        status: "PENDING",
+      },
+    });
+    await prisma.report.upsert({
+      where: { id: "rep-demo-1" },
+      update: {},
+      create: {
+        id: "rep-demo-1",
+        reporterId: buyerId,
+        listingId: "lst-xiaomi14",
+        reason: "WRONG_SPECS",
+        description: "Kiểm tra lại thông tin dung lượng pin và phụ kiện kèm theo.",
+        status: "PENDING",
+      },
+    });
+  }
+
   const counts = {
     users: await prisma.user.count(),
+    shops: await prisma.shop.count(),
     categories: await prisma.category.count(),
     brands: await prisma.brand.count(),
     listings: await prisma.listing.count(),
