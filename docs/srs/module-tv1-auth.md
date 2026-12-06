@@ -1,13 +1,14 @@
 # SRS — Module Auth & Hồ sơ cá nhân (TV1)
 
-Phiên bản 1.0 · Sprint 1 · TV1: PM / Scrum Master, Auth Owner.
+Phiên bản 1.1 · Sprint 1–2 · TV1: PM / Scrum Master, Auth Owner.
 
 ## 1. Mục tiêu
 
-Xác thực cho ElectroSwap C2C chạy local bằng Next.js App Router, Prisma 6 và SQLite.
+Xác thực cho Elade (ElectroSwap C2C) chạy local bằng Next.js App Router, Prisma 6 và SQLite.
 Sprint 1 triển khai đăng ký, đăng nhập, đăng xuất, đọc người dùng hiện tại và helper phân quyền.
-Hồ sơ có thể xem thông tin phiên và đăng xuất; cập nhật hồ sơ, middleware bảo vệ toàn bộ route
-và đồng bộ Navbar thuộc Sprint 2. Không thay schema, UI dùng chung hay module khác.
+Sprint 2 bổ sung sửa hồ sơ tại PATCH /api/auth/me và giao diện /profile.
+Navbar đã đồng bộ qua AppSessionProvider; form phát notifyAuthChanged sau khi lưu.
+Mỗi API vẫn kiểm tra phiên và quyền phía server. Không thay schema hay UI dùng chung.
 
 Actor toàn hệ thống: Guest, Registered User (đồng thời mua/bán/trao đổi), Admin.
 Phạm vi sản phẩm gồm tài khoản, danh mục, tin đăng, khám phá, yêu cầu mua, trao đổi,
@@ -19,7 +20,8 @@ rating, đấu giá hoặc AI gợi ý; không deploy và CI/CD.
 | Actor | Quyền |
 |---|---|
 | Guest | Đăng ký, đăng nhập |
-| User đang ACTIVE | Đọc hồ sơ phiên, đăng xuất, sử dụng các module cần đăng nhập |
+| User đang ACTIVE | Xem/sửa hồ sơ, đăng xuất, mua hàng; cần nâng cấp Shop trước khi đăng bán |
+| Seller đang ACTIVE | Chủ Shop; có quyền mua hàng và sửa hồ sơ cá nhân như User |
 | Admin đang ACTIVE | Có thêm quyền qua requireAdmin ở phía server |
 | User LOCKED | Không đăng nhập hoặc sử dụng phiên đã cấp |
 
@@ -61,11 +63,18 @@ rating, đấu giá hoặc AI gợi ý; không deploy và CI/CD.
 
 - Actor: User/Admin ACTIVE.
 - Tiền điều kiện: có JWT hợp lệ.
-- Luồng chính Sprint 1: GET me → xác minh JWT → đọc lại user từ DB → trả user an toàn;
-  trang /profile hiển thị thông tin và nút đăng xuất.
+- Luồng xem: GET me → xác minh JWT → đọc lại user từ DB → trả user an toàn;
+  trang /profile hiển thị thông tin, vai trò USER/SELLER/ADMIN và nút đăng xuất.
+- Luồng sửa Sprint 2: nhập fullName, phone, avatarUrl → PATCH /api/auth/me →
+  kiểm tra origin/phiên/ACTIVE → chỉ cập nhật user.id lấy từ phiên → trả hồ sơ an toàn →
+  phát notifyAuthChanged và refresh trang; tên mới được cập nhật trên Navbar.
 - Ngoại lệ: thiếu cookie, JWT sai/hết hạn, user không tồn tại trả 401; LOCKED trả 403.
-- Hậu điều kiện: không thay đổi dữ liệu.
-- Sprint 2: cập nhật fullName, phone, avatarUrl; PATCH /api/profile chưa được triển khai.
+- Ngoại lệ khi sửa: body rỗng/JSON hỏng, trường ngoài danh sách cho phép, phone/URL sai → 400;
+  origin khác → 403. Dữ liệu không hợp lệ không được ghi một phần.
+- Hậu điều kiện khi sửa: chỉ fullName/phone/avatarUrl của chính user được đổi.
+  Email, passwordHash, role, status, ID và Shop không được sửa qua endpoint này.
+- PATCH /api/profile là đường dẫn trong kế hoạch cũ, không có API tại đường dẫn đó.
+  Bản này dùng PATCH /api/auth/me trong vùng sở hữu TV1; không tạo route ngoài phân vùng.
 
 ```mermaid
 sequenceDiagram
@@ -96,11 +105,14 @@ sequenceDiagram
 | FR-1.04 | GET me trả user hiện tại; guard requireUser/requireAdmin dùng lại cho module khác |
 | FR-1.05 | /login, /register có validation, loading, lỗi API và liên kết chuyển form |
 | FR-1.06 | /login có bốn tài khoản demo để điền nhanh |
-| FR-1.07 | /profile hiển thị tài khoản hiện tại và nút đăng xuất |
+| FR-1.07 | /profile hiển thị tài khoản, vai trò và nút đăng xuất |
+| FR-1.08 | PATCH /api/auth/me sửa fullName/phone/avatarUrl của chính user |
+| FR-1.09 | Form sửa hồ sơ có loading, lỗi, xác nhận thành công và đồng bộ Navbar |
 
 API thành công: `{ data: user }`, riêng logout `{ data: { message } }`.
 Lỗi: `{ error: { code, message } }`; code theo AGENTS.md.
-User gồm id, email, fullName, phone, avatarUrl, role, status, createdAt, updatedAt.
+User gồm id, email, fullName, phone, avatarUrl, role, status, createdAt, updatedAt và shop (nếu có).
+GET/PATCH me trả cùng cấu trúc; shop là thông tin đọc, không được sửa qua profile API.
 Không trả passwordHash hoặc JWT trong JSON.
 
 ## 5. Yêu cầu phi chức năng (NFR)
@@ -125,6 +137,11 @@ Không trả passwordHash hoặc JWT trong JSON.
 - phone tùy chọn, bỏ trống thành null; nếu nhập cần 8–15 chữ số thực,
   tổng độ dài tối đa 20 ký tự, chỉ cho phép số và dấu + đầu chuỗi, (), khoảng trắng, -.
   Form và API dùng chung quy tắc; chuỗi chỉ có dấu phân cách bị từ chối.
+- avatarUrl nhận đường dẫn nội bộ bắt đầu bằng `/` hoặc URL HTTP(S), tối đa 2048 ký tự.
+  URL chứa thông tin đăng nhập, ký tự điều khiển, dấu gạch chéo ngược hoặc bắt đầu bằng `//`
+  bị từ chối. Chuỗi rỗng hoặc null xóa ảnh.
+- PATCH chấp nhận một phần trong fullName/phone/avatarUrl; trường bị bỏ qua được giữ nguyên.
+  phone/avatarUrl rỗng hoặc null xóa giá trị. FullName bắt buộc hợp lệ nếu gửi.
 - Không cho client tự gán role hoặc status. Không thay schema User.
 
 ## 7. Tiêu chí chấp nhận
@@ -136,6 +153,9 @@ Không trả passwordHash hoặc JWT trong JSON.
 - User không được requireAdmin; thay quyền/khóa trong DB ảnh hưởng phiên đã cấp.
 - Logout: cookie hết hạn; trình duyệt sau logout gọi me nhận 401.
 - POST khác origin: 403. Không có token hoặc passwordHash trong JSON.
+- Sửa hồ sơ: 200, lưu đúng user của phiên, giữ nguyên email/role/status; User/Seller/Admin đều sửa hồ sơ riêng.
+- Trường cấm và URL nguy hiểm trả 400; thiếu/giả phiên trả 401; LOCKED/cross-origin trả 403.
+- Lưu xong hiển thị thông báo, reload vẫn còn dữ liệu mới, Navbar đổi tên.
 - npm run check và npm run build phải pass trước khi sẵn sàng merge.
 
 ## 8. Truy vết
@@ -148,15 +168,19 @@ Không trả passwordHash hoặc JWT trong JSON.
 | FR-1.04 | src/lib/auth.ts, src/app/api/auth/me/route.ts | tests/auth.test.ts: JWT, me, guard |
 | FR-1.05–06 | src/features/auth/components/AuthForm.tsx, app/(auth) | Chạy thử /login, /register |
 | FR-1.07 | src/app/profile/page.tsx | Chạy thử /profile và logout |
+| FR-1.08 | src/app/api/auth/me/route.ts, profile-validation.ts | tests/auth.test.ts: Profile API |
+| FR-1.09 | src/features/auth/components/ProfileForm.tsx | tests/auth-browser.mjs: lưu hồ sơ, Navbar và reload |
 
 ## 9. Điểm cần phối hợp
 
-- Chưa có develop trên remote lúc bắt đầu: nhánh feat/tv1-auth-sprint1 lấy từ origin/main;
-  develop được khởi tạo từ cùng baseline main để PR tuân thủ luồng tích hợp của nhóm.
-- docs/PROJECT-WORKBOOK.md và docs/ai/task-cards/sprint-1.md mô tả kiến trúc cũ;
-  triển khai theo AGENTS.md, MEMBER-GUIDEBOOK.md, agileplan.tsv và schema hiện tại.
-- TV1 đã soạn [overview.md](overview.md) theo nhiệm vụ MEMBER-GUIDEBOOK;
-  TV3 review và tiếp tục chủ trì tổng hợp SRS. Không sửa bảng phân công hay mục lục của TV3.
-- Navbar thuộc TV4: cần TV4 tích hợp GET /api/auth/me và POST logout trong Sprint 2.
-- PATCH /api/profile được yêu cầu ở Sprint 2 nhưng chưa có trong phân vùng write của TV1
-  ở AGENTS.md; cần thống nhất phân vùng trước khi triển khai endpoint đó.
+- PR #2 Auth Sprint 1 đã merge vào main ngày 15/11/2026. Nhóm dùng nhánh tính năng → main;
+  develop đã bị xóa theo quyết định nhóm, không tạo lại.
+- Bản hiện tại có ba vai trò USER/SELLER/ADMIN và hai model Shop/CartItem bổ sung.
+  Schema hiện tại là nguồn tham chiếu; tài liệu gốc mô hình 8 bảng cần TV2/TV3 đồng bộ.
+- overview.md thuộc TV3 chủ trì, AGENTS.md/schema thuộc TV2, Navbar thuộc TV4: không sửa
+  các file này trong phần cập nhật TV1. README gốc và AGENTS vẫn nhắc develop cần owner sửa.
+- Chức năng sửa hồ sơ dùng PATCH /api/auth/me, không thêm /api/profile ngoài vùng write TV1.
+- Phân quyền đặt ở route/service server. Next.js 16 đã đổi middleware convention sang proxy;
+  không thêm middleware cũ. Nếu nhóm yêu cầu lớp redirect toàn cục, TV2 cần chốt phân vùng
+  src/proxy.ts trước khi triển khai; đây không thay thế requireUser/requireSeller/requireAdmin.
+- Yêu cầu mua Sprint 2 (PR #13) và SRS/Test Plan của TV8 (PR #7) đã tích hợp vào main.
