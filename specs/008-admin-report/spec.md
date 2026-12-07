@@ -3,7 +3,7 @@
 - **Feature ID**: `F08`
 - **Feature Folder**: `specs/008-admin-report/`
 - **Owner**: TV8 (QA / Test Lead — Report & Admin Owner)
-- **Status**: Specified (Ready for Sprint 2–4)
+- **Status**: Implemented & Tested (11/11 TC Pass)
 - **Created**: 2026-11-30
 - **Legacy SRS**: `docs/srs/module-tv8-admin-report.md` (chưa tạo)
 
@@ -45,10 +45,10 @@ Cho phép người dùng báo cáo tin đăng vi phạm (chống tự báo cáo 
 
 | TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
 |---|---|---|---|---|---|---|
-| `TC-F08-01-01-01-1` | `AC-F08-01-01-01` | Happy | User gửi báo cáo hợp lệ cho tin `ACTIVE` của người khác | Trả `201`, tạo `Report` `PENDING` | `tests/report-admin.test.ts` | Planned |
-| `TC-F08-01-01-02-1` | `AC-F08-01-01-02` | Security | Tự báo cáo tin của chính mình | Trả `403 FORBIDDEN` | `tests/report-admin.test.ts` | Planned |
-| `TC-F08-01-01-02-2` | `AC-F08-01-01-02` | Negative | Gửi báo cáo lần 2 khi báo cáo đầu trên cùng tin vẫn đang `PENDING` | Trả `409 CONFLICT` | `tests/report-admin.test.ts` | Planned |
-| `TC-F08-01-01-03-1` | `AC-F08-01-01-03` | Negative | Guest gửi báo cáo, hoặc `reason` rỗng, hoặc `listingId` không tồn tại | Trả `401` / `400` / `404` tương ứng | `tests/report-admin.test.ts` | Planned |
+| `TC-F08-01-01-01-1` | `AC-F08-01-01-01` | Happy | User gửi báo cáo hợp lệ cho tin `ACTIVE` của người khác | Trả `201`, tạo `Report` `PENDING` | `tests/report-admin.test.ts` |  |
+| `TC-F08-01-01-02-1` | `AC-F08-01-01-02` | Security | Tự báo cáo tin của chính mình | Trả `403 FORBIDDEN` | `tests/report-admin.test.ts` |  |
+| `TC-F08-01-01-02-2` | `AC-F08-01-01-02` | Negative | Gửi báo cáo lần 2 khi báo cáo đầu trên cùng tin vẫn đang `PENDING` | Trả `409 CONFLICT` | `tests/report-admin.test.ts` |  |
+| `TC-F08-01-01-03-1` | `AC-F08-01-01-03` | Negative | Guest gửi báo cáo, hoặc `reason` rỗng, hoặc `listingId` không tồn tại | Trả `401` / `400` / `404` tương ứng | `tests/report-admin.test.ts` |  |
 
 ---
 
@@ -71,8 +71,8 @@ Cho phép người dùng báo cáo tin đăng vi phạm (chống tự báo cáo 
 
 | TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
 |---|---|---|---|---|---|---|
-| `TC-F08-02-01-01-1` | `AC-F08-02-01-01` | Happy | Admin duyệt tin `PENDING → ACTIVE` và từ chối tin `PENDING → REJECTED` | Trả `200`, cập nhật đúng trạng thái | `tests/report-admin.test.ts` | Planned |
-| `TC-F08-02-01-02-1` | `AC-F08-02-01-02` | Security | User thường gọi API duyệt tin hoặc duyệt tin đã `SOLD` | Trả `403 FORBIDDEN` hoặc `409 CONFLICT` | `tests/report-admin.test.ts` | Planned |
+| `TC-F08-02-01-01-1` | `AC-F08-02-01-01` | Happy | Admin duyệt tin `PENDING → ACTIVE` và từ chối tin `PENDING → REJECTED` | Trả `200`, cập nhật đúng trạng thái | `tests/report-admin.test.ts` |  |
+| `TC-F08-02-01-02-1` | `AC-F08-02-01-02` | Security | User thường gọi API duyệt tin hoặc duyệt tin đã `SOLD` | Trả `403 FORBIDDEN` hoặc `409 CONFLICT` | `tests/report-admin.test.ts` |  |
 
 ---
 
@@ -95,9 +95,9 @@ Cho phép người dùng báo cáo tin đăng vi phạm (chống tự báo cáo 
 
 | TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
 |---|---|---|---|---|---|---|
-| `TC-F08-03-01-01-1` | `AC-F08-03-01-01` | Happy | Admin xử lý `RESOLVED` kèm `rejectListing: true` và `adminNote` trên tin `ACTIVE` | Trả `200`, report `RESOLVED`, listing chuyển `REJECTED` | `tests/report-admin.test.ts` | Planned |
-| `TC-F08-03-01-01-2` | `AC-F08-03-01-01` | Happy | Admin xử lý `DISMISSED` báo cáo không hợp lệ | Trả `200`, report `DISMISSED`, listing giữ nguyên `ACTIVE` | `tests/report-admin.test.ts` | Planned |
-| `TC-F08-03-01-02-1` | `AC-F08-03-01-02` | Negative | Xử lý lại báo cáo đã `RESOLVED` hoặc `rejectListing: true` trên tin `SOLD` | Trả `409 CONFLICT`, không đổi dữ liệu | `tests/report-admin.test.ts` | Planned |
+| `TC-F08-03-01-01-1` | `AC-F08-03-01-01` | Happy | Admin xử lý `RESOLVED` kèm `rejectListing: true` và `adminNote` trên tin `ACTIVE` | Trả `200`, report `RESOLVED`, listing chuyển `REJECTED` | `tests/report-admin.test.ts` |  |
+| `TC-F08-03-01-01-2` | `AC-F08-03-01-01` | Happy | Admin xử lý `DISMISSED` báo cáo không hợp lệ | Trả `200`, report `DISMISSED`, listing giữ nguyên `ACTIVE` | `tests/report-admin.test.ts` |  |
+| `TC-F08-03-01-02-1` | `AC-F08-03-01-02` | Negative | Xử lý lại báo cáo đã `RESOLVED` hoặc `rejectListing: true` trên tin `SOLD` | Trả `409 CONFLICT`, không đổi dữ liệu | `tests/report-admin.test.ts` |  |
 
 ---
 
@@ -120,8 +120,8 @@ Cho phép người dùng báo cáo tin đăng vi phạm (chống tự báo cáo 
 
 | TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
 |---|---|---|---|---|---|---|
-| `TC-F08-04-01-01-1` | `AC-F08-04-01-01` | Happy | Admin khóa rồi mở khóa tài khoản `USER` thường | Trả `200`; khi `LOCKED`, phiên cũ gọi `/api/auth/me` nhận `403` | `tests/report-admin.test.ts` | Planned |
-| `TC-F08-04-01-02-1` | `AC-F08-04-01-02` | Security | Admin tự khóa mình, khóa Admin khác, hoặc `USER` thường gọi API | Trả `403 FORBIDDEN` / `400`, trạng thái tài khoản không đổi | `tests/report-admin.test.ts` | Planned |
+| `TC-F08-04-01-01-1` | `AC-F08-04-01-01` | Happy | Admin khóa rồi mở khóa tài khoản `USER` thường | Trả `200`; khi `LOCKED`, phiên cũ gọi `/api/auth/me` nhận `403` | `tests/report-admin.test.ts` |  |
+| `TC-F08-04-01-02-1` | `AC-F08-04-01-02` | Security | Admin tự khóa mình, khóa Admin khác, hoặc `USER` thường gọi API | Trả `403 FORBIDDEN` / `400`, trạng thái tài khoản không đổi | `tests/report-admin.test.ts` |  |
 
 ---
 

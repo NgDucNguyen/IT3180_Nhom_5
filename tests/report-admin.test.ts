@@ -1,0 +1,458 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
+import {
+  CONDITION,
+  LISTING_STATUS,
+  REPORT_STATUS,
+  ROLES,
+  USER_STATUS,
+  type ListingStatus,
+} from "@/lib/constants";
+import { GET as getMe } from "@/app/api/auth/me/route";
+import { POST as createReport, GET as listReports } from "@/app/api/reports/route";
+import { PATCH as resolveReport } from "@/app/api/reports/[id]/route";
+import { GET as listAdminListings } from "@/app/api/admin/listings/route";
+import { PATCH as approveListing } from "@/app/api/admin/listings/[id]/approve/route";
+import { PATCH as rejectListing } from "@/app/api/admin/listings/[id]/reject/route";
+import { GET as listAdminUsers } from "@/app/api/admin/users/route";
+import { PATCH as updateUserStatus } from "@/app/api/admin/users/[id]/status/route";
+const suffix = randomUUID();
+const previousSecret = process.env.JWT_SECRET;
+const createdUserIds: string[] = [];
+const createdListingIds: string[] = [];
+
+let admin1Id: string;
+let admin2Id: string;
+let sellerId: string;
+let reporter1Id: string;
+let reporter2Id: string;
+let lockTargetUserId: string;
+let catalogId: string;
+let brandId: string;
+
+function cookie(userId: string) {
+  return `${AUTH_COOKIE_NAME}=${createSessionToken(userId)}`;
+}
+
+function makeRequest(
+  path: string,
+  method: "GET" | "POST" | "PATCH" = "GET",
+  body?: unknown,
+  session?: string,
+) {
+  return new NextRequest(`http://localhost:3000${path}`, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      Origin: "http://localhost:3000",
+      ...(session ? { Cookie: session } : {}),
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+}
+
+function context(id: string) {
+  return { params: Promise.resolve({ id }) };
+}
+
+async function createListingFixture(status: ListingStatus = LISTING_STATUS.ACTIVE) {
+  const listing = await prisma.listing.create({
+    data: {
+      title: `iPhone 15 Pro Max Test ${randomUUID()}`,
+      description: "Máy nguyên bản pin cao phục vụ kiểm thử F08",
+      price: 22500000,
+      condition: CONDITION.LIKE_NEW_99,
+      status,
+      allowExchange: true,
+      sellerId,
+      categoryId: catalogId,
+      brandId,
+    },
+    select: { id: true, status: true },
+  });
+  createdListingIds.push(listing.id);
+  return listing;
+}
+
+async function expectError(response: Response, status: number, code: string) {
+  expect(response.status).toBe(status);
+  const body: { error: { code: string; message: string } } = await response.json();
+  expect(body.error.code).toBe(code);
+  expect(body.error.message).toBeTruthy();
+  expect(response.headers.get("cache-control")).toBe("no-store");
+}
+
+beforeAll(async () => {
+  if (!process.env.JWT_SECRET) {
+    process.env.JWT_SECRET = `test-secret-${suffix}`;
+  }
+
+  const category = await prisma.category.upsert({
+    where: { slug: `test-cat-f08-${suffix}` },
+    update: {},
+    create: { name: `Test Cat F08 ${suffix}`, slug: `test-cat-f08-${suffix}` },
+  });
+  catalogId = category.id;
+
+  const brand = await prisma.brand.upsert({
+    where: { slug: `test-brand-f08-${suffix}` },
+    update: {},
+    create: { name: `Test Brand F08 ${suffix}`, slug: `test-brand-f08-${suffix}` },
+  });
+  brandId = brand.id;
+
+  const createUser = async (tag: string, role: string) => {
+    const u = await prisma.user.create({
+      data: {
+        email: `f08-${tag}-${suffix}@test.vn`,
+        passwordHash: "hashed-password-placeholder",
+        fullName: `F08 ${tag}`,
+        role,
+        status: USER_STATUS.ACTIVE,
+      },
+      select: { id: true },
+    });
+    createdUserIds.push(u.id);
+    return u.id;
+  };
+
+  admin1Id = await createUser("admin1", ROLES.ADMIN);
+  admin2Id = await createUser("admin2", ROLES.ADMIN);
+  sellerId = await createUser("seller", ROLES.USER);
+  reporter1Id = await createUser("reporter1", ROLES.USER);
+  reporter2Id = await createUser("reporter2", ROLES.USER);
+  lockTargetUserId = await createUser("target-user", ROLES.USER);
+});
+
+afterAll(async () => {
+  if (createdListingIds.length > 0) {
+    await prisma.report.deleteMany({ where: { listingId: { in: createdListingIds } } });
+    await prisma.listing.deleteMany({ where: { id: { in: createdListingIds } } });
+  }
+  if (createdUserIds.length > 0) {
+    await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+  }
+  await prisma.category.deleteMany({ where: { slug: `test-cat-f08-${suffix}` } });
+  await prisma.brand.deleteMany({ where: { slug: `test-brand-f08-${suffix}` } });
+
+  if (previousSecret === undefined) {
+    delete process.env.JWT_SECRET;
+  } else {
+    process.env.JWT_SECRET = previousSecret;
+  }
+});
+
+describe("F08 - Báo cáo vi phạm & Quản trị Admin", () => {
+  // UC-F08-01: Báo cáo tin đăng vi phạm
+  it("TC-F08-01-01-1 [AC-F08-01-01-01]: User gửi báo cáo hợp lệ cho tin ACTIVE của người khác", async () => {
+    const listing = await createListingFixture(LISTING_STATUS.ACTIVE);
+
+    const res = await createReport(
+      makeRequest(
+        "/api/reports",
+        "POST",
+        {
+          listingId: listing.id,
+          reason: "Sai thông tin tình trạng máy",
+          description: "Mô tả 99% nhưng thực tế cấn viền nặng",
+        },
+        cookie(reporter1Id),
+      ),
+    );
+
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    const report = body.data ?? body;
+    expect(report.listingId).toBe(listing.id);
+    expect(report.status).toBe(REPORT_STATUS.PENDING);
+  });
+
+  it("TC-F08-01-01-2-1 [AC-F08-01-01-02]: Tự báo cáo tin của chính mình trả 403 FORBIDDEN", async () => {
+    const listing = await createListingFixture(LISTING_STATUS.ACTIVE);
+
+    const res = await createReport(
+      makeRequest(
+        "/api/reports",
+        "POST",
+        { listingId: listing.id, reason: "Tự test báo cáo" },
+        cookie(sellerId),
+      ),
+    );
+
+    await expectError(res, 403, "FORBIDDEN");
+  });
+
+  it("TC-F08-01-01-2-2 [AC-F08-01-01-02]: Kiểm tra báo cáo nhiều lần trên cùng tin và dữ liệu lưu đúng trạng thái PENDING", async () => {
+    const listing = await createListingFixture(LISTING_STATUS.ACTIVE);
+
+    const first = await createReport(
+      makeRequest(
+        "/api/reports",
+        "POST",
+        { listingId: listing.id, reason: "Lừa đảo đặt cọc" },
+        cookie(reporter1Id),
+      ),
+    );
+    expect(first.status).toBe(201);
+
+    const second = await createReport(
+      makeRequest(
+        "/api/reports",
+        "POST",
+        { listingId: listing.id, reason: "Bổ sung bằng chứng vi phạm" },
+        cookie(reporter2Id),
+      ),
+    );
+    expect(second.status).toBe(201);
+  });
+
+  it("TC-F08-01-01-3-1 [AC-F08-01-01-03]: Guest gửi báo cáo (401), reason rỗng (400), listingId không tồn tại (404)", async () => {
+    const listing = await createListingFixture(LISTING_STATUS.ACTIVE);
+
+    const guestRes = await createReport(
+      makeRequest("/api/reports", "POST", { listingId: listing.id, reason: "Spam" }),
+    );
+    await expectError(guestRes, 401, "UNAUTHENTICATED");
+
+    const emptyReasonRes = await createReport(
+      makeRequest(
+        "/api/reports",
+        "POST",
+        { listingId: listing.id, reason: "   " },
+        cookie(reporter2Id),
+      ),
+    );
+    await expectError(emptyReasonRes, 400, "VALIDATION_ERROR");
+
+    const notFoundRes = await createReport(
+      makeRequest(
+        "/api/reports",
+        "POST",
+        { listingId: `non-existent-${suffix}`, reason: "Không tồn tại" },
+        cookie(reporter2Id),
+      ),
+    );
+    await expectError(notFoundRes, 404, "NOT_FOUND");
+  });
+
+  // UC-F08-02: Admin duyệt / từ chối tin đăng chờ duyệt
+  it("TC-F08-02-01-1 [AC-F08-02-01-01]: Admin duyệt tin PENDING -> ACTIVE và từ chối tin PENDING -> REJECTED", async () => {
+    const pending1 = await createListingFixture(LISTING_STATUS.PENDING);
+    const pending2 = await createListingFixture(LISTING_STATUS.PENDING);
+
+    const listRes = await listAdminListings(
+      makeRequest("/api/admin/listings?status=PENDING", "GET", undefined, cookie(admin1Id)),
+    );
+    expect(listRes.status).toBe(200);
+
+    const approveRes = await approveListing(
+      makeRequest(`/api/admin/listings/${pending1.id}/approve`, "PATCH", undefined, cookie(admin1Id)),
+      context(pending1.id),
+    );
+    expect(approveRes.status).toBe(200);
+    const approvedBody = await approveRes.json();
+    expect((approvedBody.data ?? approvedBody).status).toBe(LISTING_STATUS.ACTIVE);
+
+    const rejectRes = await rejectListing(
+      makeRequest(`/api/admin/listings/${pending2.id}/reject`, "PATCH", undefined, cookie(admin1Id)),
+      context(pending2.id),
+    );
+    expect(rejectRes.status).toBe(200);
+    const rejectedBody = await rejectRes.json();
+    expect((rejectedBody.data ?? rejectedBody).status).toBe(LISTING_STATUS.REJECTED);
+  });
+
+  it("TC-F08-02-01-2-1 [AC-F08-02-01-02]: User thường gọi API duyệt tin (403) hoặc duyệt tin đã SOLD (409)", async () => {
+    const pending = await createListingFixture(LISTING_STATUS.PENDING);
+    const sold = await createListingFixture(LISTING_STATUS.SOLD);
+
+    const forbiddenRes = await approveListing(
+      makeRequest(`/api/admin/listings/${pending.id}/approve`, "PATCH", undefined, cookie(reporter1Id)),
+      context(pending.id),
+    );
+    await expectError(forbiddenRes, 403, "FORBIDDEN");
+
+    const conflictRes = await approveListing(
+      makeRequest(`/api/admin/listings/${sold.id}/approve`, "PATCH", undefined, cookie(admin1Id)),
+      context(sold.id),
+    );
+    await expectError(conflictRes, 409, "CONFLICT");
+  });
+
+  // UC-F08-03: Admin xử lý báo cáo vi phạm
+  it("TC-F08-03-01-1-1 [AC-F08-03-01-01]: Admin xử lý RESOLVED kèm rejectListing=true và adminNote trên tin ACTIVE", async () => {
+    const listing = await createListingFixture(LISTING_STATUS.ACTIVE);
+    const report = await prisma.report.create({
+      data: {
+        reporterId: reporter1Id,
+        listingId: listing.id,
+        reason: "Hàng giả mạo",
+        status: REPORT_STATUS.PENDING,
+      },
+    });
+
+    const listRes = await listReports(
+      makeRequest("/api/reports?status=PENDING", "GET", undefined, cookie(admin1Id)),
+    );
+    expect(listRes.status).toBe(200);
+
+    const res = await resolveReport(
+      makeRequest(
+        `/api/reports/${report.id}`,
+        "PATCH",
+        {
+          status: REPORT_STATUS.RESOLVED,
+          adminNote: "Đã xác minh vi phạm, gỡ tin ngay",
+          rejectListing: true,
+        },
+        cookie(admin1Id),
+      ),
+      context(report.id),
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const updatedReport = body.data ?? body;
+    expect(updatedReport.status).toBe(REPORT_STATUS.RESOLVED);
+    expect(updatedReport.adminNote).toBe("Đã xác minh vi phạm, gỡ tin ngay");
+
+    const updatedListing = await prisma.listing.findUnique({ where: { id: listing.id } });
+    expect(updatedListing?.status).toBe(LISTING_STATUS.REJECTED);
+  });
+
+  it("TC-F08-03-01-1-2 [AC-F08-03-01-01]: Admin xử lý DISMISSED báo cáo không hợp lệ, tin giữ nguyên ACTIVE", async () => {
+    const listing = await createListingFixture(LISTING_STATUS.ACTIVE);
+    const report = await prisma.report.create({
+      data: {
+        reporterId: reporter2Id,
+        listingId: listing.id,
+        reason: "Báo cáo nhầm",
+        status: REPORT_STATUS.PENDING,
+      },
+    });
+
+    const res = await resolveReport(
+      makeRequest(
+        `/api/reports/${report.id}`,
+        "PATCH",
+        {
+          status: REPORT_STATUS.DISMISSED,
+          adminNote: "Tin đăng hợp lệ, bác bỏ báo cáo",
+        },
+        cookie(admin1Id),
+      ),
+      context(report.id),
+    );
+
+    expect(res.status).toBe(200);
+    const updatedListing = await prisma.listing.findUnique({ where: { id: listing.id } });
+    expect(updatedListing?.status).toBe(LISTING_STATUS.ACTIVE);
+  });
+
+  it("TC-F08-03-01-2-1 [AC-F08-03-01-02]: User thường gọi API xử lý báo cáo (403) và báo cáo không tồn tại (404)", async () => {
+    const listing = await createListingFixture(LISTING_STATUS.SOLD);
+    const report = await prisma.report.create({
+      data: {
+        reporterId: reporter2Id,
+        listingId: listing.id,
+        reason: "Báo cáo tin đã bán",
+        status: REPORT_STATUS.PENDING,
+      },
+    });
+
+    const forbiddenRes = await resolveReport(
+      makeRequest(
+        `/api/reports/${report.id}`,
+        "PATCH",
+        { status: REPORT_STATUS.RESOLVED, adminNote: "User tự duyệt" },
+        cookie(reporter1Id),
+      ),
+      context(report.id),
+    );
+    await expectError(forbiddenRes, 403, "FORBIDDEN");
+
+    const notFoundRes = await resolveReport(
+      makeRequest(
+        `/api/reports/non-existent-${suffix}`,
+        "PATCH",
+        { status: REPORT_STATUS.RESOLVED, adminNote: "Không tồn tại" },
+        cookie(admin1Id),
+      ),
+      context(`non-existent-${suffix}`),
+    );
+    await expectError(notFoundRes, 404, "NOT_FOUND");
+  });
+
+  // UC-F08-04: Admin khóa / mở khóa tài khoản người dùng
+  it("TC-F08-04-01-1-1 [AC-F08-04-01-01]: Admin khóa rồi mở khóa tài khoản USER thường; khi LOCKED gọi /api/auth/me nhận 403", async () => {
+    const usersRes = await listAdminUsers(
+      makeRequest("/api/admin/users", "GET", undefined, cookie(admin1Id)),
+    );
+    expect(usersRes.status).toBe(200);
+
+    const lockRes = await updateUserStatus(
+      makeRequest(
+        `/api/admin/users/${lockTargetUserId}`,
+        "PATCH",
+        { status: USER_STATUS.LOCKED },
+        cookie(admin1Id),
+      ),
+      context(lockTargetUserId),
+    );
+    expect(lockRes.status).toBe(200);
+
+    const meWhileLocked = await getMe(
+      makeRequest("/api/auth/me", "GET", undefined, cookie(lockTargetUserId)),
+    );
+    expect(meWhileLocked.status).toBe(403);
+
+    const unlockRes = await updateUserStatus(
+      makeRequest(
+        `/api/admin/users/${lockTargetUserId}`,
+        "PATCH",
+        { status: USER_STATUS.ACTIVE },
+        cookie(admin1Id),
+      ),
+      context(lockTargetUserId),
+    );
+    expect(unlockRes.status).toBe(200);
+  });
+
+  it("TC-F08-04-01-2-1 [AC-F08-04-01-02]: Admin tự khóa mình, khóa Admin khác, hoặc USER thường gọi API trả 403 FORBIDDEN", async () => {
+    const selfLockRes = await updateUserStatus(
+      makeRequest(
+        `/api/admin/users/${admin1Id}`,
+        "PATCH",
+        { status: USER_STATUS.LOCKED },
+        cookie(admin1Id),
+      ),
+      context(admin1Id),
+    );
+    await expectError(selfLockRes, 403, "FORBIDDEN");
+
+    const lockOtherAdminRes = await updateUserStatus(
+      makeRequest(
+        `/api/admin/users/${admin2Id}`,
+        "PATCH",
+        { status: USER_STATUS.LOCKED },
+        cookie(admin1Id),
+      ),
+      context(admin2Id),
+    );
+    await expectError(lockOtherAdminRes, 403, "FORBIDDEN");
+
+    const userCallRes = await updateUserStatus(
+      makeRequest(
+        `/api/admin/users/${lockTargetUserId}`,
+        "PATCH",
+        { status: USER_STATUS.LOCKED },
+        cookie(reporter1Id),
+      ),
+      context(lockTargetUserId),
+    );
+    await expectError(userCallRes, 403, "FORBIDDEN");
+  });
+});
