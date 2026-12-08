@@ -23,8 +23,14 @@ export function SellerListings({ result, status, created = false }: {
   const [notice, setNotice] = useState(created ? "Đã tạo tin đăng. Tin đang chờ quản trị viên duyệt." : "");
 
   function saved(listing: SellerListing) {
+    const submittedForReview = listing.status === LISTING_STATUS.PENDING
+      && (editing?.status === LISTING_STATUS.ACTIVE
+        || editing?.status === LISTING_STATUS.HIDDEN
+        || editing?.status === LISTING_STATUS.REJECTED);
     setEditing(null);
-    setNotice(listing.status === LISTING_STATUS.PENDING ? "Đã lưu tin đăng và gửi chờ duyệt." : "Đã lưu thay đổi.");
+    setNotice(submittedForReview
+      ? "Đã lưu thay đổi. Tin đã chuyển về Chờ duyệt lại."
+      : listing.status === LISTING_STATUS.PENDING ? "Đã lưu tin đăng và gửi chờ duyệt." : "Đã lưu thay đổi.");
     setError("");
     router.refresh();
   }

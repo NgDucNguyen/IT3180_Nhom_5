@@ -38,7 +38,7 @@ function context(id: string) {
 async function fixture(status: ListingStatus = LISTING_STATUS.ACTIVE) {
   return prisma.listing.create({
     data: { ...input, sellerId: ownerId, status },
-    select: { id: true, title: true, status: true },
+    select: { id: true, title: true, status: true, updatedAt: true },
   });
 }
 
@@ -92,8 +92,8 @@ afterAll(async () => {
   else process.env.JWT_SECRET = previousSecret;
 });
 
-describe.sequential("TV3 — Tạo tin đăng", () => {
-  it("tạo tin hợp lệ trả 201/PENDING, trim dữ liệu và không lộ mật khẩu", async () => {
+describe.sequential("F03 / UC-F03-01 — Tạo tin đăng", () => {
+  it("TC-F03-01-01-01-1 [AC-F03-01-01-01]: tạo tin hợp lệ trả 201/PENDING, trim dữ liệu và không lộ mật khẩu", async () => {
     const response = await create(request("", "POST", { ...input, title: `  ${input.title}  ` }, cookie(ownerId)));
     expect(response.status).toBe(201);
     expect(response.headers.get("cache-control")).toBe("no-store");
@@ -107,13 +107,13 @@ describe.sequential("TV3 — Tạo tin đăng", () => {
     expect(stored).toEqual({ status: LISTING_STATUS.PENDING, sellerId: ownerId });
   });
 
-  it("không nhận sellerId/status do client tự gán", async () => {
+  it("TC-F03-01-01-01-2 [AC-F03-01-01-01]: không nhận sellerId/status do client tự gán", async () => {
     const response = await create(request("", "POST", { ...input, sellerId: otherId, status: LISTING_STATUS.ACTIVE }, cookie(ownerId)));
     expect(response.status).toBe(201);
     expect((await response.json()).data).toMatchObject({ sellerId: ownerId, status: LISTING_STATUS.PENDING });
   });
 
-  it("hỗ trợ trường tùy chọn bỏ trống và xóa ghi chú khi không nhận trao đổi", async () => {
+  it("TC-F03-01-01-01-3 [AC-F03-01-01-01]: hỗ trợ trường tùy chọn bỏ trống và xóa ghi chú khi không nhận trao đổi", async () => {
     const { brandId: _brand, specsJson: _specs, imagesJson: _images, ...required } = input;
     const response = await create(request("", "POST", { ...required, allowExchange: false }, cookie(ownerId)));
     expect(response.status).toBe(201);
@@ -121,7 +121,7 @@ describe.sequential("TV3 — Tạo tin đăng", () => {
       allowExchange: false, exchangePreference: null });
   });
 
-  it.each([0, -1, 0.5, 2_147_483_648, "8500000", null])("giá không hợp lệ %j trả 400", async (price) => {
+  it.each([0, -1, 0.5, 2_147_483_648, "8500000", null])("TC-F03-01-01-02-1 [AC-F03-01-01-02]: giá không hợp lệ %j trả 400", async (price) => {
     await expectError(await create(request("", "POST", { ...input, price }, cookie(ownerId))), 400, "VALIDATION_ERROR");
   });
 
@@ -135,17 +135,17 @@ describe.sequential("TV3 — Tạo tin đăng", () => {
     { imagesJson: '["//example.test/device.jpg"]' }, { imagesJson: "[123]" },
     { imagesJson: '["https://example.test/\\nimage.jpg"]' },
     { allowExchange: "true" }, { allowExchange: null }, { exchangePreference: 123 },
-  ])("chặn dữ liệu sai và tham chiếu catalog sai: %j", async (changes) => {
+  ])("TC-F03-01-01-02-2 [AC-F03-01-01-02]: chặn dữ liệu sai và tham chiếu catalog sai: %j", async (changes) => {
     const before = await prisma.listing.count({ where: { sellerId: ownerId } });
     await expectError(await create(request("", "POST", { ...input, ...changes }, cookie(ownerId))), 400, "VALIDATION_ERROR");
     expect(await prisma.listing.count({ where: { sellerId: ownerId } })).toBe(before);
   });
 
-  it.each([null, [], "payload"])("chặn body không phải object: %j", async (body) => {
+  it.each([null, [], "payload"])("TC-F03-01-01-02-3 [AC-F03-01-01-02]: chặn body không phải object: %j", async (body) => {
     await expectError(await create(request("", "POST", body, cookie(ownerId))), 400, "VALIDATION_ERROR");
   });
 
-  it("JSON hỏng trả 400", async () => {
+  it("TC-F03-01-01-02-4 [AC-F03-01-01-02]: JSON hỏng trả 400", async () => {
     const bad = new NextRequest("http://localhost:3000/api/listings", {
       method: "POST", headers: { Cookie: cookie(ownerId), "Content-Type": "application/json" }, body: "{",
     });
@@ -153,8 +153,8 @@ describe.sequential("TV3 — Tạo tin đăng", () => {
   });
 });
 
-describe.sequential("TV3 — Phiên và quyền sở hữu", () => {
-  it("guest hoặc phiên hỏng không được tạo/xem/sửa/ẩn tin", async () => {
+describe.sequential("F03 — Phiên và quyền sở hữu", () => {
+  it("TC-F03-02-01-02-1 [AC-F03-02-01-02]: guest hoặc phiên hỏng không được tạo/xem/sửa/ẩn tin", async () => {
     const row = await fixture();
     for (const session of [undefined, `${AUTH_COOKIE_NAME}=invalid-token`]) {
       await expectError(await create(request("", "POST", input, session)), 401, "UNAUTHENTICATED");
@@ -164,19 +164,25 @@ describe.sequential("TV3 — Phiên và quyền sở hữu", () => {
     }
   });
 
-  it("sellerId trên query không thể đọc tin riêng của người khác", async () => {
+  it("TC-F03-02-01-02-2 [AC-F03-02-01-02]: sellerId trên query không thể đọc tin riêng của người khác", async () => {
     await expectError(await list(request(`?mine=true&sellerId=${otherId}`, "GET", undefined, cookie(ownerId))), 403, "FORBIDDEN");
   });
 
-  it("người khác không thể sửa hoặc ẩn tin", async () => {
-    const row = await fixture();
+  it.each([LISTING_STATUS.ACTIVE, LISTING_STATUS.HIDDEN])("TC-F03-03-01-02-2 [AC-F03-03-01-02]: người khác không thể sửa tin %s", async (status) => {
+    const row = await fixture(status);
     await expectError(await edit(request(`/${row.id}`, "PATCH", { price: 1 }, cookie(otherId)), context(row.id)), 403, "FORBIDDEN");
-    await expectError(await hide(request(`/${row.id}/hide`, "PATCH", undefined, cookie(otherId)), context(row.id)), 403, "FORBIDDEN");
     expect(await prisma.listing.findUniqueOrThrow({ where: { id: row.id }, select: { price: true, status: true } }))
-      .toEqual({ price: input.price, status: LISTING_STATUS.ACTIVE });
+      .toEqual({ price: input.price, status });
   });
 
-  it("phiên đã cấp của tài khoản bị khóa bị chặn", async () => {
+  it.each([LISTING_STATUS.ACTIVE, LISTING_STATUS.HIDDEN])("TC-F03-04-01-02-2 [AC-F03-04-01-02]: người khác không thể ẩn tin %s", async (status) => {
+    const row = await fixture(status);
+    await expectError(await hide(request(`/${row.id}/hide`, "PATCH", undefined, cookie(otherId)), context(row.id)), 403, "FORBIDDEN");
+    expect(await prisma.listing.findUniqueOrThrow({ where: { id: row.id }, select: { price: true, status: true } }))
+      .toEqual({ price: input.price, status });
+  });
+
+  it("TC-F03-02-01-02-3 [AC-F03-02-01-02]: phiên đã cấp của tài khoản bị khóa bị chặn", async () => {
     const session = cookie(otherId);
     await prisma.user.update({ where: { id: otherId }, data: { status: USER_STATUS.LOCKED }, select: { id: true } });
     try {
@@ -187,7 +193,7 @@ describe.sequential("TV3 — Phiên và quyền sở hữu", () => {
     }
   });
 
-  it("chặn request ghi từ origin khác", async () => {
+  it("TC-F03-01-01-03-1 [AC-F03-01-01-03]: chặn request ghi từ origin khác", async () => {
     const row = await fixture();
     const headers = { Origin: "https://foreign.example", "sec-fetch-site": "cross-site" };
     await expectError(await create(request("", "POST", input, cookie(ownerId), headers)), 403, "FORBIDDEN");
@@ -195,15 +201,15 @@ describe.sequential("TV3 — Phiên và quyền sở hữu", () => {
     await expectError(await hide(request(`/${row.id}/hide`, "PATCH", undefined, cookie(ownerId), headers), context(row.id)), 403, "FORBIDDEN");
   });
 
-  it("tin không tồn tại trả 404", async () => {
+  it("TC-F03-03-01-04-2 [AC-F03-03-01-04]: tin không tồn tại trả 404", async () => {
     const id = `missing-${suffix}`;
     await expectError(await edit(request(`/${id}`, "PATCH", { price: 1 }, cookie(ownerId)), context(id)), 404, "NOT_FOUND");
     await expectError(await hide(request(`/${id}/hide`, "PATCH", undefined, cookie(ownerId)), context(id)), 404, "NOT_FOUND");
   });
 });
 
-describe.sequential("TV3 — Danh sách tin của tôi", () => {
-  it("trả đủ bảy trạng thái, chỉ tin của phiên, mới nhất trước", async () => {
+describe.sequential("F03 / UC-F03-02 — Danh sách tin của tôi", () => {
+  it("TC-F03-02-01-01-1 [AC-F03-02-01-01]: trả đủ bảy trạng thái, chỉ tin của phiên, mới nhất trước", async () => {
     const response = await list(request(`?mine=true&sellerId=${listOwnerId}`, "GET", undefined, cookie(listOwnerId)));
     expect(response.status).toBe(200);
     const { data }: { data: SellerListingsResult } = await response.json();
@@ -215,7 +221,7 @@ describe.sequential("TV3 — Danh sách tin của tôi", () => {
     expect(JSON.stringify(data)).not.toContain("passwordHash");
   });
 
-  it("phân trang không trùng kết quả và lọc đúng trạng thái", async () => {
+  it("TC-F03-02-01-01-2 [AC-F03-02-01-01]: phân trang không trùng kết quả và lọc đúng trạng thái", async () => {
     const page1: { data: SellerListingsResult } = await (await list(request("?mine=true&limit=2", "GET", undefined, cookie(listOwnerId)))).json();
     const page2: { data: SellerListingsResult } = await (await list(request("?mine=true&limit=2&page=2", "GET", undefined, cookie(listOwnerId)))).json();
     expect(page1.data.items).toHaveLength(2);
@@ -225,25 +231,25 @@ describe.sequential("TV3 — Danh sách tin của tôi", () => {
     expect((await filtered.json()).data).toMatchObject({ total: 1, items: [{ status: LISTING_STATUS.PENDING }] });
   });
 
-  it("chuẩn hóa phân trang sai và giới hạn limit 100", async () => {
+  it("TC-F03-02-01-03-1 [AC-F03-02-01-03]: chuẩn hóa phân trang sai và giới hạn limit 100", async () => {
     const response = await list(request("?mine=true&page=-1&limit=1000", "GET", undefined, cookie(listOwnerId)));
     expect((await response.json()).data).toMatchObject({ page: 1, limit: 100 });
     const fractional = await list(request("?mine=true&page=0.5&limit=0.5", "GET", undefined, cookie(listOwnerId)));
     expect((await fractional.json()).data).toMatchObject({ page: 1, limit: 1 });
   });
 
-  it.each(["", "?mine=false", "?mine=true&status=INVALID", "?mine=true&page=1e30"])("query sai trả 400: %s", async (query) => {
+  it.each(["", "?mine=false", "?mine=true&status=INVALID", "?mine=true&page=1e30"])("TC-F03-02-01-03-2 [AC-F03-02-01-03]: query sai trả 400: %s", async (query) => {
     await expectError(await list(request(query, "GET", undefined, cookie(ownerId))), 400, "VALIDATION_ERROR");
   });
 
-  it("user chưa có tin trả danh sách rỗng", async () => {
+  it("TC-F03-02-01-01-3 [AC-F03-02-01-01]: user chưa có tin trả danh sách rỗng", async () => {
     const response = await list(request("?mine=true", "GET", undefined, cookie(otherId)));
     expect((await response.json()).data).toMatchObject({ items: [], total: 0, page: 1, limit: 20 });
   });
 });
 
-describe.sequential("TV3 — Sửa tin và trạng thái duyệt", () => {
-  it.each([LISTING_STATUS.ACTIVE, LISTING_STATUS.REJECTED])("sửa nội dung %s đưa về PENDING", async (status) => {
+describe.sequential("F03 / UC-F03-03 — Sửa tin và trạng thái duyệt", () => {
+  it.each([LISTING_STATUS.ACTIVE, LISTING_STATUS.REJECTED])("TC-F03-03-01-01-1 [AC-F03-03-01-01]: sửa nội dung %s đưa về PENDING", async (status) => {
     const row = await fixture(status);
     const response = await edit(request(`/${row.id}`, "PATCH", { title: "Tiêu đề đã cập nhật" }, cookie(ownerId)), context(row.id));
     expect(response.status).toBe(200);
@@ -252,14 +258,39 @@ describe.sequential("TV3 — Sửa tin và trạng thái duyệt", () => {
     expect((await prisma.listing.findUniqueOrThrow({ where: { id: row.id }, select: { status: true } })).status).toBe(LISTING_STATUS.PENDING);
   });
 
-  it.each([LISTING_STATUS.PENDING, LISTING_STATUS.HIDDEN])("sửa từng phần tin %s giữ trạng thái theo đặc tả", async (status) => {
-    const row = await fixture(status);
-    const response = await edit(request(`/${row.id}`, "PATCH", { price: 9_000_000, brandId: null }, cookie(ownerId)), context(row.id));
-    expect(response.status).toBe(200);
-    expect((await response.json()).data).toMatchObject({ price: 9_000_000, brandId: null, title: input.title, status });
+  it.each([{ title: "Tiêu đề tin ẩn đã sửa" }, { price: 9_000_000 }])(
+    "TC-F03-03-01-01-2 [AC-F03-03-01-01]: sửa nội dung HIDDEN chuyển về PENDING: %j", async (changes) => {
+      const row = await fixture(LISTING_STATUS.HIDDEN);
+      const response = await edit(request(`/${row.id}`, "PATCH", changes, cookie(ownerId)), context(row.id));
+      expect(response.status).toBe(200);
+      expect((await response.json()).data).toMatchObject({ ...changes, sellerId: ownerId, status: LISTING_STATUS.PENDING });
+      expect(await prisma.listing.findUniqueOrThrow({ where: { id: row.id }, select: { status: true, title: true, price: true } }))
+        .toMatchObject({ ...changes, status: LISTING_STATUS.PENDING });
+    },
+  );
+
+  it("TC-F03-03-01-01-3 [AC-F03-03-01-01]: chặn lách duyệt qua ẩn, sửa rồi bỏ ẩn", async () => {
+    const row = await fixture();
+    const hidden = await hide(request(`/${row.id}/hide`, "PATCH", undefined, cookie(ownerId)), context(row.id));
+    expect(hidden.status).toBe(200);
+    expect((await hidden.json()).data.status).toBe(LISTING_STATUS.HIDDEN);
+
+    const edited = await edit(request(`/${row.id}`, "PATCH", { title: "Nội dung mới cần duyệt lại" }, cookie(ownerId)), context(row.id));
+    expect(edited.status).toBe(200);
+    expect((await edited.json()).data.status).toBe(LISTING_STATUS.PENDING);
+    await expectError(await hide(request(`/${row.id}/hide`, "PATCH", undefined, cookie(ownerId)), context(row.id)), 409, "CONFLICT");
+    expect(await prisma.listing.findUniqueOrThrow({ where: { id: row.id }, select: { title: true, status: true } }))
+      .toEqual({ title: "Nội dung mới cần duyệt lại", status: LISTING_STATUS.PENDING });
   });
 
-  it("tắt nhận trao đổi xóa ghi chú, không tự đổi sellerId/status", async () => {
+  it("TC-F03-03-01-03-1 [AC-F03-03-01-03]: sửa từng phần tin PENDING giữ trạng thái và các trường không gửi", async () => {
+    const row = await fixture(LISTING_STATUS.PENDING);
+    const response = await edit(request(`/${row.id}`, "PATCH", { price: 9_000_000, brandId: null }, cookie(ownerId)), context(row.id));
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toMatchObject({ price: 9_000_000, brandId: null, title: input.title, status: LISTING_STATUS.PENDING });
+  });
+
+  it("TC-F03-03-01-03-2 [AC-F03-03-01-03]: tắt nhận trao đổi xóa ghi chú, không tự đổi sellerId/status", async () => {
     const row = await fixture(LISTING_STATUS.PENDING);
     const response = await edit(request(`/${row.id}`, "PATCH", { allowExchange: false, sellerId: otherId,
       status: LISTING_STATUS.ACTIVE }, cookie(ownerId)), context(row.id));
@@ -268,31 +299,40 @@ describe.sequential("TV3 — Sửa tin và trạng thái duyệt", () => {
       sellerId: ownerId, status: LISTING_STATUS.PENDING });
   });
 
-  it("lưu không đổi nội dung ACTIVE không gửi duyệt lại", async () => {
-    const row = await fixture();
-    const response = await edit(request(`/${row.id}`, "PATCH", { title: input.title }, cookie(ownerId)), context(row.id));
+  it.each([LISTING_STATUS.ACTIVE, LISTING_STATUS.HIDDEN])("TC-F03-03-01-03-3 [AC-F03-03-01-03]: lưu không đổi nội dung %s không gửi duyệt lại", async (status) => {
+    const row = await fixture(status);
+    const response = await edit(request(`/${row.id}`, "PATCH", { title: `  ${input.title}  ` }, cookie(ownerId)), context(row.id));
     expect(response.status).toBe(200);
-    expect((await response.json()).data.status).toBe(LISTING_STATUS.ACTIVE);
+    expect((await response.json()).data.status).toBe(status);
+    expect(await prisma.listing.findUniqueOrThrow({ where: { id: row.id }, select: { status: true, updatedAt: true } }))
+      .toEqual({ status, updatedAt: row.updatedAt });
+    if (status === LISTING_STATUS.HIDDEN) {
+      const shown = await hide(request(`/${row.id}/hide`, "PATCH", undefined, cookie(ownerId)), context(row.id));
+      expect(shown.status).toBe(200);
+      expect((await shown.json()).data.status).toBe(LISTING_STATUS.ACTIVE);
+    }
   });
 
-  it.each([LISTING_STATUS.IN_TRANSACTION, LISTING_STATUS.SOLD, LISTING_STATUS.EXCHANGED])("chặn sửa trạng thái %s", async (status) => {
+  it.each([LISTING_STATUS.IN_TRANSACTION, LISTING_STATUS.SOLD, LISTING_STATUS.EXCHANGED])("TC-F03-03-01-02-1 [AC-F03-03-01-02]: chặn sửa trạng thái %s", async (status) => {
     const row = await fixture(status);
     await expectError(await edit(request(`/${row.id}`, "PATCH", { price: 1 }, cookie(ownerId)), context(row.id)), 409, "CONFLICT");
     expect(await prisma.listing.findUniqueOrThrow({ where: { id: row.id }, select: { price: true, status: true } }))
       .toEqual({ price: input.price, status });
   });
 
-  it.each([{}, { status: LISTING_STATUS.ACTIVE }, { price: 0 }, { categoryId: "missing" }, { imagesJson: "{" }])(
-    "patch sai không ghi thay đổi: %j", async (body) => {
-      const row = await fixture();
+  it.each([{}, { status: LISTING_STATUS.ACTIVE }, { price: 0 }, { categoryId: "missing" }, { imagesJson: "{" }]
+    .flatMap((body) => [LISTING_STATUS.ACTIVE, LISTING_STATUS.HIDDEN].map((status) => ({ body, status }))))(
+    "TC-F03-03-01-04-1 [AC-F03-03-01-04]: patch sai không ghi thay đổi $status: $body", async ({ body, status }) => {
+      const row = await fixture(status);
       await expectError(await edit(request(`/${row.id}`, "PATCH", body, cookie(ownerId)), context(row.id)), 400, "VALIDATION_ERROR");
-      expect((await prisma.listing.findUniqueOrThrow({ where: { id: row.id }, select: { status: true } })).status).toBe(LISTING_STATUS.ACTIVE);
+      expect(await prisma.listing.findUniqueOrThrow({ where: { id: row.id }, select: { status: true, title: true, price: true } }))
+        .toEqual({ status, title: input.title, price: input.price });
     },
   );
 });
 
-describe.sequential("TV3 — Ẩn/Bỏ ẩn tin", () => {
-  it("ẩn ACTIVE thành HIDDEN và bỏ ẩn thành ACTIVE", async () => {
+describe.sequential("F03 / UC-F03-04 — Ẩn/Bỏ ẩn tin", () => {
+  it("TC-F03-04-01-01-1 [AC-F03-04-01-01]: ẩn ACTIVE thành HIDDEN và bỏ ẩn thành ACTIVE", async () => {
     const row = await fixture();
     const hidden = await hide(request(`/${row.id}/hide`, "PATCH", undefined, cookie(ownerId)), context(row.id));
     expect(hidden.status).toBe(200);
@@ -304,7 +344,7 @@ describe.sequential("TV3 — Ẩn/Bỏ ẩn tin", () => {
   });
 
   it.each([LISTING_STATUS.PENDING, LISTING_STATUS.REJECTED, LISTING_STATUS.IN_TRANSACTION, LISTING_STATUS.SOLD, LISTING_STATUS.EXCHANGED])(
-    "chặn ẩn tin %s bằng lỗi chuyển trạng thái 409", async (status) => {
+    "TC-F03-04-01-02-1 [AC-F03-04-01-02]: chặn ẩn tin %s bằng lỗi chuyển trạng thái 409", async (status) => {
       const row = await fixture(status);
       await expectError(await hide(request(`/${row.id}/hide`, "PATCH", undefined, cookie(ownerId)), context(row.id)), 409, "CONFLICT");
       expect((await prisma.listing.findUniqueOrThrow({ where: { id: row.id }, select: { status: true } })).status).toBe(status);
