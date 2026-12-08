@@ -86,11 +86,11 @@ export async function editListing(sellerId: string, id: string, input: Partial<L
     if (!(input.allowExchange ?? row.allowExchange)) updates.exchangePreference = null;
     const changed = (Object.keys(updates) as (keyof ListingInput)[]).some((key) => updates[key] !== row[key]);
     let nextStatus = status;
-    if (status === LISTING_STATUS.REJECTED) {
+    // Tin đã duyệt có nội dung mới phải duyệt lại, kể cả khi đang ẩn.
+    const needsReview = status === LISTING_STATUS.REJECTED
+      || (changed && (status === LISTING_STATUS.ACTIVE || status === LISTING_STATUS.HIDDEN));
+    if (needsReview) {
       assertListingTransition(status, LISTING_STATUS.PENDING);
-      nextStatus = LISTING_STATUS.PENDING;
-    } else if (changed && status === LISTING_STATUS.ACTIVE) {
-      // Sửa nội dung ACTIVE phải duyệt lại theo AGENTS; helper TV2 chưa có cạnh này.
       nextStatus = LISTING_STATUS.PENDING;
     }
     if (!changed && nextStatus === status) return serializeListing(row);
