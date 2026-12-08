@@ -1,4 +1,4 @@
-# Feature: Đăng tin & Quản lý tin bán — TV3 Sprint 1
+# Feature: Đăng tin & Quản lý tin bán — TV3 Sprint 2
 
 **Mũ 1:** BA Lead. Đặc tả và truy vết:
 [module-tv3-listing.md](../../../docs/srs/module-tv3-listing.md).
@@ -35,15 +35,17 @@ images là chuỗi JSON mảng URL. Client không được gán sellerId, status
 
 - Tạo tin luôn PENDING. Chỉ chủ tin được sửa/ẩn; quyền Admin không bỏ qua ownership.
 - `isListingEditable` chặn sửa IN_TRANSACTION/SOLD/EXCHANGED.
-- Sửa nội dung ACTIVE → PENDING; REJECTED → PENDING để duyệt lại.
-- Giữ PENDING/HIDDEN khi sửa theo checklist; lưu không đổi nội dung ACTIVE giữ ACTIVE.
-- `assertListingTransition` kiểm tra REJECTED → PENDING và ACTIVE ↔ HIDDEN.
+- Sửa nội dung ACTIVE/HIDDEN → PENDING; REJECTED → PENDING để duyệt lại.
+- Giữ PENDING khi sửa; lưu không đổi nội dung ACTIVE/HIDDEN giữ nguyên trạng thái.
+- `assertListingTransition` kiểm tra mọi lần gửi duyệt lại và ACTIVE ↔ HIDDEN.
+- Form cảnh báo trước khi sửa HIDDEN; lưu có thay đổi hiện "Chờ duyệt lại".
+  Không thể bỏ ẩn tin đã PENDING để xuất bản nội dung chưa được duyệt.
 - Cập nhật trong Prisma transaction, điều kiện id/sellerId/status/updatedAt cũ để
   không ghi đè thay đổi đồng thời. Luôn dùng singleton và select tường minh.
 
-Helper TV2 hiện thiếu cạnh ACTIVE → PENDING. Quy tắc duyệt lại được thực hiện tại
-service TV3 sau guard editable; không sửa helper dùng chung. Chính sách duyệt lại
-nội dung HIDDEN cần TV2/PM thống nhất trước khi mở rộng, như đã ghi trong SRS.
+Helper TV2 đã hỗ trợ ACTIVE/HIDDEN → PENDING trên nhánh Sprint 2, nên service dùng
+trực tiếp helper chung; bỏ ngoại lệ của Sprint 1. Quy tắc HIDDEN được chốt theo
+[AC-F03-03-01-01](../../../specs/003-listing/spec.md).
 Không bổ sung DELETE, API chi tiết riêng hoặc API kiểm duyệt trong task này.
 
 ## Kiểm chứng và chạy lại
@@ -54,10 +56,11 @@ dẫn gốc, chạy:
 ```bash
 npm run check
 npm run build
-npm run dev -- --hostname 127.0.0.1 --port 3180
+node scripts/trace-specs.mjs
+npm run dev -- --webpack --hostname 127.0.0.1 --port 3180
 ```
 
-`tests/listing.test.ts` có 70 test tích hợp dùng SQLite thật: tạo/validate, auth và
+`tests/listing.test.ts` có 81 test tích hợp dùng SQLite thật: tạo/validate, auth và
 ownership, tham chiếu catalog, lọc/phân trang, sửa/duyệt lại, ẩn/bỏ ẩn. Test chỉ tạo
 và dọn fixture của chính mình, không sửa seed hay test của thành viên khác.
 
@@ -65,20 +68,40 @@ Kiểm tra giao diện tùy chọn, không thêm dependency vào dự án:
 
 ```bash
 node --import tsx src/features/listing/browser-check.mjs
+node --env-file=.env --import tsx src/features/listing/browser-sprint2-check.mjs
 ```
 
 Cần driver Playwright có sẵn bên ngoài repo: đặt `PLAYWRIGHT_MODULE` tới module
 hoặc file URL của driver và `CHROME_PATH` tới Chrome/Edge. `DATABASE_URL` phải cùng
 DB với dev server; server cần `JWT_SECRET` từ cấu hình local. Có thể đổi địa chỉ
 bằng `LISTING_BASE_URL` và thư mục ảnh bằng `LISTING_EVIDENCE_DIR`.
-Script đăng ký tài khoản kiểm thử rồi dọn tài khoản/tin của nó trong finally.
-Vì TV8 chưa có API duyệt, script chỉ cập nhật fixture trong DB để kiểm tra UI ACTIVE.
+Script Sprint 2 đăng ký và mở Shop bằng API hiện có, kiểm tra cảnh báo HIDDEN,
+lưu không đổi, gửi duyệt lại và chặn bỏ ẩn; chạy cả desktop và mobile 390px.
+Script dọn tài khoản/tin của nó trong finally. Trạng thái ACTIVE được gán riêng
+cho fixture để kiểm tra TV3 mà không phụ thuộc nghiệp vụ kiểm duyệt của TV8.
 
-Kết quả bàn giao: `npm run check` — 138/138 test pass, gồm 70 TV3;
-`npm run build` pass; browser-check pass, không lỗi JavaScript/hydration hoặc tràn
-ngang ở 390px. Bốn ảnh nằm trong [evidence/](evidence/).
-Validation được chạy bằng Node portable và SQLite tạm trong thư mục TEMP;
-không tạo/sửa `.env`, schema hoặc package manifests.
+Kết quả Vitest F03: 81/81 pass. Tên của 29 kịch bản TC có AC tương ứng trong
+[Spec](../../../specs/003-listing/spec.md); các `it.each` chạy biến thể dữ liệu.
+Ảnh bằng chứng Sprint 2 được sinh tại `src/features/listing/evidence/sprint-2/`,
+chỉ giữ local và đã được ignore. Đính kèm ảnh trực tiếp vào PR khi review UI
+theo AGENTS.md; không commit PNG.
 
-Nhánh: `feat/tv3-listing-sprint1`. Repository chưa có `develop`; cần PM/TV2 tạo hoặc
-chốt nhánh tích hợp và thành viên khác review trước khi merge. Không tự merge main.
+Kết quả kiểm chứng tự động ngày 2026-12-08:
+
+| Lệnh/kiểm tra | Kết quả |
+|---|---|
+| `npm test -- tests/listing.test.ts` | 81/81 pass |
+| `npm test` | 278/278 pass, 11 file test |
+| `node scripts/trace-specs.mjs` | Pass; toàn nhóm không có AC thiếu TC; F03 có đủ 29/29 TC gắn Vitest và 12/12 AC có TC |
+| Browser Sprint 2 (2026-12-07) | Pass desktop/mobile; 4 ảnh local; không lỗi JavaScript/hydration hoặc tràn ngang |
+| `npm run check` | Pass TypeScript và 278/278 test Vitest |
+| `npm run build` | Pass biên dịch, TypeScript và sinh trang |
+
+QA dùng dev server webpack chạy ngoài sandbox sau khi gặp reload/manifest không ổn
+định trong preview; không đổi `next.config.ts` hoặc package scripts. Đã nhận bản
+sửa fixture TV8 trong commit `37506ee` từ `main`; TV3 không sửa test của TV8.
+Các kiểm tra bắt buộc đã pass sau khi cập nhật bản sửa này.
+
+Nhánh: `feat/tv3-sprint2-listing-rules`. T001–T005 đã hoàn tất; cần thành viên khác
+review trước khi merge. Trạng thái task và kết quả kiểm chứng cập nhật tại
+[tasks.md](../../../specs/003-listing/tasks.md).

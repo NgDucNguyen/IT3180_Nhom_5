@@ -1,6 +1,10 @@
 # SRS — Module Đăng tin & Quản lý tin bán (TV3)
 
-**Chủ trì:** TV3 (BA Lead) · **Sprint:** 1 · **Phiên bản:** 1.0.
+**Chủ trì:** TV3 (BA Lead) · **Sprint:** 2 · **Phiên bản:** 1.1.
+
+Định danh Sprint 2 và trạng thái TC lấy từ
+[F03 Spec](../../specs/003-listing/spec.md); công việc chi tiết tại
+[F03 Tasks](../../specs/003-listing/tasks.md).
 
 ## 1. Mục tiêu và phạm vi
 
@@ -67,13 +71,15 @@ Nguồn: [AGENTS.md](../../AGENTS.md), [tổng quan](overview.md),
   1. Chọn Sửa trong danh sách cá nhân; form nạp đầy đủ dữ liệu cũ.
   2. Chỉnh sửa các trường nội dung; gửi `PATCH /api/listings/[id]`.
   3. Server xác thực ownership và kiểm tra dữ liệu, Category/Brand.
-  4. Nếu nội dung tin ACTIVE thay đổi, đưa về PENDING; REJECTED được gửi duyệt lại
-     về PENDING. Tin PENDING hoặc HIDDEN giữ trạng thái hiện tại theo đặc tả.
-  5. Trả 200; danh sách cập nhật và thông báo trạng thái duyệt.
+  4. Nếu nội dung tin ACTIVE hoặc HIDDEN thay đổi, dùng helper TV2 đưa về PENDING;
+     REJECTED được gửi duyệt lại về PENDING. Tin PENDING giữ trạng thái hiện tại.
+  5. Trả 200; danh sách cập nhật. Khi sửa HIDDEN, form cảnh báo cần duyệt lại;
+     sau khi lưu, UI thông báo tin đã chuyển về "Chờ duyệt lại".
 - **Ngoại lệ:** Sai chủ tin → 403; không có tin → 404; IN_TRANSACTION/SOLD/EXCHANGED
   hoặc bị thay đổi đồng thời → 409; JSON/trường dữ liệu sai/patch rỗng → 400.
 - **Hậu điều kiện:** sellerId/id không đổi; client không được tự gán status.
-  Lưu lại nội dung không đổi của tin ACTIVE không làm mất trạng thái đã duyệt.
+  Lưu lại nội dung không đổi của tin ACTIVE/HIDDEN giữ nguyên trạng thái và updatedAt.
+  Không thể lách duyệt bằng ẩn → sửa → bỏ ẩn: bước cuối trả 409 khi tin đã PENDING.
 
 ### UC-LST-04: Ẩn/Bỏ ẩn tin đăng
 
@@ -180,7 +186,7 @@ flowchart TD
     Edit[Chủ tin yêu cầu sửa] --> Guard{isListingEditable?}
     Guard -->|Không| Conflict[409 CONFLICT]
     Guard -->|Có| Validate[Validate nội dung và danh mục]
-    Validate --> Review{ACTIVE có thay đổi hoặc REJECTED?}
+    Validate --> Review{ACTIVE/HIDDEN có thay đổi hoặc REJECTED?}
     Review -->|Có| Pending[PENDING chờ duyệt lại]
     Review -->|Không| Keep[Giữ trạng thái]
     Pending --> Atomic[Cập nhật có điều kiện trong transaction]
@@ -189,12 +195,11 @@ flowchart TD
     Atomic -->|Thành công| Saved[200 và cập nhật UI]
 ```
 
-**Điểm phối hợp TV2:** Helper hiện không có cạnh ACTIVE → PENDING, trong khi
-AGENTS.md và checklist TV3 yêu cầu duyệt lại khi sửa nội dung. TV3 thực hiện quy tắc
-đó riêng trong service sửa tin sau `isListingEditable`; không thay đổi bảng chuyển
-trạng thái dùng chung. REJECTED → PENDING và ẩn/bỏ ẩn dùng `assertListingTransition`.
-Việc thống nhất helper chung thuộc TV2. Quy tắc sửa HIDDEN giữ HIDDEN lấy đúng từ
-checklist; chính sách duyệt lại nội dung HIDDEN cần nhóm chốt trước khi mở rộng.
+**Điểm phối hợp TV2 (Sprint 2):** Helper dùng chung đã có ACTIVE/HIDDEN → PENDING.
+Service TV3 gọi `assertListingTransition` cho mọi trường hợp gửi duyệt lại,
+bao gồm REJECTED → PENDING; không còn ngoại lệ cục bộ của Sprint 1.
+Quy tắc sửa HIDDEN giữ HIDDEN trước đây được thay bằng duyệt lại khi có đổi nội dung,
+theo AC-F03-03-01-01 của phân công Sprint 2. Lưu không đổi vẫn giữ HIDDEN.
 
 ## 7. Tiêu chí chấp nhận
 
@@ -204,7 +209,7 @@ checklist; chính sách duyệt lại nội dung HIDDEN cần nhóm chốt trư�
 - AC-LST-03: Guest không đọc/ghi tin riêng; user khóa bị chặn; user khác không sửa/ẩn
   hoặc truy vấn tin riêng bằng sellerId.
 - AC-LST-04: GET tin của mình có đủ trạng thái, đúng phân trang và thứ tự mới nhất.
-- AC-LST-05: Sửa ACTIVE có đổi nội dung hoặc REJECTED trả PENDING; chặn sửa
+- AC-LST-05: Sửa ACTIVE/HIDDEN có đổi nội dung hoặc REJECTED trả PENDING; chặn sửa
   IN_TRANSACTION/SOLD/EXCHANGED; không cho tự duyệt bằng payload.
 - AC-LST-06: Ẩn ACTIVE → HIDDEN, bỏ ẩn HIDDEN → ACTIVE; trạng thái khác trả 409.
 - AC-LST-07: Tạo/sửa/ẩn phản ánh trên UI, giữ dữ liệu khi lỗi, mobile không tràn ngang.
@@ -218,7 +223,10 @@ checklist; chính sách duyệt lại nội dung HIDDEN cần nhóm chốt trư�
 | UC-LST-03, AC-05 | `service.ts`, PATCH `[id]`, `ListingForm.tsx` | Test duyệt lại, partial update, trạng thái cuối, xung đột |
 | UC-LST-04, AC-06 | `service.ts`, PATCH `[id]/hide`, `SellerListings.tsx` | Test ẩn/bỏ ẩn và chặn SOLD/EXCHANGED |
 | AC-07 | Hai trang TV3, alias `/my-listings`, components TV3 | `src/features/listing/browser-check.mjs`, ảnh tại `src/features/listing/evidence/` |
+| AC-F03-03-01-01 | `service.ts`, `ListingForm.tsx`, `SellerListings.tsx` | TC-F03-03-01-01-2/3; `src/features/listing/browser-sprint2-check.mjs`, ảnh local trong `evidence/sprint-2/` để đính kèm PR, không commit PNG |
+| Toàn bộ AC-F03 | `specs/003-listing/spec.md` | Mọi test F03 có ID TC/AC, ma trận sinh bằng `node scripts/trace-specs.mjs` |
 
 Chỉ commit các đường dẫn thuộc TV3 theo AGENTS.md, không commit DB/env/dependencies.
-Nhánh bàn giao: `feat/tv3-listing-sprint1`. Cần thành viên khác review trước khi merge.
-Repository hiện chưa có nhánh develop; không tự tạo nhánh tích hợp hoặc merge vào main.
+Nhánh Sprint 2: `feat/tv3-sprint2-listing-rules`. Giữ lịch sử Sprint 1 trên nhánh cũ.
+Cần các kiểm tra bắt buộc xanh và thành viên khác review trước khi merge vào main/develop.
+Lỗi thuộc module khác được báo chủ sở hữu, không tự sửa ngoài vùng TV3.

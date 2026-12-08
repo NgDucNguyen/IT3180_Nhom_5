@@ -111,9 +111,9 @@ flowchart LR
 4. Giao dịch chỉ COMPLETED khi cả hai bên đã xác nhận. Mua hoàn tất chuyển tin SOLD;
    trao đổi hoàn tất chuyển cả hai tin EXCHANGED. Hủy mở lại tin về ACTIVE theo state machine.
 5. SOLD/EXCHANGED là trạng thái cuối; không cho sửa tin đang IN_TRANSACTION hoặc đã kết thúc.
-6. Sửa nội dung tin ACTIVE phải quay về PENDING để duyệt lại.
-   Helper state machine hiện thiếu cạnh ACTIVE → PENDING: service sửa tin TV3 thực hiện
-   quy tắc duyệt lại sau guard isListingEditable; TV2 phụ trách thống nhất helper chung.
+6. Sửa nội dung tin ACTIVE/HIDDEN phải quay về PENDING để duyệt lại khi có thay đổi.
+   Sprint 2: TV3 dùng helper TV2 đã có các cạnh này để chặn ẩn → sửa → bỏ ẩn lách duyệt.
+   Lưu không đổi nội dung giữ nguyên trạng thái; tin PENDING không được tự bỏ ẩn.
 7. Chỉ chủ thể hợp lệ được sửa dữ liệu của mình; chỉ ADMIN thực hiện nghiệp vụ quản trị.
 8. Tiền là số nguyên VND. User không được tự gán role/status thông qua đăng ký.
 
