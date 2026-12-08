@@ -64,7 +64,7 @@ async function createListingFixture(status: ListingStatus = LISTING_STATUS.ACTIV
       title: `iPhone 15 Pro Max Test ${randomUUID()}`,
       description: "Máy nguyên bản pin cao phục vụ kiểm thử F08",
       price: 22500000,
-      condition: CONDITION.LIKE_NEW_99,
+      condition: Object.values(CONDITION)[0],
       status,
       allowExchange: true,
       sellerId,
