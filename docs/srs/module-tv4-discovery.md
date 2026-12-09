@@ -118,7 +118,7 @@ flowchart TD
      - `q`: Từ khoá (tìm kiếm trong `title`, `description`, `brand.name`, `category.name`).
      - `category`: Slug danh mục (`dien-thoai`, `laptop`, `may-tinh-bang`, `phu-kien`, `am-thanh`).
      - `brand`: Slug thương hiệu (`apple`, `samsung`, `sony`, `dell`, `asus`, `xiaomi`).
-     - `condition`: Tình trạng vật lý (`NEW`, `LIKE_NEW`, `GOOD`, `FAIR`, `FOR_PARTS`).
+     - `condition`: Tình trạng vật lý (`NEW`, `LIKE_NEW`, `GOOD`, `FAIR`).
      - `allowExchange`: Chỉ lọc thiết bị có `allowExchange = true` khi giá trị là `"true"` hoặc `"1"`.
      - `minPrice`, `maxPrice`: Khoảng giá bằng số nguyên dương (VNĐ).
      - `sort`: `newest` (mặc định), `price_asc` (giá tăng dần), `price_desc` (giá giảm dần).
@@ -166,7 +166,7 @@ flowchart TD
 
 | Mã | Yêu cầu phi chức năng |
 |---|---|
-| **NFR-4.01** | **Bảo mật dữ liệu:** Mọi truy vấn `seller` trong `src/features/discovery/queries.ts` bắt buộc dùng `select: { id, fullName, phone, avatarUrl, role, isActive }`, tuyệt đối không lộ `passwordHash`. |
+| **NFR-4.01** | **Bảo mật dữ liệu:** Mọi truy vấn `seller` trong `src/features/discovery/queries.ts` bắt buộc dùng `select` tường minh (`id`, `fullName`, `phone`, `avatarUrl`, `createdAt`, `shop`), tuyệt đối không lộ `passwordHash`. |
 | **NFR-4.02** | **An toàn kiểu (Type Safety):** TypeScript `strict: true`, không sử dụng `any`, `@ts-ignore` hoặc `dangerouslySetInnerHTML`. |
 | **NFR-4.03** | **Khả năng chịu lỗi dữ liệu (Resilience):** Chuỗi JSON (`imagesJson`, `specsJson`) hoặc query string bất thường không bao giờ gây lỗi 500 trên giao diện. |
 | **NFR-4.04** | **Responsive Design:** Giao diện tương thích mượt mà trên cả Mobile (1 cột), Tablet (2 cột) và Desktop (3–4 cột). |

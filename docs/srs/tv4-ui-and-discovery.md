@@ -202,3 +202,125 @@ flowchart TD
 | **AC-4.02** | `searchActiveListings` chỉ trả về các tin `ACTIVE` (loại bỏ `PENDING`, `SOLD`, `HIDDEN`, `REJECTED`) | `src/features/discovery/queries.ts` | `tests/discovery.test.ts` |
 | **AC-4.03** | Lọc theo `category`, `brand`, `condition`, `minPrice`/`maxPrice`, `allowExchange=true` và từ khóa `q` trả về đúng tập sản phẩm từ DB seed | `src/features/discovery/queries.ts`, `src/app/listings/page.tsx` | `tests/discovery.test.ts` |
 | **AC-4.04** | Xem chi tiết tin `ACTIVE` (`lst-iphone15pm`) trả về đủ thông số `specs`, thông tin người bán (không có `passwordHash`); xem tin `PENDING` (`lst-tab-s9`) hoặc ID không tồn tại trả về `null` | `src/features/discovery/queries.ts`, `src/app/listings/[id]/page.tsx` | `tests/discovery.test.ts` |
+| **AC-4.05** | Người dùng đã đăng nhập thêm/xóa thiết bị `ACTIVE` vào giỏ hàng (`/api/cart`), đồng bộ số lượng tức thì lên `Navbar` qua sự kiện Observer `elade:cart-changed` | `src/features/cart/service.ts`, `src/features/cart/events.ts`, `src/features/cart/components/AppSessionProvider.tsx` | `tests/cart.test.ts` |
+| **AC-4.06** | Người mua nâng cấp tài khoản Mở Shop (`POST /api/shop/upgrade` chuyển `USER` → `SELLER`), cập nhật giao diện Shop (`GET/PATCH /api/shop/me`), xem Gian hàng công khai (`/shops/[slug]`) và Admin xác minh `Shop Uy Tín` | `src/features/shop/service.ts`, `src/app/api/shop/**`, `src/app/api/shops/**` | `tests/shop.test.ts` |
+
+---
+
+## 8. SƠ ĐỒ TUẦN TỰ (SEQUENCE DIAGRAMS — DISCOVERY, GIỎ HÀNG & CỬA HÀNG)
+
+### 8.1 `SD-DISC-01` — Tìm kiếm & Lọc đa tiêu chí thiết bị công khai (`GET /listings`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Người dùng (Guest / User)
+    participant Page as ListingsPage (Server Component)
+    participant Utils as normalizeDiscoverySearchParams
+    participant Query as searchActiveListings (queries.ts)
+    participant DB as Prisma Singleton (SQLite)
+
+    User->>Page: Truy cập /listings?q=...&category=...&allowExchange=true&sort=price_asc
+    Page->>Utils: Chuẩn hóa query string (trim, ép kiểu, tự đảo nếu minPrice > maxPrice)
+    Utils-->>Page: DiscoveryFilterParams hợp lệ
+    Page->>Query: searchActiveListings(filters)
+    Note over Query: Ép điều kiện bất biến status = ACTIVE\nvà chọn chiến lược orderBy (newest | price_asc | price_desc)
+    par Truy vấn song song tổng số bản ghi và danh sách phân trang
+        Query->>DB: prisma.listing.count({ where })
+        DB-->>Query: total
+    and
+        Query->>DB: prisma.listing.findMany({ where, orderBy, skip, take, select: LISTING_CARD_SELECT })
+        DB-->>Query: rows (không chứa passwordHash)
+    end
+    Query-->>Page: DiscoverySearchResult { items, total, page, totalPages }
+    alt total > 0
+        Page-->>User: Render DiscoveryFilterBar + Lưới ListingCard + Pagination
+    else total === 0
+        Page-->>User: Render EmptyState kèm nút "Đặt lại bộ lọc"
+    end
+```
+
+### 8.2 `SD-CART-01` — Lưu thiết bị vào Giỏ hàng & Đồng bộ UI theo Mẫu thiết kế Observer (`POST /api/cart`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Buyer as Người mua (Registered User)
+    participant Btn as AddToCartButton / ListingActionSlots
+    participant Ctx as AppSessionProvider (Client Context)
+    participant API as POST /api/cart (route.ts)
+    participant Svc as addToCart (cart/service.ts)
+    participant DB as Prisma Singleton (SQLite)
+    participant Bus as Window Event Bus (Observer)
+    participant Nav as Navbar Badge & CartView
+
+    Buyer->>Btn: Bấm "Thêm vào giỏ hàng"
+    Btn->>Ctx: addToCart(listingId)
+    Ctx->>API: fetch("POST /api/cart", { listingId })
+    API->>API: assertSameOrigin(request) & requireUser(request)
+    alt Chưa đăng nhập (401 UNAUTHENTICATED)
+        API-->>Ctx: 401 { error: { code: "UNAUTHENTICATED" } }
+        Ctx-->>Btn: { ok: false, unauthenticated: true }
+        Btn-->>Buyer: Điều hướng tới /login (hoặc hiển thị nhắc đăng nhập)
+    else Đã đăng nhập hợp lệ
+        API->>Svc: addToCart(user.id, listingId)
+        Svc->>DB: prisma.listing.findUnique({ where: { id: listingId } })
+        alt Tin của chính mình (403) / Không ACTIVE (409) / Đã có trong giỏ (409)
+            Svc-->>API: throw CartError (403 FORBIDDEN / 409 CONFLICT)
+            API-->>Ctx: JSON error envelope
+            Ctx-->>Btn: Hiển thị thông báo lỗi tại chỗ
+        else Hợp lệ
+            Svc->>DB: prisma.cartItem.create({ data: { userId, listingId } })
+            DB-->>Svc: CartItem + Listing info
+            Svc-->>API: { item, totalCount }
+            API-->>Ctx: 201 { data: { item, totalCount } }
+            Ctx->>Bus: notifyCartChanged() -> dispatchEvent("elade:cart-changed")
+            Bus-->>Nav: Kích hoạt listener cập nhật cartCount tức thì trên Navbar
+            Ctx-->>Btn: Đổi trạng thái nút sang "✓ Đã lưu trong giỏ"
+        end
+    end
+```
+
+### 8.3 `SD-SHOP-01` — Nâng cấp Tài khoản Người mua thành Chủ Shop (`POST /api/shop/upgrade`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Buyer as Người mua (role = USER)
+    participant Form as ShopSetupForm (/seller/upgrade)
+    participant API as POST /api/shop/upgrade
+    participant Val as readShopInput & slugifyShopName
+    participant Svc as upgradeUserToShop (shop/service.ts)
+    participant DB as Prisma $transaction (SQLite)
+    participant Bus as notifyAuthChanged (Observer)
+
+    Buyer->>Form: Nhập Tên Shop, Tỉnh/Thành, Khẩu hiệu, Chủ đề màu & Gửi form
+    Form->>API: POST /api/shop/upgrade (JSON)
+    API->>API: assertSameOrigin(request) & requireUser(request)
+    API->>Val: Kiểm tra độ dài tên (3-60), định dạng SĐT, chủ đề màu & chuẩn hóa slug
+    Val-->>API: ShopUpsertInput hợp lệ
+    API->>Svc: upgradeUserToShop(user.id, input)
+    Svc->>DB: Bắt đầu prisma.$transaction
+    DB-->>Svc: Kiểm tra user.status === ACTIVE, role !== ADMIN, chưa có Shop
+    Svc->>DB: tx.shop.create({ ownerId: user.id, slug, bannerTheme, ... })
+    Svc->>DB: tx.user.update({ where: { id: user.id }, data: { role: "SELLER" } })
+    DB-->>Svc: Commit nguyên tử { shop, user }
+    Svc-->>API: { shop, user } (không lộ passwordHash)
+    API-->>Form: 201 Created { data: { shop, user } }
+    Form->>Bus: notifyAuthChanged() -> dispatchEvent("elade:auth-changed")
+    Form-->>Buyer: Cập nhật Navbar sang vai trò "Chủ Shop" & chuyển tới gian hàng
+```
+
+---
+
+## 9. BẰNG CHỨNG GIAO DIỆN CHẠY THẬT (UI SCREENSHOT EVIDENCE)
+
+Bộ ảnh chụp giao diện thực tế của phân hệ Khám phá, Bộ lọc, Chi tiết 3 Action Slots và Gian hàng Shop được lưu trữ tại thư mục `docs/screenshots/discovery-shop/` để phục vụ kiểm thử giao diện và báo cáo nghiệm thu:
+
+| STT | Màn hình kiểm chứng | Đường dẫn Route | File ảnh bằng chứng |
+|---|---|---|---|
+| 1 | Trang chủ Khám phá (`M-01`) — Hero, Danh mục, Tin nhận trao đổi & Tin mới | `/` | `docs/screenshots/discovery-shop/01-home-desktop.png` |
+| 2 | Trang Bộ lọc đa tiêu chí (`M-05`) — Lọc Điện thoại có bật Nhận trao đổi | `/listings?category=dien-thoai&allowExchange=true` | `docs/screenshots/discovery-shop/02-listings-filter.png` |
+| 3 | Trang Chi tiết thiết bị (`M-06` & `M-07`) — Bảng `specsJson`, Giỏ hàng & 3 Action Slots | `/listings/lst-iphone15pm` | `docs/screenshots/discovery-shop/03-listing-detail-slots.png` |
+| 4 | Danh bạ Cửa hàng công khai (`M-09`) — Tìm kiếm Shop & Huy hiệu `Shop Uy Tín` | `/shops` | `docs/screenshots/discovery-shop/04-shops-directory.png` |
+| 5 | Gian hàng công khai (`M-10`) — Banner chủ đề màu, Thống kê & Thiết bị của Shop | `/shops/an-tech-store` | `docs/screenshots/discovery-shop/05-shop-storefront.png` |
