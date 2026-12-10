@@ -1,31 +1,52 @@
-# Bằng chứng Kiểm thử (Test Evidence)
+# Hồ sơ Bằng chứng Kiểm thử (Test Evidence) — ElectroSwap C2C
 
 - **Dự án**: ElectroSwap C2C (IT3180 — Nhóm 5)
-- **Người tổng hợp**: Thành viên 8 (QA / Test Lead)
+- **Người tổng hợp**: Thành viên 8 (`TV8` — QA / Test Lead)
 
 ---
 
-## 1. Bằng chứng kiểm thử tự động (Vitest Test Suites)
+## 1. Bằng chứng Kiểm thử Tự động & Kiểm tra Chất lượng Mã nguồn
 
-Toàn bộ bộ kiểm thử tự động được lưu trữ trong thư mục `tests/` và ánh xạ trực tiếp tới từng Acceptance Criteria trong `specs/*/spec.md`:
+### 1.1. Kết quả chạy bộ kiểm thử tự động (`npx vitest run`)
+- **Tổng số bộ kiểm thử (Test Files)**: `12 passed (12)`
+  - `tests/auth.test.ts` — Pass
+  - `tests/api-catalog.test.ts` — Pass
+  - `tests/listing-state.test.ts` — Pass
+  - `tests/listing.test.ts` — Pass
+  - `tests/discovery.test.ts` — Pass
+  - `tests/cart.test.ts` — Pass
+  - `tests/shop.test.ts` — Pass
+  - `tests/purchase.test.ts` — Pass
+  - `tests/transaction.test.ts` — Pass
+  - `tests/exchange.test.ts` — Pass
+  - `tests/report-admin.test.ts` — Pass (`11/11` ca kiểm thử F08 xanh)
+  - `tests/three-actors.test.ts` — Pass (luồng liên phân hệ 3 tác nhân)
 
-| Bộ kiểm thử | Đường dẫn file | Số Test Cases | Minh chứng kiểm tra |
-|---|---|---:|---|
-| Xác thực & Hồ sơ | `tests/auth.test.ts` | 14 | Verify đăng ký, đăng nhập, khóa tài khoản `LOCKED`, CSRF, chặn leo thang `role: "ADMIN"` |
-| Danh mục & Trạng thái | `tests/api-catalog.test.ts`, `tests/listing-state.test.ts` | 9 | Verify CRUD danh mục/thương hiệu Admin và bảng chuyển trạng thái `assertListingTransition` |
-| Đăng tin & Quản lý tin | `tests/listing.test.ts` | 9 | Verify tạo tin mặc định `PENDING`, phân trang tin cá nhân, ẩn/hiện tin |
-| Khám phá & Giỏ hàng | `tests/discovery.test.ts`, `tests/cart.test.ts` | 8 | Verify lọc đa tiêu chí, chỉ trả tin `ACTIVE`, thao tác giỏ hàng |
-| Yêu cầu mua | `tests/purchase.test.ts` | 9 | Verify gửi yêu cầu mua, thương lượng giá, chặn mua trùng/tự mua |
-| Giao dịch 2 chiều | `tests/transaction.test.ts` | 22 | Verify chấp nhận đơn chống tranh chấp, xác nhận 2 chiều `PURCHASE` & `EXCHANGE` |
-| Đề nghị trao đổi | `tests/exchange.test.ts` | 14 | Verify đổi ngang/bù tiền, khóa đồng thời 2 tin trong transaction |
-| Báo cáo & Quản trị Admin | `tests/report-admin.test.ts` | 11 | Verify gửi báo cáo, duyệt/từ chối tin `PENDING`, xử lý báo cáo + gỡ tin, khóa/mở user |
-| Tích hợp 3 tác nhân (E2E) | `tests/three-actors.test.ts` | E2E | Verify luồng khép kín Seller (`an@nhom5.vn`) ↔ Admin (`admin@nhom5.vn`) ↔ Buyer (`mua@nhom5.vn`) |
+### 1.2. Kết quả đồng bộ Ma trận Truy vết (`node scripts/trace-specs.mjs`)
+- Tệp kết quả: [specs/traceability-matrix.md](../specs/traceability-matrix.md)
+- Tổng hợp: **8/8 phân hệ (`F01`–`F08`)** liên kết đầy đủ `Use Case → User Story → Acceptance Criteria → Test Case` với tỷ lệ bao phủ **96/96 (100%)**.
+
+### 1.3. Kết quả kiểm tra kiểu tĩnh & đóng gói (`npm run check` & `npm run build`)
+- `npm run check` (`tsc --noEmit`): `0 errors` trên toàn bộ thư mục `src/` và `tests/`.
+- `npm run build` (`next build`): Biên dịch thành công toàn bộ 21 trang UI tĩnh/động và 46 API Route Handlers.
 
 ---
 
-## 2. Tài liệu & Ảnh chụp bằng chứng đính kèm trong Repository
+## 2. Danh mục Ảnh chụp Màn hình & Bằng chứng Giao diện theo Phân hệ
 
-- **Bằng chứng xác thực & phiên đăng nhập (`F01`)**: `src/features/auth/evidence/`
-- **Ảnh chụp giao diện luồng trao đổi thiết bị (`F07`)**: `specs/007-exchange/screenshots/`
-- **Bảng truy vết tự động 2 chiều (Spec ↔ Vitest)**: `specs/traceability-matrix.md` (sinh tự động từ script `scripts/trace-specs.mjs`)
-- **Dữ liệu kiểm thử chuẩn hóa (Seed Data)**: `prisma/seed.ts` (3 tài khoản chuẩn `admin@nhom5.vn`, `an@nhom5.vn`, `mua@nhom5.vn` cùng bộ dữ liệu sản phẩm Apple đầy đủ trạng thái).
+| Phân hệ | Đường dẫn lưu trữ bằng chứng trong Repo | Nội dung ghi nhận |
+|---|---|---|
+| `F01` Auth & Profile | `docs/testing/ui-auth-profile.md` | Giao diện đăng nhập điền nhanh 5 tài khoản demo, thông báo khóa tài khoản `LOCKED`, cập nhật hồ sơ `/profile` |
+| `F03` Listing | `src/features/listing/evidence/` | Màn hình tạo tin `/listings/create`, quản lý tin `/seller/listings`, trạng thái `PENDING` sau khi chỉnh sửa |
+| `F04` & `Shop` | `docs/screenshots/discovery-shop/`, `docs/ui/wireframes-and-screens.md` | Trang chủ, bộ lọc `/listings`, chi tiết tin 3 Action Slots, giỏ quan tâm `/cart`, gian hàng `/shops/[slug]` |
+| `F05` Purchase | `docs/screenshots/purchase/`, `docs/testing/ui-purchase.md` | Modal gửi yêu cầu mua, danh sách đơn mua `/buyer/requests` và thao tác hủy đơn |
+| `F06` Transaction | `docs/screenshots/transaction/`, `docs/testing/ui-transaction.md` | Giao diện xác nhận hoàn tất giao dịch 2 chiều `/transactions` |
+| `F07` Exchange | `specs/007-exchange/screenshots/` | `exchange-modal.png` (chọn máy đổi + tiền bù), `exchanges-mobile.png` (giao diện responsive) |
+| `F08` Admin & Report | `docs/testing/ui-admin-and-summary.md` | Modal báo cáo vi phạm trên `/listings/[id]`, 4 tab quản trị `/admin` (Duyệt tin, Báo cáo, Người dùng, Shop Uy Tín) |
+
+---
+
+## 3. Dữ liệu Seed chuẩn hóa phục vụ tái hiện kiểm thử (`prisma/seed.ts`)
+
+- **5 tài khoản mẫu (Mật khẩu: `123456`)**: `admin@nhom5.vn` (`ADMIN`), `an@nhom5.vn` (`SELLER` — Shop Uy Tín), `binh@nhom5.vn` (`SELLER`), `chi@nhom5.vn` (`SELLER`), `mua@nhom5.vn` (`USER`).
+- **5 danh mục & 6 thương hiệu**: Đầy đủ dữ liệu mẫu để tái hiện ngay mọi ca kiểm thử mà không cần nhập liệu thủ công từ đầu.

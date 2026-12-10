@@ -10,7 +10,7 @@ import {
   type ReportStatus,
   type UserStatus,
 } from "@/lib/constants";
-import { assertListingTransition } from "@/lib/listing-state";
+import { assertListingTransition, canTransitionListing } from "@/lib/listing-state";
 import { prisma } from "@/lib/prisma";
 
 export class AdminReportError extends Error {
@@ -49,6 +49,23 @@ export async function createListingReport(
       "FORBIDDEN",
       "Bạn không thể tự báo cáo tin đăng của chính mình.",
       403,
+    );
+  }
+
+  // BUG-F08-01: Chặn gửi trùng báo cáo khi đã có báo cáo PENDING của cùng user trên cùng tin
+  const existingPendingReport = await prisma.report.findFirst({
+    where: {
+      reporterId,
+      listingId: input.listingId,
+      status: REPORT_STATUS.PENDING,
+    },
+    select: { id: true },
+  });
+  if (existingPendingReport) {
+    throw new AdminReportError(
+      "CONFLICT",
+      "Bạn đã gửi báo cáo cho tin đăng này và báo cáo đang chờ xử lý.",
+      409,
     );
   }
 
@@ -233,12 +250,25 @@ export async function resolveReportByAdmin(
       throw new AdminReportError("NOT_FOUND", "Không tìm thấy báo cáo.", 404);
     }
 
-    if (
-      input.rejectListing &&
-      (report.listing.status === LISTING_STATUS.PENDING ||
-        report.listing.status === LISTING_STATUS.ACTIVE ||
-        report.listing.status === LISTING_STATUS.HIDDEN)
-    ) {
+    // BUG-F08-02 (phần 1): Chặn xử lý lại báo cáo đã RESOLVED / DISMISSED
+    if (report.status !== REPORT_STATUS.PENDING) {
+      throw new AdminReportError(
+        "CONFLICT",
+        "Báo cáo này đã được xử lý trước đó.",
+        409,
+      );
+    }
+
+    // BUG-F08-02 (phần 2): Kiểm tra State Machine trước khi chuyển tin sang REJECTED
+    if (input.rejectListing) {
+      const currentListingStatus = report.listing.status as ListingStatus;
+      if (!canTransitionListing(currentListingStatus, LISTING_STATUS.REJECTED)) {
+        throw new AdminReportError(
+          "CONFLICT",
+          `Không thể gỡ tin đang ở trạng thái ${currentListingStatus}.`,
+          409,
+        );
+      }
       await tx.listing.update({
         where: { id: report.listingId },
         data: { status: LISTING_STATUS.REJECTED },
