@@ -569,10 +569,15 @@ không thay thế báo cáo kết quả thực thi kiểm thử.
 | Dữ liệu `PurchaseRequest`, `Listing`, `Transaction` | `prisma/schema.prisma`; `docs/diagrams/erd.md`                                                                                      |
 | Phạm vi gửi và hủy yêu cầu mua                      | `src/features/purchase/README.md`                                                                                                   |
 | Phạm vi phản hồi của người bán và giao dịch         | `src/features/transaction/README.md`                                                                                                |
-| Khung nghiệp vụ và unit test Sprint 1               | `src/features/purchase/service.ts`; `src/features/purchase/types.ts`; `tests/purchase.test.ts`                                      |
+| Nghiệp vụ và kiểm thử Sprint 2 | `src/features/purchase/service.ts`; `src/features/purchase/validation.ts`; `tests/purchase.test.ts` |
 | API và giao diện Sprint 2                           | `src/app/api/purchase-requests/route.ts`; `src/app/api/purchase-requests/[id]/cancel/**`; `src/app/buyer/requests/**`               |
 
 ## 8. Lịch sử bàn giao Sprint 1
+
+Các đường dẫn mã nguồn trong bảng dưới ghi nhận phiên bản Sprint 1.
+Từ Sprint 2, kiểu dữ liệu đầu vào và bộ lọc nằm trong
+`src/features/purchase/validation.ts`, còn `PurchaseRequestDTO` nằm trong
+`src/features/purchase/service.ts`. File `types.ts` của Sprint 1 đã được thay thế.
 
 | Đầu ra                                               | Vị trí                                                               |
 | ---------------------------------------------------- | -------------------------------------------------------------------- |
