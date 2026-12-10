@@ -1,43 +1,26 @@
-# THƯ MỤC TEST — QUY ƯỚC
+# Bộ Kiểm thử Tự động (Vitest Test Suites) — ElectroSwap C2C
 
-**Chủ trì:** TV8 (QA / Test Lead) · **Ai cũng phải viết test cho module của mình.**
+Thư mục `tests/` chứa toàn bộ các bộ kiểm thử đơn vị (Unit), kiểm thử tích hợp API + Prisma/SQLite (Integration) và kiểm thử luồng khép kín nhiều tác nhân (E2E).
 
-## Cách đặt file
+## 1. Danh sách 12 file kiểm thử
 
-```
-tests/
-├─ listing-state.test.ts        # TV2 - state machine
-├─ api-catalog.test.ts          # TV2 - smoke test /api/categories, /api/brands
-├─ auth.test.ts                 # TV1
-├─ listing.test.ts              # TV3
-├─ discovery.test.ts            # TV4
-├─ purchase-request.test.ts     # TV5
-├─ transaction.test.ts          # TV6
-├─ exchange-offer.test.ts       # TV7
-└─ report-admin.test.ts         # TV8
-```
+| STT | File kiểm thử | Phân hệ | Nội dung kiểm thử chính |
+|---:|---|---|---|
+| 1 | `tests/auth.test.ts` | `F01` Auth & Profile | Đăng ký, đăng nhập, phiên JWT `httpOnly`, khóa tài khoản `LOCKED`, chống CSRF & leo thang quyền `ADMIN` |
+| 2 | `tests/api-catalog.test.ts` | `F02` Catalog | Truy vấn danh mục/thương hiệu công khai và CRUD danh mục/thương hiệu phía Admin |
+| 3 | `tests/listing-state.test.ts` | `F02` State Machine | Kiểm thử hộp trắng toàn bộ bảng chuyển trạng thái `assertListingTransition` và `canTransitionListing` |
+| 4 | `tests/listing.test.ts` | `F03` Listing | Đăng tin mặc định `PENDING`, lọc tin cá nhân, ẩn/hiện tin, sửa tin `HIDDEN`/`ACTIVE`/`REJECTED` quay về `PENDING` |
+| 5 | `tests/discovery.test.ts` | `F04` Discovery | Tìm kiếm từ khóa, lọc đa tiêu chí, phân trang, chỉ hiển thị tin `ACTIVE` |
+| 6 | `tests/cart.test.ts` | `F04` Cart | Thêm/xóa giỏ quan tâm, chặn thêm tin của chính mình hoặc tin không `ACTIVE` |
+| 7 | `tests/shop.test.ts` | `Shop` Storefront | Nâng cấp `USER → SELLER`, cập nhật hồ sơ Shop, xem gian hàng công khai, Admin gắn/gỡ huy hiệu Shop Uy Tín |
+| 8 | `tests/purchase.test.ts` | `F05` Purchase | Gửi yêu cầu mua, thương lượng giá, hủy yêu cầu, chặn tự mua và chặn gửi trùng `PENDING` |
+| 9 | `tests/transaction.test.ts` | `F06` Transaction | Chấp nhận đơn chống tranh chấp (double-booking), xác nhận hoàn tất 2 chiều và hủy giao dịch |
+| 10 | `tests/exchange.test.ts` | `F07` Exchange | Đề nghị trao đổi 2 thiết bị (đổi ngang / kèm tiền bù), khóa đồng thời 2 tin trong transaction |
+| 11 | `tests/report-admin.test.ts` | `F08` Report & Admin | Báo cáo vi phạm (chặn tự báo cáo & trùng `PENDING`), duyệt/từ chối tin, xử lý báo cáo + gỡ tin, khóa/mở user |
+| 12 | `tests/three-actors.test.ts` | `E2E` Multi-Actor | Kịch bản tích hợp liên phân hệ khép kín giữa `Seller` ↔ `Admin` ↔ `Buyer` |
 
-## Quy ước
+## 2. Quy tắc viết Test & Truy vết
 
-1. Mỗi file test thuộc sở hữu của **người tạo ra nó** — không sửa test của người khác.
-2. Tối thiểu: **1 test happy path + 1 test case lỗi** cho mỗi API/hàm chính.
-3. Test phải chạy **offline**, không gọi mạng.
-4. Test cần DB thì dùng dữ liệu seed; nhớ dọn dẹp sau khi xong.
-5. Chạy trước khi commit:
-
-```bash
-npm test          # chạy toàn bộ
-npm run check     # typecheck + test (bắt buộc trước khi mở PR)
-```
-
-> `.env` được nạp tự động trong `vitest.config.ts` — không cần export tay.
-> Nếu chưa có DB: `npx prisma db push && npx prisma db seed`.
-
-## Trạng thái hiện tại
-
-| File | Owner | Nội dung | Số test |
-|---|---|---|---|
-| `listing-state.test.ts` | TV2 | Quy tắc chuyển trạng thái Listing / PurchaseRequest / Transaction | 9 |
-| `api-catalog.test.ts` | TV2 | Smoke test 2 API danh mục & thương hiệu (gọi thẳng route handler) | 4 |
-
-> TV8 chịu trách nhiệm tổng hợp kết quả test vào `docs/srs/test-plan.md`.
+- Mỗi khối `it("TC-Fxx-xx-xx-xx-x [AC-Fxx-xx-xx-xx]: ...")` đều gắn đúng mã Test Case và Acceptance Criteria tương ứng trong `specs/*/spec.md`.
+- Mọi test đều tự sinh dữ liệu cô lập bằng `randomUUID()` và dọn sạch bản ghi trong `afterAll` để không làm bẩn `prisma/dev.db`.
+- Chạy lệnh `npx vitest run` để thực thi toàn bộ test suite và `node scripts/trace-specs.mjs` để cập nhật `specs/traceability-matrix.md`.
