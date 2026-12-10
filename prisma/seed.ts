@@ -6,14 +6,16 @@
  *
  * Đặc điểm:
  *  - IDEMPOTENT: dùng upsert nên chạy nhiều lần không bị nhân đôi dữ liệu.
- *  - Có đủ 5 Category, 6 Brand, 1 Admin + 3 User, 11 Listing đa dạng trạng thái
- *    (ACTIVE / PENDING / SOLD) và có cả tin cho phép trao đổi.
+ *  - Có đủ 5 Category, 6 Brand, 5 User (1 Admin, 1 Buyer USER, 3 Seller SELLER),
+ *    3 Shop, 11 Listing đa dạng trạng thái (ACTIVE / PENDING / SOLD), 1 PurchaseRequest
+ *    và 1 Report mẫu.
  *
  * Tài khoản demo (mật khẩu giống nhau để dễ test):
- *  - admin@nhom5.vn  / 123456   (ADMIN)
- *  - an@nhom5.vn     / 123456   (USER)
- *  - binh@nhom5.vn   / 123456   (USER)
- *  - chi@nhom5.vn    / 123456   (USER)
+ *  - admin@nhom5.vn  / 123456   (ADMIN — Quản trị viên)
+ *  - mua@nhom5.vn    / 123456   (USER — Phạm Minh Mua)
+ *  - an@nhom5.vn     / 123456   (SELLER — Nguyễn Văn An / An Tech Store)
+ *  - binh@nhom5.vn   / 123456   (SELLER — Trần Thị Bình / Bình Mobile & Gear)
+ *  - chi@nhom5.vn    / 123456   (SELLER — Lê Minh Chi / Chi Gaming & Audio Hub)
  *
  * ⚠️ KHÔNG dùng mật khẩu này khi triển khai thật. Đây là dữ liệu học tập.
  *

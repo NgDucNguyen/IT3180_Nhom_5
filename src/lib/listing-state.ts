@@ -32,7 +32,8 @@ import {
  * ACTIVE   --Người bán sửa nội dung-->  PENDING  (bắt buộc duyệt lại)
  * HIDDEN   --Người bán sửa nội dung-->  PENDING  (tránh lách kiểm duyệt)
  * ACTIVE   --Bắt đầu giao dịch-->      IN_TRANSACTION
- * ACTIVE   --Admin ẩn-->               HIDDEN
+ * ACTIVE   --Admin gỡ tin vi phạm-->   REJECTED
+ * HIDDEN   --Admin gỡ tin vi phạm-->   REJECTED
  * IN_TRANSACTION --Hủy giao dịch-->    ACTIVE
  * IN_TRANSACTION --Hoàn tất mua-->     SOLD
  * IN_TRANSACTION --Hoàn tất trao đổi-> EXCHANGED
