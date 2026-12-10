@@ -24,7 +24,7 @@ Chức năng người bán chấp nhận hoặc từ chối yêu cầu, tạo gi
 và xác nhận hoàn tất thuộc phân hệ giao dịch của TV6.
 
 Trong Sprint 1, TV5 bàn giao tài liệu đặc tả thuộc task 1.10, gồm State Machine
-Diagram, Sequence Diagram và năm quy tắc bất biến và khung kiểm tra nghiệp vụ gửi/hủy yêu cầu mua cùng unit test.
+Diagram, Sequence Diagram, năm quy tắc bất biến và khung kiểm tra nghiệp vụ gửi/hủy yêu cầu mua cùng unit test.
 
 Trong Sprint 2, TV5 hoàn thiện tầng nghiệp vụ sử dụng Prisma để truy vấn và ghi dữ liệu trong SQLite, các API tạo/xem/hủy yêu cầu mua và giao diện quản lý yêu cầu đã gửi. Danh sách hỗ trợ lọc trạng thái và phân trang. Người mua có thể gửi lại yêu cầu khi yêu cầu cũ đã CANCELLED hoặc REJECTED nếu tin vẫn ACTIVE.
 
@@ -569,15 +569,10 @@ không thay thế báo cáo kết quả thực thi kiểm thử.
 | Dữ liệu `PurchaseRequest`, `Listing`, `Transaction` | `prisma/schema.prisma`; `docs/diagrams/erd.md`                                                                                      |
 | Phạm vi gửi và hủy yêu cầu mua                      | `src/features/purchase/README.md`                                                                                                   |
 | Phạm vi phản hồi của người bán và giao dịch         | `src/features/transaction/README.md`                                                                                                |
-| Nghiệp vụ và kiểm thử Sprint 2 | `src/features/purchase/service.ts`; `src/features/purchase/validation.ts`; `tests/purchase.test.ts` |
+| Khung nghiệp vụ và unit test Sprint 1               | `src/features/purchase/service.ts`; `src/features/purchase/types.ts`; `tests/purchase.test.ts`                                      |
 | API và giao diện Sprint 2                           | `src/app/api/purchase-requests/route.ts`; `src/app/api/purchase-requests/[id]/cancel/**`; `src/app/buyer/requests/**`               |
 
 ## 8. Lịch sử bàn giao Sprint 1
-
-Các đường dẫn mã nguồn trong bảng này phản ánh phiên bản Sprint 1.
-Trong phiên bản Sprint 2, kiểu dữ liệu đầu vào và bộ lọc được khai báo trong
-`src/features/purchase/validation.ts`, còn `PurchaseRequestDTO` được khai báo
-trong `src/features/purchase/service.ts`. File `types.ts` của Sprint 1 đã được thay thế.
 
 | Đầu ra                                               | Vị trí                                                               |
 | ---------------------------------------------------- | -------------------------------------------------------------------- |
@@ -625,6 +620,7 @@ flowchart TD
         Enter["Chọn giá mua, nhập lời nhắn và xác nhận gửi"]
         Receive["Nhận kết quả xử lý"]
         Finish(((" ")))
+
         Start --> Choose
         Receive --> Finish
     end
@@ -634,22 +630,27 @@ flowchart TD
         CheckSource{"Nguồn yêu cầu được phép?"}
         CheckSession{"Kết quả xác thực phiên?"}
         CheckInput{"Dữ liệu đầu vào hợp lệ?"}
+
         FindListing["Mở transaction và tìm tin theo listingId"]
         Exists{"Tin tồn tại?"}
         Own{"Người mua là chủ tin?"}
         Active{"Tin có trạng thái ACTIVE hợp lệ?"}
         FindPending["Tìm yêu cầu cùng buyerId và listingId đang PENDING"]
         Duplicate{"Có yêu cầu PENDING trùng?"}
+
         Price{"offeredPrice bằng 0?"}
         Listed["Lấy giá niêm yết hiện tại"]
         Offered["Lấy giá người mua đề xuất"]
         MergePrice{"Hợp nhánh giá mua"}
+
         Create["Tạo PurchaseRequest có trạng thái PENDING"]
         Stored{"Ghi dữ liệu thành công?"}
         Success["Commit transaction và trả HTTP 201"]
+
         Error400["Trả HTTP 400 VALIDATION_ERROR"]
         Error401["Trả HTTP 401 UNAUTHENTICATED"]
         Error403["Trả HTTP 403 FORBIDDEN"]
+
         Missing["Ném lỗi tin không tồn tại"]
         SelfPurchase["Ném lỗi tự mua tin của mình"]
         Unavailable["Ném lỗi tin không ACTIVE"]
@@ -657,6 +658,7 @@ flowchart TD
         MergeBusinessError{"Hợp nhánh lỗi nghiệp vụ"}
         AbortBusiness["Kết thúc transaction do lỗi nghiệp vụ"]
         BusinessResponse["Trả HTTP 404 nếu thiếu tin, 403 nếu tự mua, 409 nếu tin không ACTIVE hoặc trùng PENDING"]
+
         WriteError["Hoàn tác transaction và trả lỗi theo cơ chế xử lý API chung"]
         MergeResult{"Hợp nhánh kết quả"}
     end
@@ -664,44 +666,58 @@ flowchart TD
     Choose --> Form
     Form --> Enter
     Enter --> CheckSource
+
     CheckSource -- "[Không]" --> Error403
     CheckSource -- "[Có]" --> CheckSession
+
     CheckSession -- "[Thiếu hoặc không hợp lệ]" --> Error401
     CheckSession -- "[Tài khoản bị khóa]" --> Error403
     CheckSession -- "[Phiên hợp lệ, tài khoản hoạt động]" --> CheckInput
+
     CheckInput -- "[Không]" --> Error400
     CheckInput -- "[Có]" --> FindListing
+
     FindListing --> Exists
     Exists -- "[Không]" --> Missing
     Exists -- "[Có]" --> Own
+
     Own -- "[Có]" --> SelfPurchase
     Own -- "[Không]" --> Active
+
     Active -- "[Không]" --> Unavailable
     Active -- "[Có]" --> FindPending
+
     FindPending --> Duplicate
     Duplicate -- "[Có]" --> PendingExists
     Duplicate -- "[Không]" --> Price
+
     Price -- "[Có]" --> Listed
     Price -- "[Không, giá lớn hơn 0]" --> Offered
+
     Listed --> MergePrice
     Offered --> MergePrice
     MergePrice --> Create
+
     Create --> Stored
     Stored -- "[Có]" --> Success
     Stored -- "[Không]" --> WriteError
+
     Missing --> MergeBusinessError
     SelfPurchase --> MergeBusinessError
     Unavailable --> MergeBusinessError
     PendingExists --> MergeBusinessError
     MergeBusinessError --> AbortBusiness
     AbortBusiness --> BusinessResponse
+
     Success --> MergeResult
     Error400 --> MergeResult
     Error401 --> MergeResult
     Error403 --> MergeResult
     BusinessResponse --> MergeResult
     WriteError --> MergeResult
+
     MergeResult --> Receive
+
     style Start fill:#111111,stroke:#111111
     style Finish fill:#111111,stroke:#111111
 ```
@@ -731,10 +747,9 @@ flowchart TD
         ChooseCancel["Chọn Hủy yêu cầu trên yêu cầu PENDING"]
         ConfirmChoice{"Xác nhận hủy?"}
         CloseDialog["Đóng hộp thoại xác nhận"]
-        ReceiveCancel["Nhận kết quả hủy và xem danh sách"]
+        ReceiveCancel["Nhận kết quả và xem danh sách"]
         MergeEnd{"Hợp nhánh kết thúc"}
         CancelFinish(((" ")))
-
         CancelStart --> ChooseCancel
         ConfirmChoice -- "[Không]" --> CloseDialog
         CloseDialog --> MergeEnd
@@ -743,93 +758,85 @@ flowchart TD
     end
 
     subgraph System["Hệ thống ElectroSwap"]
-        ShowConfirm["Hiển thị hộp thoại xác nhận hủy"]
-        SendCancel["Gửi PATCH /api/purchase-requests/id/cancel với mã yêu cầu đã chọn"]
-        SourceAllowed{"Nguồn yêu cầu được phép?"}
-        SessionResult{"Kết quả xác thực phiên?"}
-        LoadRequest["Mở transaction và tìm yêu cầu theo requestId"]
-        RequestExists{"Yêu cầu tồn tại?"}
-        RequestOwner{"buyerId của yêu cầu bằng user.id?"}
-        CanCancel{"Được phép chuyển trạng thái hiện tại sang CANCELLED?"}
-        ConditionalUpdate["updateMany theo id, buyerId và PENDING để ghi CANCELLED"]
-        Updated{"Số bản ghi cập nhật bằng 1?"}
-        ReadUpdated["Đọc lại yêu cầu và commit transaction"]
-        CancelSuccess["Trả HTTP 200 với yêu cầu CANCELLED"]
-        RefreshSuccess["Hiển thị thành công và làm mới danh sách cùng số đếm"]
-
-        Cancel401["Trả HTTP 401 UNAUTHENTICATED"]
-        Login["Chuyển đến /login"]
-        Cancel403["Trả HTTP 403 FORBIDDEN"]
-        MissingRequest["Ném lỗi NOT_FOUND với HTTP 404"]
-        WrongOwner["Ném lỗi FORBIDDEN với HTTP 403"]
-        WrongState["Ném lỗi CONFLICT với HTTP 409"]
-        MergeFailure{"Hợp nhánh lỗi nghiệp vụ"}
-        AbortCancel["Kết thúc transaction do lỗi và trả mã tương ứng"]
-        FailureCode{"Mã lỗi trả về?"}
-        RefreshFailure["Hiển thị lỗi, đóng hộp thoại và làm mới danh sách"]
-        MergeDisplayError{"Hợp nhánh lỗi hiển thị"}
-        DisplayError["Hiển thị thông báo lỗi hủy yêu cầu"]
-        MergeOutcome{"Hợp nhánh kết quả xử lý"}
+        ShowConfirm["Hiển thị hộp thoại xác nhận"]
+        SendCancel["Gửi PATCH /api/purchase-requests/id/cancel với requestId đã chọn"]
+        Source{"Nguồn yêu cầu được phép?"}
+        Session{"Kết quả xác thực phiên?"}
+        Load["Mở transaction và tìm yêu cầu theo requestId"]
+        Exists{"Yêu cầu tồn tại?"}
+        Owner{"buyerId của yêu cầu bằng user.id?"}
+        Transition{"Được phép chuyển sang CANCELLED?"}
+        Update["updateMany theo id, buyerId và PENDING để ghi CANCELLED"]
+        Changed{"Số bản ghi cập nhật bằng 1?"}
+        Read["Đọc lại yêu cầu và commit transaction"]
+        Success["Trả HTTP 200 với yêu cầu CANCELLED"]
+        Refresh["Thông báo thành công và làm mới danh sách cùng số đếm"]
+        Error401["Trả HTTP 401 và chuyển đến /login"]
+        Error403["Trả HTTP 403 FORBIDDEN"]
+        Missing["Ném lỗi NOT_FOUND với HTTP 404"]
+        Forbidden["Ném lỗi FORBIDDEN với HTTP 403"]
+        Conflict["Ném lỗi CONFLICT với HTTP 409"]
+        MergeError{"Hợp nhánh lỗi nghiệp vụ"}
+        Abort["Kết thúc transaction do lỗi và trả mã tương ứng"]
+        Code{"Mã lỗi trả về?"}
+        RefreshError["Hiển thị lỗi, đóng hộp thoại và làm mới danh sách"]
+        MergeDisplay{"Hợp nhánh lỗi hiển thị"}
+        Display["Hiển thị thông báo lỗi"]
+        MergeResult{"Hợp nhánh kết quả"}
     end
 
     ChooseCancel --> ShowConfirm
     ShowConfirm --> ConfirmChoice
     ConfirmChoice -- "[Có]" --> SendCancel
-    SendCancel --> SourceAllowed
-    SourceAllowed -- "[Không]" --> Cancel403
-    SourceAllowed -- "[Có]" --> SessionResult
-    SessionResult -- "[Thiếu hoặc không hợp lệ]" --> Cancel401
-    SessionResult -- "[Tài khoản bị khóa]" --> Cancel403
-    SessionResult -- "[Phiên hợp lệ, tài khoản hoạt động]" --> LoadRequest
-
-    LoadRequest --> RequestExists
-    RequestExists -- "[Không]" --> MissingRequest
-    RequestExists -- "[Có]" --> RequestOwner
-    RequestOwner -- "[Không]" --> WrongOwner
-    RequestOwner -- "[Có]" --> CanCancel
-    CanCancel -- "[Không]" --> WrongState
-    CanCancel -- "[Có, yêu cầu đang PENDING]" --> ConditionalUpdate
-    ConditionalUpdate --> Updated
-    Updated -- "[Không]" --> WrongState
-    Updated -- "[Có]" --> ReadUpdated
-    ReadUpdated --> CancelSuccess
-    CancelSuccess --> RefreshSuccess
-
-    MissingRequest --> MergeFailure
-    WrongOwner --> MergeFailure
-    WrongState --> MergeFailure
-    MergeFailure --> AbortCancel
-    AbortCancel --> FailureCode
-    FailureCode -- "[404 hoặc 409]" --> RefreshFailure
-    FailureCode -- "[403]" --> MergeDisplayError
-    Cancel403 --> MergeDisplayError
-    MergeDisplayError --> DisplayError
-    Cancel401 --> Login
-
-    RefreshSuccess --> MergeOutcome
-    RefreshFailure --> MergeOutcome
-    DisplayError --> MergeOutcome
-    Login --> MergeOutcome
-    MergeOutcome --> ReceiveCancel
-
+    SendCancel --> Source
+    Source -- "[Không]" --> Error403
+    Source -- "[Có]" --> Session
+    Session -- "[Thiếu hoặc không hợp lệ]" --> Error401
+    Session -- "[Tài khoản bị khóa]" --> Error403
+    Session -- "[Hợp lệ, tài khoản hoạt động]" --> Load
+    Load --> Exists
+    Exists -- "[Không]" --> Missing
+    Exists -- "[Có]" --> Owner
+    Owner -- "[Không]" --> Forbidden
+    Owner -- "[Có]" --> Transition
+    Transition -- "[Không]" --> Conflict
+    Transition -- "[Có, đang PENDING]" --> Update
+    Update --> Changed
+    Changed -- "[Không]" --> Conflict
+    Changed -- "[Có]" --> Read
+    Read --> Success
+    Success --> Refresh
+    Missing --> MergeError
+    Forbidden --> MergeError
+    Conflict --> MergeError
+    MergeError --> Abort
+    Abort --> Code
+    Code -- "[404 hoặc 409]" --> RefreshError
+    Code -- "[403]" --> MergeDisplay
+    Error403 --> MergeDisplay
+    MergeDisplay --> Display
+    Refresh --> MergeResult
+    RefreshError --> MergeResult
+    Display --> MergeResult
+    Error401 --> MergeResult
+    MergeResult --> ReceiveCancel
     style CancelStart fill:#111111,stroke:#111111
     style CancelFinish fill:#111111,stroke:#111111
 ```
 
-Sơ đồ mô tả UC-F05-03, từ lúc người mua chọn hủy và xác nhận đến khi nhận
-kết quả. Trong URL thực tế, id được thay bằng mã yêu cầu đã chọn.
-Nếu đóng hộp thoại xác nhận, giao diện kết thúc thao tác trước khi gọi API.
+Sơ đồ mô tả UC-F05-03, phân chia trách nhiệm giữa người mua và hệ thống.
+Trong URL thực tế, id được thay bằng requestId đã chọn. Đóng hộp thoại
+xác nhận kết thúc thao tác trước khi gọi API.
 
-Hàm cancelPurchaseRequest kiểm tra yêu cầu tồn tại, quyền sở hữu và phép
-chuyển trạng thái bằng assertPurchaseRequestTransition trong transaction.
-Lệnh updateMany kiểm tra lại đồng thời id, buyerId và trạng thái PENDING
-ngay khi ghi. Nếu số bản ghi cập nhật khác 1, service trả lỗi CONFLICT.
+cancelPurchaseRequest kiểm tra yêu cầu tồn tại, quyền sở hữu và phép chuyển
+trạng thái bằng assertPurchaseRequestTransition trong transaction.
+updateMany kiểm tra lại đồng thời id, buyerId và PENDING ngay lúc ghi.
+Nếu số bản ghi cập nhật khác 1, service trả HTTP 409 CONFLICT.
 
-Khi hủy thành công, bản ghi chuyển sang CANCELLED và được giữ trong lịch sử.
-Trạng thái tin đăng giữ nguyên. BuyerRequestsView gọi router.refresh để
-nạp lại danh sách và số đếm. Nếu nhận HTTP 404 hoặc 409, giao diện cũng làm
-mới dữ liệu để phản ánh trạng thái hiện tại của yêu cầu.
+Hủy thành công giữ bản ghi trong lịch sử với trạng thái CANCELLED và giữ
+nguyên trạng thái tin đăng. BuyerRequestsView gọi router.refresh để tải lại
+danh sách cùng số đếm. HTTP 404 hoặc 409 cũng kích hoạt làm mới danh sách.
 
-Sơ đồ thể hiện luồng chính và các nhánh lỗi nghiệp vụ của UC-F05-03.
-Lỗi DB ngoài dự kiến được hoàn tác và chuyển cho cơ chế xử lý lỗi API chung.
-Lỗi kết nối được giao diện bắt và hiển thị thông báo cho người mua.
+Sơ đồ thể hiện luồng chính và các nhánh lỗi nghiệp vụ. Lỗi DB ngoài dự kiến
+được hoàn tác và chuyển cho cơ chế xử lý lỗi API chung. Lỗi kết nối được
+giao diện bắt và hiển thị thông báo cho người mua.
