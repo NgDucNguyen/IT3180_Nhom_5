@@ -1,17 +1,19 @@
 # Module TV6 — Xử lý đơn mua & Lịch sử giao dịch
 
-> **Tác giả:** TV6 (Huy Tâm) · **Sprint:** 1 · **Nhóm 5 — IT3180**
+> **Tác giả:** TV6 (Huy Tâm) · **Sprint:** 3 (cập nhật theo chức năng đã triển khai đến Sprint 2) · **Nhóm 5 — IT3180**
 
 ## 1. Mục tiêu và phạm vi
 Người bán chấp nhận hoặc từ chối yêu cầu mua. Chấp nhận thì hệ thống khóa tin đăng
-và sinh một `Transaction`. Hai bên xác nhận để hoàn tất, hoặc một bên hủy để mở khóa.
-Thanh toán, vận chuyển, gặp mặt nằm **ngoài hệ thống** (Out of Scope).
+và sinh một `Transaction` loại `PURCHASE`. Với giao dịch loại `EXCHANGE` do TV7 tạo,
+TV6 xử lý xác nhận hoàn tất hai chiều hoặc hủy giao dịch và cập nhật trạng thái cả
+hai tin đăng liên quan. Thanh toán, vận chuyển, gặp mặt nằm **ngoài hệ thống**
+(Out of Scope).
 
 ## 2. Tác nhân
 | Tác nhân | Vai trò |
 |---|---|
-| Người bán | Chấp nhận / từ chối yêu cầu, xác nhận đã giao, hủy giao dịch |
-| Người mua | Xác nhận đã nhận hàng, hủy giao dịch |
+| Người bán / bên nhận đề nghị | Chấp nhận / từ chối yêu cầu mua, xác nhận giao dịch, hủy giao dịch |
+| Người mua / bên gửi đề nghị | Xác nhận giao dịch, hủy giao dịch |
 | Hệ thống | Khóa listing, tự từ chối yêu cầu còn lại, đổi trạng thái |
 
 ## 3. Use Case
@@ -20,8 +22,8 @@ Thanh toán, vận chuyển, gặp mặt nằm **ngoài hệ thống** (Out of S
 | UC-TXN-01 | Chấp nhận yêu cầu mua | Người gọi là chủ listing; request `PENDING`; listing `ACTIVE` | Request `ACCEPTED`, listing `IN_TRANSACTION`, sinh Transaction `IN_PROGRESS` |
 | UC-TXN-02 | Từ chối yêu cầu mua | Người gọi là chủ listing; request `PENDING` | Request `REJECTED`, listing giữ nguyên |
 | UC-TXN-03 | Xem lịch sử giao dịch | Đã đăng nhập | Danh sách giao dịch mà mình là buyer hoặc seller |
-| UC-TXN-04 | Xác nhận giao dịch | Là buyer hoặc seller; Transaction `IN_PROGRESS` | Bật cờ của mình; đủ 2 cờ thì `COMPLETED` |
-| UC-TXN-05 | Hủy giao dịch | Là buyer hoặc seller; Transaction `IN_PROGRESS` | `CANCELLED`, listing về `ACTIVE` |
+| UC-TXN-04 | Xác nhận giao dịch | Là buyer hoặc seller; Transaction `IN_PROGRESS` | Bật cờ của mình; đủ 2 cờ thì `COMPLETED`; listing thành `SOLD` với `PURCHASE` hoặc cả hai listing thành `EXCHANGED` với `EXCHANGE` |
+| UC-TXN-05 | Hủy giao dịch | Là buyer hoặc seller; Transaction `IN_PROGRESS` | `CANCELLED`; listing liên quan trở lại `ACTIVE` |
 
 ## 4. Quy tắc nghiệp vụ
 1. Chỉ chủ listing mới được accept/reject (`403 FORBIDDEN` nếu sai người).
@@ -30,11 +32,11 @@ Thanh toán, vận chuyển, gặp mặt nằm **ngoài hệ thống** (Out of S
 4. Khi accept, mọi request `PENDING` khác trên cùng listing tự động `REJECTED`.
 5. Mỗi `PurchaseRequest` sinh tối đa 1 `Transaction` (`UNIQUE(purchaseRequestId)`).
 6. Chỉ `COMPLETED` khi `buyerConfirmed && sellerConfirmed`.
-7. `COMPLETED` → listing `SOLD` (giao dịch mua; giao dịch trao đổi sẽ là `EXCHANGED`, TV6 mở rộng ở Sprint 3), set `completedAt`. `CANCELLED` → listing về `ACTIVE`.
+7. `COMPLETED` → listing `SOLD` với `PURCHASE`, hoặc cả hai listing `EXCHANGED` với `EXCHANGE`; set `completedAt`. `CANCELLED` → listing liên quan đang `IN_TRANSACTION` về `ACTIVE`.
 8. `COMPLETED` và `CANCELLED` là trạng thái cuối.
 9. Chỉ người thuộc giao dịch (buyer hoặc seller) mới được confirm/cancel.
 10. Xác nhận lặp: nếu giao dịch còn `IN_PROGRESS` và cờ của người gọi đã `true`, API trả `200 OK` kèm trạng thái hiện tại và không đổi dữ liệu (idempotent). Nếu giao dịch đã `COMPLETED` hoặc `CANCELLED`, trả `409 CONFLICT`.
-11. Confirm/cancel phân nhánh theo `type`: `PURCHASE` → `SOLD`; `EXCHANGE` → `EXCHANGED` cho cả hai listing. Trước Sprint 3, API từ chối giao dịch `EXCHANGE` (`409 CONFLICT`) để không bao giờ áp dụng luồng `SOLD` cho giao dịch trao đổi.
+11. Confirm/cancel phân nhánh theo `type`: `PURCHASE` hoàn tất thì listing thành `SOLD`; `EXCHANGE` hoàn tất thì cả hai listing thành `EXCHANGED`. Hủy `EXCHANGE` mở khóa cả hai listing về `ACTIVE`.
 12. Hủy giao dịch không mở lại các request đã bị `REJECTED` khi accept; người mua gửi yêu cầu mới.
 13. Accept trên listing không còn `ACTIVE` (ví dụ đã bị ẩn) trả `409 CONFLICT` với thông báo rõ "Tin đăng không còn ở trạng thái ACTIVE"; request giữ `PENDING` và người bán có thể từ chối thủ công.
 14. Tài khoản `LOCKED` bị chặn ở tầng xác thực (TV1). Giao dịch không bị kẹt vì bên còn lại luôn có thể Hủy. Admin hủy cưỡng bức nằm ngoài phạm vi hiện tại.
@@ -54,7 +56,8 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
     ACTIVE --> IN_TRANSACTION: Accept yêu cầu mua
-    IN_TRANSACTION --> SOLD: Giao dịch COMPLETED
+    IN_TRANSACTION --> SOLD: PURCHASE COMPLETED
+    IN_TRANSACTION --> EXCHANGED: EXCHANGE COMPLETED
     IN_TRANSACTION --> ACTIVE: Giao dịch CANCELLED
 ```
 
@@ -86,20 +89,20 @@ flowchart TD
     C -- Không --> E2["403 FORBIDDEN"]
     C -- Có --> D{"Giao dịch đang IN_PROGRESS?"}
     D -- Không --> E3["409 CONFLICT"]
-    D -- Có --> Y{"type là PURCHASE?"}
-    Y -- Không, Sprint 1 --> E3
-    Y -- Có --> F{"Hành động?"}
-    F -- Xác nhận --> G["updateMany bật cờ của người gọi, điều kiện IN_PROGRESS"]
+    D -- Có --> F{"Hành động?"}
+    F -- Xác nhận --> G["updateMany bật riêng cờ người gọi, điều kiện IN_PROGRESS và cờ hiện tại false"]
     G --> G2{"count bằng 1?"}
     G2 -- Không --> E3
     G2 -- Có --> R["Đọc lại bản ghi trong cùng transaction"]
     R --> H{"buyerConfirmed và sellerConfirmed?"}
     H -- Chưa đủ --> I["Giữ IN_PROGRESS, commit và trả 200"]
-    H -- Đủ --> J["COMPLETED, set completedAt, listing thành SOLD, commit"]
-    F -- Hủy --> K1["updateMany đổi IN_PROGRESS thành CANCELLED"]
+    H -- Đủ --> J{"type giao dịch?"}
+    J -- PURCHASE --> J1["COMPLETED, listing thành SOLD"]
+    J -- EXCHANGE --> J2["COMPLETED, cả hai listing thành EXCHANGED"]
+    F -- Hủy --> K1["updateMany đổi IN_PROGRESS thành CANCELLED, có điều kiện người gọi thuộc giao dịch"]
     K1 --> K2{"count bằng 1?"}
     K2 -- Không --> E3
-    K2 -- Có --> K["Listing IN_TRANSACTION thành ACTIVE, commit"]
+    K2 -- Có --> K3["Listing liên quan IN_TRANSACTION thành ACTIVE, commit"]
 ```
 
 ## 6. Cơ chế xử lý đồng thời
@@ -128,15 +131,23 @@ sequenceDiagram
 
 ### 6.2 Cơ chế an toàn cho Xác nhận và Hủy giao dịch
 Hai luồng này cũng chạy trong `prisma.$transaction`:
-- **Hủy:** `updateMany({ where: { id, status: IN_PROGRESS }, data: { status: CANCELLED } })`,
-  kiểm tra `count === 1` rồi mới trả listing về `ACTIVE`.
-- **Xác nhận:** chỉ cập nhật cờ của người gọi (`updateMany` có điều kiện `IN_PROGRESS`),
-  sau đó đọc lại bản ghi trong cùng transaction; chỉ khi cả hai cờ là `true` mới chuyển
-  `COMPLETED` và listing sang `SOLD`.
-- **Kết quả:** nếu Xác nhận và Hủy xảy ra cùng lúc, bên đến sau nhận `409 CONFLICT`;
-  nếu hai bên cùng Xác nhận, không cờ nào bị ghi đè.
-- **Thứ tự thao tác:** trong transaction, thao tác ghi (`updateMany`) được đặt trước thao tác đọc lại,
-  không đọc rồi mới ghi dựa trên dữ liệu cũ.
+- **Hủy:** cập nhật có điều kiện `id`, `status: IN_PROGRESS` và buyer/seller là người gọi
+ để chuyển giao dịch sang `CANCELLED`; chỉ khi `count === 1` mới cập nhật listing. Với
+ `EXCHANGE`, cả hai listing phải tồn tại và đang bị khóa; mọi lỗi cập nhật listing làm
+ rollback cả thay đổi trạng thái giao dịch.
+- **Xác nhận:** cập nhật có điều kiện `id`, `status: IN_PROGRESS`, vai trò người gọi và cờ
+ xác nhận của họ đang `false`; chỉ ghi cờ của chính người gọi. Nếu không cập nhật được,
+ đọc trạng thái mới để trả thành công idempotent khi người gọi đã xác nhận, hoặc trả
+ `409 CONFLICT` khi giao dịch đã đổi trạng thái. Sau khi cập nhật được cờ, đọc lại giao
+ dịch trong cùng transaction; chỉ khi cả hai cờ là `true` mới chuyển các listing bằng
+ điều kiện `IN_TRANSACTION`, rồi chuyển giao dịch sang `COMPLETED` với điều kiện cả hai
+ cờ vẫn `true`.
+- **Kết quả:** các lần cập nhật trạng thái dùng compare-and-set (`updateMany` + kiểm tra
+ `count`), vì vậy một thao tác cạnh tranh không thể ghi đè cờ của bên kia hoặc chuyển
+ giao dịch đã kết thúc sang trạng thái khác. Thao tác thua điều kiện hoặc gặp lỗi tranh
+ chấp transaction Prisma (`P2034`, `P1008`, `P2028`) nhận `409 CONFLICT`.
+- **Thứ tự thao tác:** cập nhật có điều kiện được thực hiện trước khi đọc lại trạng thái;
+ không ghi các cờ buyer/seller dựa trên một bản đọc cũ.
 
 ## 7. Danh sách API
 | Method | Endpoint | Mô tả | Lỗi thường gặp |
@@ -149,6 +160,7 @@ Hai luồng này cũng chạy trong `prisma.$transaction`:
 
 ## 8. Phụ thuộc module khác
 - TV5 tạo `PurchaseRequest` (có `offeredPrice`, `0` nghĩa là giá niêm yết). Khi tạo yêu cầu mua, TV5 phải kiểm tra listing còn `ACTIVE` một cách an toàn (trong transaction) để không sinh request `PENDING` mồ côi trên tin đã `IN_TRANSACTION`.
-- TV7 tạo Transaction `EXCHANGE`; TV6 mở rộng confirm/cancel ở Sprint 3.
+- TV7 tạo Transaction `EXCHANGE`; TV6 xử lý confirm/cancel theo loại giao dịch và cập nhật
+  trạng thái cả hai listing liên quan.
 - TV3: listing `IN_TRANSACTION` không được sửa (`isListingEditable`).
 - TV1: cung cấp người dùng đang đăng nhập (từ phiên) để xác định người bán / người mua.

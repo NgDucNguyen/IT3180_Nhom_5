@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { AuthError } from "@/features/auth/errors";
 import { fail, handleApiError, type ApiErrorCode } from "@/lib/api-response";
 import {
@@ -39,6 +39,9 @@ export function transactionErrorResponse(error: unknown) {
   const response =
     error instanceof TransactionServiceError || error instanceof AuthError
       ? fail(error.code, error.message, error.status)
+      : error instanceof Prisma.PrismaClientKnownRequestError &&
+          ["P2034", "P1008", "P2028"].includes(error.code)
+        ? fail("CONFLICT", "Giao dịch vừa được cập nhật. Vui lòng tải lại.", 409)
       : handleApiError(error);
   response.headers.set("Cache-Control", "no-store");
   return response;
@@ -285,50 +288,70 @@ function assertParticipantAndInProgress(
 /** Một bên xác nhận hoàn tất giao dịch; đủ 2 bên -> COMPLETED + SOLD/EXCHANGED. */
 export async function confirmTransaction(actorId: string, transactionId: string) {
   return prisma.$transaction(async (tx) => {
+    const buyerConfirmation = await tx.transaction.updateMany({
+      where: {
+        id: transactionId,
+        buyerId: actorId,
+        status: TRANSACTION_STATUS.IN_PROGRESS,
+        buyerConfirmed: false,
+      },
+      data: { buyerConfirmed: true },
+    });
+    const sellerConfirmation =
+      buyerConfirmation.count === 0
+        ? await tx.transaction.updateMany({
+            where: {
+              id: transactionId,
+              sellerId: actorId,
+              status: TRANSACTION_STATUS.IN_PROGRESS,
+              sellerConfirmed: false,
+            },
+            data: { sellerConfirmed: true },
+          })
+        : { count: 0 };
+
+    if (buyerConfirmation.count + sellerConfirmation.count !== 1) {
+      const current = await tx.transaction.findUnique({
+        where: { id: transactionId },
+        select: TRANSACTION_SELECT,
+      });
+      if (!current) {
+        throw new TransactionServiceError(
+          "NOT_FOUND",
+          "Không tìm thấy giao dịch.",
+          404,
+        );
+      }
+
+      assertParticipantAndInProgress(actorId, current);
+      if (
+        hasAlreadyConfirmed({
+          actorId,
+          buyerId: current.buyerId,
+          buyerConfirmed: current.buyerConfirmed,
+          sellerConfirmed: current.sellerConfirmed,
+        })
+      ) {
+        return current;
+      }
+
+      throw new TransactionServiceError(
+        "CONFLICT",
+        "Giao dịch vừa được cập nhật. Vui lòng tải lại.",
+        409,
+      );
+    }
+
     const row = await tx.transaction.findUnique({
       where: { id: transactionId },
-      select: {
-        ...TRANSACTION_SELECT,
-        listing: {
-          select: {
-            id: true,
-            title: true,
-            price: true,
-            status: true,
-            imagesJson: true,
-          },
-        },
-        secondaryListing: {
-          select: {
-            id: true,
-            title: true,
-            price: true,
-            status: true,
-            imagesJson: true,
-          },
-        },
-      },
+      select: TRANSACTION_SELECT,
     });
-
     if (!row) {
       throw new TransactionServiceError(
         "NOT_FOUND",
         "Không tìm thấy giao dịch.",
         404,
       );
-    }
-
-    assertParticipantAndInProgress(actorId, row);
-
-    if (
-      hasAlreadyConfirmed({
-        actorId,
-        buyerId: row.buyerId,
-        buyerConfirmed: row.buyerConfirmed,
-        sellerConfirmed: row.sellerConfirmed,
-      })
-    ) {
-      return row;
     }
 
     const next = applyConfirmation({
@@ -338,85 +361,142 @@ export async function confirmTransaction(actorId: string, transactionId: string)
       buyerConfirmed: row.buyerConfirmed,
       sellerConfirmed: row.sellerConfirmed,
     });
+    if (!next.isReady) {
+      return row;
+    }
 
-    const nextStatus = next.isReady
-      ? TRANSACTION_STATUS.COMPLETED
-      : TRANSACTION_STATUS.IN_PROGRESS;
+    assertTransactionTransition(
+      row.status as TransactionStatus,
+      TRANSACTION_STATUS.COMPLETED,
+    );
+    const nextListingStatus = getListingStatusOnComplete(
+      row.type as TransactionType,
+    );
+    assertListingTransition(
+      row.listing.status as ListingStatus,
+      nextListingStatus,
+    );
+    if (
+      row.type === TRANSACTION_TYPE.EXCHANGE &&
+      (!row.secondaryListingId || !row.secondaryListing)
+    ) {
+      throw new TransactionServiceError(
+        "CONFLICT",
+        "Giao dịch trao đổi phải có đủ hai thiết bị.",
+        409,
+      );
+    }
 
-    if (next.isReady) {
-      assertTransactionTransition(
-        row.status as TransactionStatus,
-        TRANSACTION_STATUS.COMPLETED,
+    const listingUpdate = await tx.listing.updateMany({
+      where: {
+        id: row.listingId,
+        status: LISTING_STATUS.IN_TRANSACTION,
+      },
+      data: { status: nextListingStatus },
+    });
+    if (listingUpdate.count !== 1) {
+      throw new TransactionServiceError(
+        "CONFLICT",
+        "Tin đăng vừa chuyển sang trạng thái khác. Vui lòng tải lại.",
+        409,
       );
-      const nextListingStatus = getListingStatusOnComplete(
-        row.type as TransactionType,
-      );
+    }
+
+    if (
+      row.type === TRANSACTION_TYPE.EXCHANGE &&
+      row.secondaryListingId &&
+      row.secondaryListing
+    ) {
       assertListingTransition(
-        row.listing.status as ListingStatus,
+        row.secondaryListing.status as ListingStatus,
         nextListingStatus,
       );
-      if (
-        row.type === TRANSACTION_TYPE.EXCHANGE &&
-        (!row.secondaryListingId || !row.secondaryListing)
-      ) {
+      const secondaryListingUpdate = await tx.listing.updateMany({
+        where: {
+          id: row.secondaryListingId,
+          status: LISTING_STATUS.IN_TRANSACTION,
+        },
+        data: { status: nextListingStatus },
+      });
+      if (secondaryListingUpdate.count !== 1) {
         throw new TransactionServiceError(
           "CONFLICT",
-          "Giao dịch trao đổi phải có đủ hai thiết bị.",
+          "Thiết bị trao đổi vừa chuyển sang trạng thái khác. Vui lòng tải lại.",
           409,
         );
       }
-      await tx.listing.update({
-        where: { id: row.listingId },
-        data: { status: nextListingStatus },
-      });
-
-      if (
-        row.type === TRANSACTION_TYPE.EXCHANGE &&
-        row.secondaryListingId &&
-        row.secondaryListing
-      ) {
-        assertListingTransition(
-          row.secondaryListing.status as ListingStatus,
-          nextListingStatus,
-        );
-        await tx.listing.update({
-          where: { id: row.secondaryListingId },
-          data: { status: nextListingStatus },
-        });
-      }
     }
 
-    return tx.transaction.update({
-      where: { id: row.id },
-      data: {
-        buyerConfirmed: next.buyerConfirmed,
-        sellerConfirmed: next.sellerConfirmed,
-        status: nextStatus,
-        ...(next.isReady ? { completedAt: new Date() } : {}),
+    const completion = await tx.transaction.updateMany({
+      where: {
+        id: row.id,
+        status: TRANSACTION_STATUS.IN_PROGRESS,
+        buyerConfirmed: true,
+        sellerConfirmed: true,
       },
+      data: {
+        status: TRANSACTION_STATUS.COMPLETED,
+        completedAt: new Date(),
+      },
+    });
+    if (completion.count !== 1) {
+      throw new TransactionServiceError(
+        "CONFLICT",
+        "Giao dịch vừa được cập nhật. Vui lòng tải lại.",
+        409,
+      );
+    }
+
+    const completed = await tx.transaction.findUnique({
+      where: { id: row.id },
       select: TRANSACTION_SELECT,
     });
+    if (!completed) {
+      throw new TransactionServiceError(
+        "NOT_FOUND",
+        "Không tìm thấy giao dịch.",
+        404,
+      );
+    }
+    return completed;
   });
 }
 
 /** Hủy giao dịch đang IN_PROGRESS -> CANCELLED và mở lại thiết bị về ACTIVE. */
 export async function cancelTransaction(actorId: string, transactionId: string) {
   return prisma.$transaction(async (tx) => {
+    const cancellation = await tx.transaction.updateMany({
+      where: {
+        id: transactionId,
+        status: TRANSACTION_STATUS.IN_PROGRESS,
+        OR: [{ buyerId: actorId }, { sellerId: actorId }],
+      },
+      data: { status: TRANSACTION_STATUS.CANCELLED },
+    });
+    if (cancellation.count !== 1) {
+      const current = await tx.transaction.findUnique({
+        where: { id: transactionId },
+        select: TRANSACTION_SELECT,
+      });
+      if (!current) {
+        throw new TransactionServiceError(
+          "NOT_FOUND",
+          "Không tìm thấy giao dịch.",
+          404,
+        );
+      }
+      assertParticipantAndInProgress(actorId, current);
+      throw new TransactionServiceError(
+        "CONFLICT",
+        "Giao dịch vừa được cập nhật. Vui lòng tải lại.",
+        409,
+      );
+    }
+
     const row = await tx.transaction.findUnique({
       where: { id: transactionId },
-      select: {
-        id: true,
-        type: true,
-        status: true,
-        buyerId: true,
-        sellerId: true,
-        listingId: true,
-        secondaryListingId: true,
-        listing: { select: { status: true } },
-        secondaryListing: { select: { status: true } },
-      },
+      select: TRANSACTION_SELECT,
     });
-
     if (!row) {
       throw new TransactionServiceError(
         "NOT_FOUND",
@@ -424,10 +504,8 @@ export async function cancelTransaction(actorId: string, transactionId: string) 
         404,
       );
     }
-
-    assertParticipantAndInProgress(actorId, row);
     assertTransactionTransition(
-      row.status as TransactionStatus,
+      TRANSACTION_STATUS.IN_PROGRESS,
       TRANSACTION_STATUS.CANCELLED,
     );
 
@@ -450,10 +528,20 @@ export async function cancelTransaction(actorId: string, transactionId: string) 
         row.listing.status as ListingStatus,
         LISTING_STATUS.ACTIVE,
       );
-      await tx.listing.update({
-        where: { id: row.listingId },
+      const listingUpdate = await tx.listing.updateMany({
+        where: {
+          id: row.listingId,
+          status: LISTING_STATUS.IN_TRANSACTION,
+        },
         data: { status: LISTING_STATUS.ACTIVE },
       });
+      if (listingUpdate.count !== 1) {
+        throw new TransactionServiceError(
+          "CONFLICT",
+          "Tin đăng vừa chuyển sang trạng thái khác. Vui lòng tải lại.",
+          409,
+        );
+      }
     }
 
     if (
@@ -465,16 +553,33 @@ export async function cancelTransaction(actorId: string, transactionId: string) 
         row.secondaryListing.status as ListingStatus,
         LISTING_STATUS.ACTIVE,
       );
-      await tx.listing.update({
-        where: { id: row.secondaryListingId },
+      const secondaryListingUpdate = await tx.listing.updateMany({
+        where: {
+          id: row.secondaryListingId,
+          status: LISTING_STATUS.IN_TRANSACTION,
+        },
         data: { status: LISTING_STATUS.ACTIVE },
       });
+      if (secondaryListingUpdate.count !== 1) {
+        throw new TransactionServiceError(
+          "CONFLICT",
+          "Thiết bị trao đổi vừa chuyển sang trạng thái khác. Vui lòng tải lại.",
+          409,
+        );
+      }
     }
 
-    return tx.transaction.update({
+    const cancelled = await tx.transaction.findUnique({
       where: { id: row.id },
-      data: { status: TRANSACTION_STATUS.CANCELLED },
       select: TRANSACTION_SELECT,
     });
+    if (!cancelled) {
+      throw new TransactionServiceError(
+        "NOT_FOUND",
+        "Không tìm thấy giao dịch.",
+        404,
+      );
+    }
+    return cancelled;
   });
 }
