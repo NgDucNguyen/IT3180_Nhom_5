@@ -1,39 +1,39 @@
-# Checklist Kiểm thử Hồi quy (Regression Checklist)
+# Checklist Kiểm thử Hồi quy (Regression Checklist) Trước Khi Phát hành
 
 - **Dự án**: ElectroSwap C2C (IT3180 — Nhóm 5)
-- **Phụ trách**: Thành viên 8 (QA / Test Lead)
-- **Mục đích**: Rà soát nhanh toàn bộ các luồng cốt lõi sau khi merge code Sprint 2 và trước khi quay video / bảo vệ đồ án.
+- **Người phụ trách**: Thành viên 8 (`TV8` — QA / Test Lead)
+- **Mục đích**: Rà soát toàn diện kỹ thuật và nghiệp vụ trước khi gộp nhánh (Merge PR), gắn nhãn phát hành `v1.0.0` và trình diễn trước Giảng viên.
 
 ---
 
-## 1. Kiểm tra kỹ thuật & Build (Automated Gate)
+## 1. Kiểm thử Hồi quy Kỹ thuật (Technical Regression)
 
-- [x] `npx vitest run` — Toàn bộ các bộ test suite chạy pass, không lỗi kết nối Prisma/SQLite.
-- [x] `node scripts/trace-specs.mjs` — Ma trận truy vết 2 chiều cập nhật đầy đủ mã `TC-Fxx-...`.
-- [x] `npm run check` — Không có lỗi TypeScript (`tsc --noEmit`) và ESLint.
-- [x] `npm run build` — Build production Next.js thành công không lỗi.
+- [x] **Kiểm tra kiểu tĩnh TypeScript (`npm run check`)**: Chạy `tsc --noEmit` xanh 100%, không còn lỗi biên dịch trong `src/` và `tests/`.
+- [x] **Đóng gói ứng dụng Production (`npm run build`)**: Build thành công Next.js App Router cho toàn bộ 21 route giao diện và 46 API endpoints.
+- [x] **Thực thi toàn bộ bộ test tự động (`npx vitest run`)**: Toàn bộ 12 file kiểm thử (`auth`, `api-catalog`, `listing-state`, `listing`, `discovery`, `cart`, `shop`, `purchase`, `transaction`, `exchange`, `report-admin`, `three-actors`) đạt **100% Pass**.
+- [x] **Đồng bộ ma trận truy vết (`node scripts/trace-specs.mjs`)**: Tệp `specs/traceability-matrix.md` đạt **96/96 (100%)** Test Cases liên kết tới Spec.
+- [x] **Kiểm tra cấu trúc CSDL & Seed (`npx prisma migrate status` & `npx prisma db seed`)**: Đủ 10 bảng dữ liệu, nạp thành công 5 tài khoản mẫu và 3 cửa hàng.
 
 ---
 
-## 2. Kiểm thử hồi quy chức năng theo luồng nghiệp vụ
+## 2. Kiểm thử Hồi quy Chức năng Cốt lõi (Functional Regression)
 
-### A. Xác thực & Phân quyền (`F01`, `F08`)
-- [x] Đăng ký tài khoản mới thành công; đăng ký trùng email báo lỗi rõ ràng.
-- [x] Đăng nhập bằng 3 tài khoản mẫu (`admin@nhom5.vn`, `an@nhom5.vn`, `mua@nhom5.vn`) thành công.
-- [x] Tài khoản `USER` thường truy cập `/admin` hoặc gọi `/api/admin/**` bị chặn (`403`).
-- [x] Tài khoản bị Admin chuyển sang `LOCKED` lập tức mất hiệu lực phiên đăng nhập.
+### 2.1. Xác thực, Phân quyền & Cửa hàng (`F01`, `Shop`)
+- [x] Đăng nhập bằng 5 tài khoản demo (`admin@nhom5.vn`, `an@nhom5.vn`, `binh@nhom5.vn`, `chi@nhom5.vn`, `mua@nhom5.vn` / MK: `123456`) hoạt động ổn định.
+- [x] Tài khoản `USER` thường bị chặn (`403`) khi truy cập `/admin` hoặc gọi `/api/admin/**`.
+- [x] Tài khoản bị khóa (`LOCKED`) lập tức mất quyền truy cập tại `/api/auth/me`.
+- [x] Người mua (`USER`) nâng cấp mở Shop thành công (`USER → SELLER`), huy hiệu "Shop Uy Tín" đồng bộ tức thì khi Admin bật/tắt.
 
-### B. Đăng tin, Kiểm duyệt Admin & Khám phá (`F02`, `F03`, `F04`, `F08`)
-- [x] Người bán tạo tin mới tại `/listings/create` $\rightarrow$ tin lưu trạng thái `PENDING`, chưa hiển thị ngoài trang chủ.
-- [x] Admin vào `/admin` duyệt tin `PENDING` $\rightarrow$ tin chuyển `ACTIVE` và xuất hiện trên trang chủ + trang `/listings`.
-- [x] Bộ lọc danh mục, thương hiệu, tình trạng, tầm giá và checkbox "Cho phép trao đổi" hoạt động chính xác.
+### 2.2. Đăng tin, Kiểm duyệt & Tìm kiếm (`F02`, `F03`, `F04`, `F08`)
+- [x] Tin mới tạo luôn có trạng thái mặc định `PENDING` và chỉ hiển thị trên `/listings` sau khi Admin duyệt sang `ACTIVE`.
+- [x] Người bán sửa nội dung tin đang `ACTIVE`, `HIDDEN` hoặc `REJECTED` đều tự động quay về `PENDING` (`BUG-F03-01`).
+- [x] Tìm kiếm từ khóa, lọc theo danh mục/thương hiệu/khoảng giá và lưu giỏ quan tâm `/cart` hoạt động chính xác.
 
-### C. Mua hàng, Trao đổi & Giao dịch 2 chiều (`F05`, `F06`, `F07`)
-- [x] Người mua gửi yêu cầu mua $\rightarrow$ người bán chấp nhận $\rightarrow$ tin chuyển `IN_TRANSACTION` và các yêu cầu `PENDING` khác tự động bị từ chối.
-- [x] Người mua gửi đề nghị trao đổi (đổi ngang hoặc kèm tiền bù) $\rightarrow$ người bán chấp nhận $\rightarrow$ cả 2 tin cùng khóa vào giao dịch.
-- [x] Khi cả 2 bên xác nhận hoàn tất giao dịch $\rightarrow$ trạng thái giao dịch chuyển `COMPLETED` và tin chuyển `SOLD` / `EXCHANGED`.
+### 2.3. Giao dịch Mua bán & Trao đổi (`F05`, `F06`, `F07`)
+- [x] Chấp nhận yêu cầu mua khóa tin sang `IN_TRANSACTION` và tự động từ chối các đơn `PENDING` cạnh tranh khác (`BUG-F06-01`).
+- [x] Chấp nhận đề nghị trao đổi khóa đồng thời cả 2 thiết bị sang `IN_TRANSACTION` và chuyển `EXCHANGED` khi cả 2 bên xác nhận hoàn tất.
+- [x] Hủy giao dịch đang `IN_PROGRESS` khôi phục tin đăng về trạng thái `ACTIVE`.
 
-### D. Báo cáo vi phạm & Quản trị Admin (`F08`)
-- [x] Người dùng báo cáo tin vi phạm của người khác thành công; tự báo cáo tin của mình bị chặn (`403`).
-- [x] Admin xử lý báo cáo `RESOLVED` kèm tùy chọn gỡ tin $\rightarrow$ báo cáo đóng và tin chuyển `REJECTED`.
-- [x] Admin gắn/gỡ huy hiệu "Shop Uy Tín" và khóa/mở khóa tài khoản người dùng hoạt động ổn định.
+### 2.4. Báo cáo vi phạm & Quản trị Admin (`F08`)
+- [x] Người dùng không thể tự báo cáo tin của mình (`403`) và không thể gửi trùng báo cáo `PENDING` trên cùng tin (`409` — `BUG-F08-01`).
+- [x] Admin xử lý báo cáo `RESOLVED` kèm tùy chọn gỡ tin vi phạm chuyển tin sang `REJECTED` nguyên tử; hệ thống chặn xử lý lại báo cáo đã đóng hoặc gỡ tin đã bán (`409` — `BUG-F08-02`).
