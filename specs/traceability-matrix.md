@@ -12,7 +12,7 @@
 | Tổng số Acceptance Criteria (AC) | **77** |
 | Tổng số Test Case (TC) | **116** |
 | Độ phủ AC → TC trong Spec | **77/77 (100%)** |
-| Mã TC đã gắn trực tiếp trong Vitest | **105/116 (91%)** |
+| Mã TC đã gắn trực tiếp trong Vitest | **116/116 (100%)** |
 
 ## 2. Thống kê theo từng Chức năng
 
@@ -25,7 +25,7 @@
 | `F05` | Yêu cầu mua (Phía người mua) | TV5 (Workflow Analyst — Purchase Request Owner) | 3 | 3 | 7 | 9 | 9/9 | [005-purchase/spec.md](005-purchase/spec.md) |
 | `F06` | Xử lý đơn mua & Lịch sử giao dịch | TV6 (Workflow Analyst — Transaction Owner) | 3 | 5 | 10 | 22 | 22/22 | [006-transaction/spec.md](006-transaction/spec.md) |
 | `F07` | Đề nghị Trao đổi thiết bị | TV7 (BA/Designer — Exchange Owner) | 3 | 5 | 9 | 14 | 14/14 | [007-exchange/spec.md](007-exchange/spec.md) |
-| `F08` | Báo cáo vi phạm & Quản trị Admin | TV8 (QA / Test Lead — Report & Admin Owner) | 4 | 4 | 9 | 11 | 0/11 | [008-admin-report/spec.md](008-admin-report/spec.md) |
+| `F08` | Báo cáo vi phạm & Quản trị Admin | TV8 (QA / Test Lead — Report & Admin Owner) | 4 | 4 | 9 | 11 | 11/11 | [008-admin-report/spec.md](008-admin-report/spec.md) |
 
 ## 3. Danh sách truy vết chi tiết (F → UC → US → AC → TC ↔ Vitest)
 
@@ -106,7 +106,7 @@
 | `F06` | `UC-F06-01` | `US-F06-01-01` | `AC-F06-01-01-02` | `TC-F06-01-01-02-3` | Negative | Chấp nhận request không còn `PENDING` | `tests/transaction.test.ts` | `tests/transaction.test.ts:45` | Pass |
 | `F06` | `UC-F06-02` | `US-F06-02-01` | `AC-F06-02-01-01` | `TC-F06-02-01-01-1` | Happy | Chủ listing từ chối request `PENDING` | `tests/transaction.test.ts` | `tests/transaction.test.ts:65` | Pass |
 | `F06` | `UC-F06-02` | `US-F06-02-01` | `AC-F06-02-01-02` | `TC-F06-02-01-02-1` | Negative | Từ chối request không còn `PENDING` hoặc sai chủ tin | `tests/transaction.test.ts` | `tests/transaction.test.ts:75` | Pass |
-| `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-01` | `TC-F06-03-01-01-1` | Happy | Buyer xác nhận (giữ `IN_PROGRESS`), lặp lại vẫn `200`, Seller xác nhận → `COMPLETED` | `tests/transaction.test.ts` | `tests/transaction.test.ts:305` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-01` | `TC-F06-03-01-01-1` | Happy | Buyer xác nhận (giữ `IN_PROGRESS`), lặp lại vẫn `200`, Seller xác nhận → `COMPLETED` | `tests/transaction.test.ts` | `tests/transaction.test.ts:372` | Pass |
 | `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-02` | `TC-F06-03-01-02-1` | Negative | Người thứ 3 confirm hoặc confirm lại sau khi đã `COMPLETED` | `tests/transaction.test.ts` | `tests/transaction.test.ts:99` | Pass |
 | `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-02` | `TC-F06-03-01-02-2` | Negative | Từ chối xác nhận giao dịch đã `COMPLETED` | `tests/transaction.test.ts` | `tests/transaction.test.ts:105` | Pass |
 | `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-01` | `TC-F06-03-01-01-2` | Rule | Chỉ bật cờ xác nhận của người mua khi mới có một bên xác nhận | `tests/transaction.test.ts` | `tests/transaction.test.ts:127` | Pass |
@@ -116,12 +116,12 @@
 | `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-01` | `TC-F06-03-01-01-6` | Rule | Nhận biết người bán chưa xác nhận | `tests/transaction.test.ts` | `tests/transaction.test.ts:173` | Pass |
 | `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-01` | `TC-F06-03-01-01-7` | Rule | Xác định listing của giao dịch `PURCHASE` khi hoàn tất | `tests/transaction.test.ts` | `tests/transaction.test.ts:186` | Pass |
 | `F06` | `UC-F06-03` | `US-F06-03-01` | `AC-F06-03-01-01` | `TC-F06-03-01-01-8` | Rule | Kiểm tra buyer là bên tham gia hợp lệ của giao dịch `PURCHASE` đang tiến hành | `tests/transaction.test.ts` | `tests/transaction.test.ts:95` | Pass |
-| `F06` | `UC-F06-03` | `US-F06-03-02` | `AC-F06-03-02-01` | `TC-F06-03-02-01-1` | Happy | Buyer hoặc Seller hủy giao dịch đang `IN_PROGRESS` | `tests/transaction.test.ts` | `tests/transaction.test.ts:340` | Pass |
-| `F06` | `UC-F06-03` | `US-F06-03-02` | `AC-F06-03-02-02` | `TC-F06-03-02-02-1` | Negative | Hủy giao dịch đã `COMPLETED` hoặc người ngoài hủy | `tests/transaction.test.ts` | `tests/transaction.test.ts:370` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-02` | `AC-F06-03-02-01` | `TC-F06-03-02-01-1` | Happy | Buyer hoặc Seller hủy giao dịch đang `IN_PROGRESS` | `tests/transaction.test.ts` | `tests/transaction.test.ts:460` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-02` | `AC-F06-03-02-02` | `TC-F06-03-02-02-1` | Negative | Hủy giao dịch đã `COMPLETED` hoặc người ngoài hủy | `tests/transaction.test.ts` | `tests/transaction.test.ts:508` | Pass |
 | `F06` | `UC-F06-03` | `US-F06-03-03` | `AC-F06-03-03-01` | `TC-F06-03-03-01-1` | Happy | Hai bên xác nhận hoàn tất giao dịch `EXCHANGE` | `tests/transaction.test.ts` | `tests/transaction.test.ts:222` | Pass |
 | `F06` | `UC-F06-03` | `US-F06-03-03` | `AC-F06-03-03-01` | `TC-F06-03-03-01-2` | Rule | Người tham gia được phép thao tác trên giao dịch `EXCHANGE` đang tiến hành | `tests/transaction.test.ts` | `tests/transaction.test.ts:114` | Pass |
 | `F06` | `UC-F06-03` | `US-F06-03-03` | `AC-F06-03-03-01` | `TC-F06-03-03-01-3` | Rule | Xác định trạng thái listing của giao dịch `EXCHANGE` khi hoàn tất | `tests/transaction.test.ts` | `tests/transaction.test.ts:192` | Pass |
-| `F06` | `UC-F06-03` | `US-F06-03-03` | `AC-F06-03-03-02` | `TC-F06-03-03-02-1` | Happy | Một bên hủy giao dịch `EXCHANGE` đang `IN_PROGRESS` | `tests/transaction.test.ts` | `tests/transaction.test.ts:266` | Pass |
+| `F06` | `UC-F06-03` | `US-F06-03-03` | `AC-F06-03-03-02` | `TC-F06-03-03-02-1` | Happy | Một bên hủy giao dịch `EXCHANGE` đang `IN_PROGRESS` | `tests/transaction.test.ts` | `tests/transaction.test.ts:312` | Pass |
 | `F07` | `UC-F07-01` | `US-F07-01-01` | `AC-F07-01-01-01` | `TC-F07-01-01-01-1` | Happy | Validate đề nghị hợp lệ (đổi ngang `cashTopUp = 0` và có tiền bù > 0) | `tests/exchange.test.ts` | `tests/exchange.test.ts:48` | Pass |
 | `F07` | `UC-F07-01` | `US-F07-01-01` | `AC-F07-01-01-02` | `TC-F07-01-01-02-1` | Negative | X === Y hoặc `cashTopUp` âm/số thập phân/vượt Int | `tests/exchange.test.ts` | `tests/exchange.test.ts:59` | Pass |
 | `F07` | `UC-F07-01` | `US-F07-01-01` | `AC-F07-01-01-02` | `TC-F07-01-01-02-2` | Security | X thuộc B hoặc Y không thuộc B | `tests/exchange.test.ts` | `tests/exchange.test.ts:69` | Pass |
@@ -136,14 +136,14 @@
 | `F07` | `UC-F07-02` | `US-F07-02-02` | `AC-F07-02-02-01` | `TC-F07-02-02-01-1` | Happy/Security | Reject/cancel theo quyền, chặn xử lý lại | `tests/exchange.test.ts` | `tests/exchange.test.ts:376` | Pass |
 | `F07` | `UC-F07-03` | `US-F07-03-01` | `AC-F07-03-01-01` | `TC-F07-03-01-01-1` | UI | Render tab, cặp máy, tiền bù, quyền thao tác và danh sách rỗng | `tests/exchange.test.ts` | `tests/exchange.test.ts:395` | Pass |
 | `F07` | `UC-F07-03` | `US-F07-03-01` | `AC-F07-03-01-02` | `TC-F07-03-01-02-1` | UI/API | Modal nhận X và API nạp thiết bị Y theo phiên | `tests/exchange.test.ts` | `tests/exchange.test.ts:423` | Pass |
-| `F08` | `UC-F08-01` | `US-F08-01-01` | `AC-F08-01-01-01` | `TC-F08-01-01-01-1` | Happy | User gửi báo cáo hợp lệ cho tin `ACTIVE` của người khác | `tests/report-admin.test.ts` | *(chưa gắn ID)* |  |
-| `F08` | `UC-F08-01` | `US-F08-01-01` | `AC-F08-01-01-02` | `TC-F08-01-01-02-1` | Security | Tự báo cáo tin của chính mình | `tests/report-admin.test.ts` | *(chưa gắn ID)* |  |
-| `F08` | `UC-F08-01` | `US-F08-01-01` | `AC-F08-01-01-02` | `TC-F08-01-01-02-2` | Negative | Gửi báo cáo lần 2 khi báo cáo đầu trên cùng tin vẫn đang `PENDING` | `tests/report-admin.test.ts` | *(chưa gắn ID)* |  |
-| `F08` | `UC-F08-01` | `US-F08-01-01` | `AC-F08-01-01-03` | `TC-F08-01-01-03-1` | Negative | Guest gửi báo cáo, hoặc `reason` rỗng, hoặc `listingId` không tồn tại | `tests/report-admin.test.ts` | *(chưa gắn ID)* |  |
-| `F08` | `UC-F08-02` | `US-F08-02-01` | `AC-F08-02-01-01` | `TC-F08-02-01-01-1` | Happy | Admin duyệt tin `PENDING → ACTIVE` và từ chối tin `PENDING → REJECTED` | `tests/report-admin.test.ts` | *(chưa gắn ID)* |  |
-| `F08` | `UC-F08-02` | `US-F08-02-01` | `AC-F08-02-01-02` | `TC-F08-02-01-02-1` | Security | User thường gọi API duyệt tin hoặc duyệt tin đã `SOLD` | `tests/report-admin.test.ts` | *(chưa gắn ID)* |  |
-| `F08` | `UC-F08-03` | `US-F08-03-01` | `AC-F08-03-01-01` | `TC-F08-03-01-01-1` | Happy | Admin xử lý `RESOLVED` kèm `rejectListing: true` và `adminNote` trên tin `ACTIVE` | `tests/report-admin.test.ts` | *(chưa gắn ID)* |  |
-| `F08` | `UC-F08-03` | `US-F08-03-01` | `AC-F08-03-01-01` | `TC-F08-03-01-01-2` | Happy | Admin xử lý `DISMISSED` báo cáo không hợp lệ | `tests/report-admin.test.ts` | *(chưa gắn ID)* |  |
-| `F08` | `UC-F08-03` | `US-F08-03-01` | `AC-F08-03-01-02` | `TC-F08-03-01-02-1` | Negative | Xử lý lại báo cáo đã `RESOLVED` hoặc `rejectListing: true` trên tin `SOLD` | `tests/report-admin.test.ts` | *(chưa gắn ID)* |  |
-| `F08` | `UC-F08-04` | `US-F08-04-01` | `AC-F08-04-01-01` | `TC-F08-04-01-01-1` | Happy | Admin khóa rồi mở khóa tài khoản `USER` thường | `tests/report-admin.test.ts` | *(chưa gắn ID)* |  |
-| `F08` | `UC-F08-04` | `US-F08-04-01` | `AC-F08-04-01-02` | `TC-F08-04-01-02-1` | Security | Admin tự khóa mình, khóa Admin khác, hoặc `USER` thường gọi API | `tests/report-admin.test.ts` | *(chưa gắn ID)* |  |
+| `F08` | `UC-F08-01` | `US-F08-01-01` | `AC-F08-01-01-01` | `TC-F08-01-01-01-1` | Happy | User gửi báo cáo hợp lệ cho tin `ACTIVE` của người khác | `tests/report-admin.test.ts` | `tests/report-admin.test.ts:151` | Pass |
+| `F08` | `UC-F08-01` | `US-F08-01-01` | `AC-F08-01-01-02` | `TC-F08-01-01-02-1` | Security | Tự báo cáo tin của chính mình | `tests/report-admin.test.ts` | `tests/report-admin.test.ts:174` | Pass |
+| `F08` | `UC-F08-01` | `US-F08-01-01` | `AC-F08-01-01-02` | `TC-F08-01-01-02-2` | Negative | Gửi báo cáo lần 2 khi báo cáo đầu trên cùng tin vẫn đang `PENDING` | `tests/report-admin.test.ts` | `tests/report-admin.test.ts:189` | Pass |
+| `F08` | `UC-F08-01` | `US-F08-01-01` | `AC-F08-01-01-03` | `TC-F08-01-01-03-1` | Negative | Guest gửi báo cáo, hoặc `reason` rỗng, hoặc `listingId` không tồn tại | `tests/report-admin.test.ts` | `tests/report-admin.test.ts:223` | Pass |
+| `F08` | `UC-F08-02` | `US-F08-02-01` | `AC-F08-02-01-01` | `TC-F08-02-01-01-1` | Happy | Admin duyệt tin `PENDING → ACTIVE` và từ chối tin `PENDING → REJECTED` | `tests/report-admin.test.ts` | `tests/report-admin.test.ts:253` | Pass |
+| `F08` | `UC-F08-02` | `US-F08-02-01` | `AC-F08-02-01-02` | `TC-F08-02-01-02-1` | Security | User thường gọi API duyệt tin hoặc duyệt tin đã `SOLD` | `tests/report-admin.test.ts` | `tests/report-admin.test.ts:279` | Pass |
+| `F08` | `UC-F08-03` | `US-F08-03-01` | `AC-F08-03-01-01` | `TC-F08-03-01-01-1` | Happy | Admin xử lý `RESOLVED` kèm `rejectListing: true` và `adminNote` trên tin `ACTIVE` | `tests/report-admin.test.ts` | `tests/report-admin.test.ts:297` | Pass |
+| `F08` | `UC-F08-03` | `US-F08-03-01` | `AC-F08-03-01-01` | `TC-F08-03-01-01-2` | Happy | Admin xử lý `DISMISSED` báo cáo không hợp lệ | `tests/report-admin.test.ts` | `tests/report-admin.test.ts:337` | Pass |
+| `F08` | `UC-F08-03` | `US-F08-03-01` | `AC-F08-03-01-02` | `TC-F08-03-01-02-1` | Negative | Xử lý lại báo cáo đã `RESOLVED` hoặc `rejectListing: true` trên tin `SOLD` | `tests/report-admin.test.ts` | `tests/report-admin.test.ts:366` | Pass |
+| `F08` | `UC-F08-04` | `US-F08-04-01` | `AC-F08-04-01-01` | `TC-F08-04-01-01-1` | Happy | Admin khóa rồi mở khóa tài khoản `USER` thường | `tests/report-admin.test.ts` | `tests/report-admin.test.ts:425` | Pass |
+| `F08` | `UC-F08-04` | `US-F08-04-01` | `AC-F08-04-01-02` | `TC-F08-04-01-02-1` | Security | Admin tự khóa mình, khóa Admin khác, hoặc `USER` thường gọi API | `tests/report-admin.test.ts` | `tests/report-admin.test.ts:459` | Pass |

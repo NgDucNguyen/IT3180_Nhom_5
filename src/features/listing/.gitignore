@@ -1,2 +1,4 @@
 # Ảnh kiểm thử Sprint 2 giữ local để đính kèm PR, không commit PNG.
 /evidence/sprint-2/*.png
+# Ảnh UI, SVG xuất từ Mermaid và log báo cáo chỉ dùng local/đính kèm PR.
+/evidence/final-report/

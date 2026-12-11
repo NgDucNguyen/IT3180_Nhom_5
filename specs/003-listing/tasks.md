@@ -32,3 +32,27 @@
 - T001–T005 đã hoàn tất; trạng thái Pass của TC và các kiểm tra toàn repository
   đều dựa trên kết quả chạy thực tế sau khi cập nhật bản sửa TV8.
 - Không có `.specify/extensions.yml`, nên không có hook triển khai cần chạy.
+
+## Phase 3: Convergence — Hồ sơ báo cáo TV3
+
+Nguồn: DOC-F03-01–06 trong spec, phần TV3 trang 11–13 của PDF và quy chuẩn
+diagram do người dùng cung cấp. T001–T005 giữ nguyên kết quả Sprint 2.
+
+- [X] **T006** `[DOC-F03-01]` Chuẩn hóa 4 UC trong `docs/srs/module-tv3-listing.md` sang metadata và bảng luồng chính/ngoại lệ 3 cột; đối chiếu mã F03 và quyền SELLER theo code (partial).
+- [X] **T007** `[DOC-F03-02]` Hoàn thiện `docs/srs/overview.md` với actor hierarchy, 4 Use Case Diagram theo cụm PDF, glossary, include/extend có điều kiện và ranh giới hệ thống đúng (missing).
+- [X] **T008** `[DOC-F03-03]` Tổng hợp 34 US F01–F08 và 4 US-SHP-01–04 có AC/nguồn API thật trong `docs/srs/overview.md` (missing).
+- [X] **T009** `[DOC-F03-04]` Vẽ đủ Activity chia làn và Sequence cho UC-F03-01–04 trong SRS TV3, kiểm tra mô hình với route/hàm/state thật (partial).
+- [X] **T010** `[DOC-F03-05]` Đặc tả UI-LST-01–12 trong README feature và kiểm chứng bằng script browser TV3; lưu kết quả/ảnh local, không commit PNG (partial).
+- [X] **T011** `[DOC-F03-06]` Cập nhật mục lục `docs/srs/README.md`, nội dung báo cáo/đóng góp TV3, kiểm chứng Mermaid và chạy check/build/trace; ghi kết quả thật và bàn giao để người dùng tạo PR (partial).
+
+### Kiểm chứng Phase 3 — 2026-12-11
+
+- T006–T011 hoàn tất; bổ sung tài liệu trong vùng TV3 thay cho 3 đường dẫn ngoài vùng được PDF gợi ý.
+- 38 User Stories = 34 US gốc F01–F08 + 4 US Shop có AC và nguồn API thật.
+- 16 diagram = 4 UC tổng/cụm + 1 actor hierarchy + 1 UC F03 + 4 Activity + 4 Sequence + 1 State + 1 Class/Module.
+- Mermaid 10.9.5: 16/16 render Pass; 13 cạnh trạng thái Listing khớp LISTING_TRANSITIONS.
+- Browser UI-LST-01–12: 12/12 Pass trên bản build production local, Edge 158; desktop 1280px/mobile 390px; không pageerror/hydration error.
+- `npm run check`: Pass, 289/289 test trong 12 file (F03: 81/81).
+- `npm run build`: Pass. `node scripts/trace-specs.mjs`: Pass, 77 AC/116 TC, 116/116 TC gắn Vitest; không AC thiếu TC.
+- SVG, 6 ảnh UI và JSON kết quả giữ local tại `src/features/listing/evidence/final-report/`, được ignore.
+- Không sửa schema, dependency, code/test hoặc diagram thuộc owner khác. Người dùng tự tạo PR; không tạo PR hay release tag từ checklist.
