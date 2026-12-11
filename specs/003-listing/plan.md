@@ -55,3 +55,25 @@ Các file nguồn ngoài TV3 giữ nguyên.
 - Lỗi check/build từ module khác được báo lại cùng bằng chứng, không sửa ngoài vùng.
 - Test dùng Prisma singleton, select tường minh và fixture riêng; không reset DB local.
 - Các quy tắc mua/trao đổi, kiểm duyệt Admin và upload ảnh không thuộc thay đổi này.
+
+## Hồ sơ báo cáo bổ sung — 2026-12-11
+
+Thực hiện DOC-F03-01–06 trong spec trước khi người dùng tạo PR:
+
+1. Chuẩn hóa SRS TV3, giữ mã UC-LST/US-LST như alias lịch sử, dùng UC-F03/US-F03
+   làm định danh truy vết chính. Vẽ UC, bốn Activity, bốn Sequence và biểu đồ
+   trạng thái/thiết kế cục bộ để đối chiếu với code; không sửa mô hình của TV2.
+2. Trong `overview.md`, tổng hợp 34 US thật từ 8 spec và 4 US Shop đọc từ API;
+   thêm glossary, actor hierarchy và bốn sơ đồ UC theo các cụm của PDF.
+3. Trong `README.md` SRS, lập mục lục 8 module, đường dẫn đặc tả và chỉ dẫn dùng
+   nội dung cho báo cáo; phân biệt hoàn thành TV3 với các đầu ra chung của nhóm.
+4. Đặc tả 12 ca UI trong README feature; kiểm chứng bằng script browser riêng
+   ở feature TV3. Chỉ tạo/xóa fixture của script, không reset/seed lại DB.
+5. Render Mermaid bằng công cụ tạm ngoài dependencies repo. Xuất SVG và ảnh UI
+   trong `src/features/listing/evidence/final-report/`, được ignore; không commit
+   ảnh. Kiểm tra UC–Activity–Sequence–hàm/API và ghi kết quả thực tế.
+6. Chạy `npm run check`, `npm run build`, `node scripts/trace-specs.mjs`, cập nhật
+   task và bàn giao nội dung để người dùng tự tạo PR trên GitHub.
+
+Template ảnh/schema trong tài liệu đính kèm là hướng dẫn trình bày, không phải
+quyền thêm `ListingImage`, thay `imagesJson`, đổi dependency hoặc sửa file ngoài TV3.

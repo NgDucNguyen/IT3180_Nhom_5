@@ -3,9 +3,9 @@
 - **Feature ID**: `F03`
 - **Feature Folder**: `specs/003-listing/`
 - **Owner**: TV3 (BA Lead — Listing Owner)
-- **Status**: Implemented (Sprint 2 — T001–T005 complete; check/build/trace pass)
+- **Status**: Implemented (Sprint 2 and final-report tasks T001-T011 complete; check/build/trace/UI/diagrams pass)
 - **Created**: 2026-11-30
-- **Updated**: 2026-12-08
+- **Updated**: 2026-12-11
 - **Legacy SRS**: `docs/srs/module-tv3-listing.md`
 
 ---
@@ -173,3 +173,23 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 Các TC hồi quy bổ sung nằm trong bảng của từng Use Case phía trên. Vị trí test
 thực tế được sinh lại bằng `node scripts/trace-specs.mjs`; truy xuất riêng F03 bằng
 `node scripts/trace-specs.mjs --feature F03`.
+
+## 5. Hồ sơ hoàn thiện báo cáo — ngày 2026-12-11
+
+Nguồn đối chiếu: phần TV3 trong `to_complete_project.pdf` (trang 11–13) và
+`diagram-standards.md` do người dùng cung cấp. Đây là yêu cầu bổ sung tài liệu,
+không mở rộng nghiệp vụ, schema hoặc phân vùng ghi trong AGENTS.md.
+
+| Mã đầu ra | Nội dung và tiêu chí hoàn thành | Vị trí trong vùng TV3 |
+|---|---|---|
+| DOC-F03-01 | Bốn UC có metadata, luồng chính/ngoại lệ 3 cột, ánh xạ UC-LST cũ sang UC-F03; quyền tạo tin SELLER khớp code | `docs/srs/module-tv3-listing.md` |
+| DOC-F03-02 | Bốn Use Case Diagram tổng quan/cụm nghiệp vụ có Shop, Cart, include/extend đúng nghĩa; phân biệt vai trò USER/SELLER/ADMIN, Guest và actor trừu tượng; có glossary | `docs/srs/overview.md` |
+| DOC-F03-03 | Tổng hợp đúng 34 US F01–F08 hiện có, dẫn đến AC gốc; bổ sung 4 US-SHP-01–04 và tiêu chí chấp nhận dựa trên API Shop thật | `docs/srs/overview.md` |
+| DOC-F03-04 | Có Activity chia làn và Sequence luồng chính/nhánh lỗi cho từng UC F03, caption đánh số, guard; tên hàm/route và trạng thái đối chiếu nguồn thật | `docs/srs/module-tv3-listing.md` |
+| DOC-F03-05 | Đặc tả UI-LST-01–12 cho create/seller/my-listings, kiểm chứng trên browser bằng fixture riêng, có kết quả thật và bằng chứng local | `src/features/listing/README.md`, script/evidence trong `src/features/listing/` |
+| DOC-F03-06 | Mục lục SRS đủ 8 module, tóm tắt đóng góp TV3 và nội dung dùng cho báo cáo/PR; kiểm tra Mermaid và chạy check/build/trace sau hoàn thiện | `docs/srs/README.md`, `src/features/listing/README.md`, `specs/003-listing/tasks.md` |
+
+Các tên file ngoài vùng TV3 được đề xuất trong PDF (`docs/srs/user-stories.md`,
+`docs/diagrams/use-case-diagram.md`, `docs/testing/ui-listing.md`) được thay bằng
+các vị trí tương ứng ở bảng trên. Không sửa tài liệu/module của owner khác,
+không tự tạo PR hoặc gắn tag phát hành. PNG/SVG và kết quả QA sinh ra giữ local.
