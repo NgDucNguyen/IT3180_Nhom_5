@@ -8,7 +8,8 @@ import { POST as login } from "@/app/api/auth/login/route";
 import { POST as logout } from "@/app/api/auth/logout/route";
 import { GET as me, PATCH as updateProfile } from "@/app/api/auth/me/route";
 import { AUTH_COOKIE_NAME, createSessionToken, verifySessionToken, requireAdmin } from "@/lib/auth";
-import { ROLES, USER_STATUS } from "@/lib/constants";
+import { CONDITION, LISTING_STATUS, ROLES, TRANSACTION_STATUS, TRANSACTION_TYPE, USER_STATUS } from "@/lib/constants";
+import { getProfileStats } from "@/features/auth/profile-stats";
 import { readAuthInput } from "@/features/auth/validation";
 
 const email = `tv1-${randomUUID()}@example.test`;
@@ -31,6 +32,82 @@ afterAll(async () => {
   await prisma.user.deleteMany({ where: { id: { in: createdIds } } });
   if (previousSecret === undefined) delete process.env.JWT_SECRET;
   else process.env.JWT_SECRET = previousSecret;
+});
+
+describe("Thống kê hồ sơ cá nhân", () => {
+  it("đếm tin đang bán và giao dịch đã hoàn tất của đúng tài khoản", async () => {
+    const suffix = randomUUID();
+    const [owner, other] = await Promise.all(["owner", "other"].map((name) =>
+      prisma.user.create({
+        data: { email: `${name}-${suffix}@example.test`, fullName: name, passwordHash: "fixture-hash" },
+        select: { id: true },
+      }),
+    ));
+    createdIds.push(owner.id, other.id);
+    const category = await prisma.category.create({
+      data: { name: "Thiết bị kiểm thử", slug: suffix },
+      select: { id: true },
+    });
+
+    try {
+      const listingData = {
+        categoryId: category.id, title: "Thiết bị kiểm thử", description: "Thống kê hồ sơ",
+        price: 1000, condition: CONDITION.GOOD,
+      };
+      const [ownerListing, otherListing] = await prisma.$transaction([
+        prisma.listing.create({
+          data: { ...listingData, sellerId: owner.id, status: LISTING_STATUS.ACTIVE },
+          select: { id: true },
+        }),
+        prisma.listing.create({
+          data: { ...listingData, sellerId: other.id, status: LISTING_STATUS.ACTIVE },
+          select: { id: true },
+        }),
+        prisma.listing.create({
+          data: { ...listingData, sellerId: owner.id, status: LISTING_STATUS.HIDDEN },
+          select: { id: true },
+        }),
+      ]);
+      await prisma.transaction.createMany({
+        data: [
+          { listingId: otherListing.id, buyerId: owner.id, sellerId: other.id,
+            type: TRANSACTION_TYPE.PURCHASE, status: TRANSACTION_STATUS.COMPLETED },
+          { listingId: ownerListing.id, buyerId: other.id, sellerId: owner.id,
+            type: TRANSACTION_TYPE.PURCHASE, status: TRANSACTION_STATUS.COMPLETED },
+          { listingId: ownerListing.id, buyerId: other.id, sellerId: owner.id,
+            type: TRANSACTION_TYPE.PURCHASE, status: TRANSACTION_STATUS.COMPLETED },
+          { listingId: otherListing.id, buyerId: owner.id, sellerId: other.id,
+            type: TRANSACTION_TYPE.PURCHASE, status: TRANSACTION_STATUS.IN_PROGRESS },
+          { listingId: otherListing.id, buyerId: owner.id, sellerId: other.id,
+            type: TRANSACTION_TYPE.PURCHASE, status: TRANSACTION_STATUS.CANCELLED },
+          { listingId: ownerListing.id, secondaryListingId: otherListing.id,
+            buyerId: other.id, sellerId: owner.id,
+            type: TRANSACTION_TYPE.EXCHANGE, status: TRANSACTION_STATUS.COMPLETED },
+        ],
+      });
+      await expect(getProfileStats(owner.id)).resolves.toEqual({
+        activeListings: 1, completedPurchases: 1, completedExchanges: 1,
+      });
+      await expect(getProfileStats(other.id)).resolves.toEqual({
+        activeListings: 1, completedPurchases: 2, completedExchanges: 1,
+      });
+    } finally {
+      await prisma.transaction.deleteMany({ where: { listing: { categoryId: category.id } } });
+      await prisma.listing.deleteMany({ where: { categoryId: category.id } });
+      await prisma.category.delete({ where: { id: category.id } });
+    }
+  });
+
+  it("trả về số 0 khi tài khoản chưa có hoạt động", async () => {
+    const account = await prisma.user.create({
+      data: { email: `empty-${randomUUID()}@example.test`, fullName: "Tài khoản mới", passwordHash: "fixture-hash" },
+      select: { id: true },
+    });
+    createdIds.push(account.id);
+    await expect(getProfileStats(account.id)).resolves.toEqual({
+      activeListings: 0, completedPurchases: 0, completedExchanges: 0,
+    });
+  });
 });
 
 describe.sequential("PATCH /api/auth/me — Hồ sơ cá nhân", () => {
