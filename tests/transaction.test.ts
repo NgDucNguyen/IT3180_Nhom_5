@@ -221,14 +221,26 @@ describe("Transaction service cho giao dịch EXCHANGE", () => {
 
   it("TC-F06-03-03-01-1 [AC-F06-03-03-01]: hoàn tất EXCHANGE và chuyển đồng thời cả hai listing sang EXCHANGED", async () => {
     const listingUpdate = vi
-      .spyOn(prisma.listing, "update")
-      .mockResolvedValue({} as never);
+      .spyOn(prisma.listing, "updateMany")
+      .mockResolvedValue({ count: 1 });
     const transactionUpdate = vi
-      .spyOn(prisma.transaction, "update")
-      .mockResolvedValue({} as never);
-    vi.spyOn(prisma.transaction, "findUnique").mockResolvedValue(
-      exchangeTransaction as never,
-    );
+      .spyOn(prisma.transaction, "updateMany")
+      .mockResolvedValueOnce({ count: 0 })
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 1 });
+    vi
+      .spyOn(prisma.transaction, "findUnique")
+      .mockResolvedValueOnce(
+        { ...exchangeTransaction, sellerConfirmed: true } as never,
+      )
+      .mockResolvedValueOnce(
+        {
+          ...exchangeTransaction,
+          sellerConfirmed: true,
+          status: TRANSACTION_STATUS.COMPLETED,
+          completedAt: new Date(),
+        } as never,
+      );
     const prismaTransaction = vi
       .spyOn(prisma, "$transaction")
       .mockImplementation(async (callback) => callback(prisma));
@@ -236,27 +248,61 @@ describe("Transaction service cho giao dịch EXCHANGE", () => {
     await confirmTransaction("seller-1", exchangeTransaction.id);
 
     expect(prismaTransaction).toHaveBeenCalledOnce();
+    expect(transactionUpdate).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: {
+          id: exchangeTransaction.id,
+          buyerId: "seller-1",
+          status: TRANSACTION_STATUS.IN_PROGRESS,
+          buyerConfirmed: false,
+        },
+        data: { buyerConfirmed: true },
+      }),
+    );
+    expect(transactionUpdate).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        where: {
+          id: exchangeTransaction.id,
+          sellerId: "seller-1",
+          status: TRANSACTION_STATUS.IN_PROGRESS,
+          sellerConfirmed: false,
+        },
+        data: { sellerConfirmed: true },
+      }),
+    );
     expect(listingUpdate).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({
-        where: { id: "listing-x" },
+        where: {
+          id: "listing-x",
+          status: LISTING_STATUS.IN_TRANSACTION,
+        },
         data: { status: LISTING_STATUS.EXCHANGED },
       }),
     );
     expect(listingUpdate).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
-        where: { id: "listing-y" },
+        where: {
+          id: "listing-y",
+          status: LISTING_STATUS.IN_TRANSACTION,
+        },
         data: { status: LISTING_STATUS.EXCHANGED },
       }),
     );
-    expect(transactionUpdate).toHaveBeenCalledWith(
+    expect(transactionUpdate).toHaveBeenNthCalledWith(
+      3,
       expect.objectContaining({
-        where: { id: exchangeTransaction.id },
-        data: expect.objectContaining({
-          status: TRANSACTION_STATUS.COMPLETED,
+        where: {
+          id: exchangeTransaction.id,
+          status: TRANSACTION_STATUS.IN_PROGRESS,
           buyerConfirmed: true,
           sellerConfirmed: true,
+        },
+        data: expect.objectContaining({
+          status: TRANSACTION_STATUS.COMPLETED,
           completedAt: expect.any(Date),
         }),
       }),
@@ -265,14 +311,25 @@ describe("Transaction service cho giao dịch EXCHANGE", () => {
 
   it("TC-F06-03-03-02-1 [AC-F06-03-03-02]: hủy EXCHANGE và mở khóa đồng thời cả hai listing về ACTIVE", async () => {
     const listingUpdate = vi
-      .spyOn(prisma.listing, "update")
-      .mockResolvedValue({} as never);
+      .spyOn(prisma.listing, "updateMany")
+      .mockResolvedValue({ count: 1 });
     const transactionUpdate = vi
-      .spyOn(prisma.transaction, "update")
-      .mockResolvedValue({} as never);
-    vi.spyOn(prisma.transaction, "findUnique").mockResolvedValue(
-      exchangeTransaction as never,
-    );
+      .spyOn(prisma.transaction, "updateMany")
+      .mockResolvedValue({ count: 1 });
+    vi
+      .spyOn(prisma.transaction, "findUnique")
+      .mockResolvedValueOnce(
+        {
+          ...exchangeTransaction,
+          status: TRANSACTION_STATUS.CANCELLED,
+        } as never,
+      )
+      .mockResolvedValueOnce(
+        {
+          ...exchangeTransaction,
+          status: TRANSACTION_STATUS.CANCELLED,
+        } as never,
+      );
     const prismaTransaction = vi
       .spyOn(prisma, "$transaction")
       .mockImplementation(async (callback) => callback(prisma));
@@ -280,38 +337,60 @@ describe("Transaction service cho giao dịch EXCHANGE", () => {
     await cancelTransaction("buyer-1", exchangeTransaction.id);
 
     expect(prismaTransaction).toHaveBeenCalledOnce();
+    expect(transactionUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: exchangeTransaction.id,
+          status: TRANSACTION_STATUS.IN_PROGRESS,
+          OR: [{ buyerId: "buyer-1" }, { sellerId: "buyer-1" }],
+        },
+        data: { status: TRANSACTION_STATUS.CANCELLED },
+      }),
+    );
     expect(listingUpdate).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({
-        where: { id: "listing-x" },
+        where: {
+          id: "listing-x",
+          status: LISTING_STATUS.IN_TRANSACTION,
+        },
         data: { status: LISTING_STATUS.ACTIVE },
       }),
     );
     expect(listingUpdate).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
-        where: { id: "listing-y" },
+        where: {
+          id: "listing-y",
+          status: LISTING_STATUS.IN_TRANSACTION,
+        },
         data: { status: LISTING_STATUS.ACTIVE },
-      }),
-    );
-    expect(transactionUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: exchangeTransaction.id },
-        data: { status: TRANSACTION_STATUS.CANCELLED },
       }),
     );
   });
 
   it("TC-F06-03-01-01-1 [AC-F06-03-01-01]: buyer và seller xác nhận PURCHASE để hoàn tất và chuyển listing sang SOLD", async () => {
     const listingUpdate = vi
-      .spyOn(prisma.listing, "update")
-      .mockResolvedValue({} as never);
+      .spyOn(prisma.listing, "updateMany")
+      .mockResolvedValue({ count: 1 });
     const transactionUpdate = vi
-      .spyOn(prisma.transaction, "update")
-      .mockResolvedValue({} as never);
-    vi.spyOn(prisma.transaction, "findUnique").mockResolvedValue(
-      purchaseTransaction as never,
-    );
+      .spyOn(prisma.transaction, "updateMany")
+      .mockResolvedValueOnce({ count: 0 })
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 1 });
+    vi
+      .spyOn(prisma.transaction, "findUnique")
+      .mockResolvedValueOnce(
+        { ...purchaseTransaction, sellerConfirmed: true } as never,
+      )
+      .mockResolvedValueOnce(
+        {
+          ...purchaseTransaction,
+          sellerConfirmed: true,
+          status: TRANSACTION_STATUS.COMPLETED,
+          completedAt: new Date(),
+        } as never,
+      );
     vi
       .spyOn(prisma, "$transaction")
       .mockImplementation(async (callback) => callback(prisma));
@@ -320,33 +399,85 @@ describe("Transaction service cho giao dịch EXCHANGE", () => {
 
     expect(listingUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "listing-x" },
+        where: {
+          id: "listing-x",
+          status: LISTING_STATUS.IN_TRANSACTION,
+        },
         data: { status: LISTING_STATUS.SOLD },
       }),
     );
-    expect(transactionUpdate).toHaveBeenCalledWith(
+    expect(transactionUpdate).toHaveBeenNthCalledWith(
+      3,
       expect.objectContaining({
-        where: { id: purchaseTransaction.id },
-        data: expect.objectContaining({
-          status: TRANSACTION_STATUS.COMPLETED,
+        where: {
+          id: purchaseTransaction.id,
+          status: TRANSACTION_STATUS.IN_PROGRESS,
           buyerConfirmed: true,
           sellerConfirmed: true,
+        },
+        data: expect.objectContaining({
+          status: TRANSACTION_STATUS.COMPLETED,
           completedAt: expect.any(Date),
         }),
       }),
     );
   });
 
-  it("TC-F06-03-02-01-1 [AC-F06-03-02-01]: hủy PURCHASE đang IN_PROGRESS và mở listing lại ACTIVE", async () => {
+  it("TC-F06-03-01-01-5 [AC-F06-03-01-01]: xác nhận lặp giữ nguyên trạng thái hiện tại", async () => {
     const listingUpdate = vi
-      .spyOn(prisma.listing, "update")
-      .mockResolvedValue({} as never);
+      .spyOn(prisma.listing, "updateMany")
+      .mockResolvedValue({ count: 1 });
     const transactionUpdate = vi
-      .spyOn(prisma.transaction, "update")
-      .mockResolvedValue({} as never);
+      .spyOn(prisma.transaction, "updateMany")
+      .mockResolvedValue({ count: 0 });
     vi.spyOn(prisma.transaction, "findUnique").mockResolvedValue(
       purchaseTransaction as never,
     );
+    vi
+      .spyOn(prisma, "$transaction")
+      .mockImplementation(async (callback) => callback(prisma));
+
+    await expect(
+      confirmTransaction("buyer-1", purchaseTransaction.id),
+    ).resolves.toEqual(purchaseTransaction);
+
+    expect(transactionUpdate).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: {
+          id: purchaseTransaction.id,
+          buyerId: "buyer-1",
+          status: TRANSACTION_STATUS.IN_PROGRESS,
+          buyerConfirmed: false,
+        },
+        data: { buyerConfirmed: true },
+      }),
+    );
+    expect(transactionUpdate).toHaveBeenCalledTimes(2);
+    expect(listingUpdate).not.toHaveBeenCalled();
+  });
+
+  it("TC-F06-03-02-01-1 [AC-F06-03-02-01]: hủy PURCHASE đang IN_PROGRESS và mở listing lại ACTIVE", async () => {
+    const listingUpdate = vi
+      .spyOn(prisma.listing, "updateMany")
+      .mockResolvedValue({ count: 1 });
+    const transactionUpdate = vi
+      .spyOn(prisma.transaction, "updateMany")
+      .mockResolvedValue({ count: 1 });
+    vi
+      .spyOn(prisma.transaction, "findUnique")
+      .mockResolvedValueOnce(
+        {
+          ...purchaseTransaction,
+          status: TRANSACTION_STATUS.CANCELLED,
+        } as never,
+      )
+      .mockResolvedValueOnce(
+        {
+          ...purchaseTransaction,
+          status: TRANSACTION_STATUS.CANCELLED,
+        } as never,
+      );
     vi
       .spyOn(prisma, "$transaction")
       .mockImplementation(async (callback) => callback(prisma));
@@ -355,13 +486,20 @@ describe("Transaction service cho giao dịch EXCHANGE", () => {
 
     expect(listingUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "listing-x" },
+        where: {
+          id: "listing-x",
+          status: LISTING_STATUS.IN_TRANSACTION,
+        },
         data: { status: LISTING_STATUS.ACTIVE },
       }),
     );
     expect(transactionUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: purchaseTransaction.id },
+        where: {
+          id: purchaseTransaction.id,
+          status: TRANSACTION_STATUS.IN_PROGRESS,
+          OR: [{ buyerId: "buyer-1" }, { sellerId: "buyer-1" }],
+        },
         data: { status: TRANSACTION_STATUS.CANCELLED },
       }),
     );
@@ -369,11 +507,11 @@ describe("Transaction service cho giao dịch EXCHANGE", () => {
 
   it("TC-F06-03-02-02-1 [AC-F06-03-02-02]: từ chối người ngoài giao dịch khi hủy PURCHASE", async () => {
     const listingUpdate = vi
-      .spyOn(prisma.listing, "update")
-      .mockResolvedValue({} as never);
+      .spyOn(prisma.listing, "updateMany")
+      .mockResolvedValue({ count: 1 });
     const transactionUpdate = vi
-      .spyOn(prisma.transaction, "update")
-      .mockResolvedValue({} as never);
+      .spyOn(prisma.transaction, "updateMany")
+      .mockResolvedValue({ count: 0 });
     vi.spyOn(prisma.transaction, "findUnique").mockResolvedValue(
       purchaseTransaction as never,
     );
@@ -385,6 +523,6 @@ describe("Transaction service cho giao dịch EXCHANGE", () => {
       cancelTransaction("stranger", purchaseTransaction.id),
     ).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
     expect(listingUpdate).not.toHaveBeenCalled();
-    expect(transactionUpdate).not.toHaveBeenCalled();
+    expect(transactionUpdate).toHaveBeenCalledOnce();
   });
 });

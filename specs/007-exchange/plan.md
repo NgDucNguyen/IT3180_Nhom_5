@@ -1,8 +1,8 @@
-# Kế hoạch kỹ thuật F07 — TV7 Sprint 2
+# Kế hoạch kỹ thuật F07 — TV7
 
 ## Phạm vi thực hiện
 
-Thực hiện T001–T008: API, giao diện quản lý và modal gửi đề nghị, test và truy vết.
+T001–T008 đã được thực hiện trong Sprint 2 và merge vào main qua PR #10. Sprint 3 rà soát đặc tả, biểu đồ, hồ sơ kiểm thử và kết quả truy vết trên nhánh feat/tv7-final-deliverables.
 
 ## Kiến trúc
 
@@ -44,7 +44,7 @@ Thực hiện T001–T008: API, giao diện quản lý và modal gửi đề ngh
   gửi POST, báo lỗi và cập nhật danh sách; tái sử dụng Modal/Select/Input/Textarea.
 - /exchanges cung cấp bộ chọn tối đa 50 tin ACTIVE nhận trao đổi mới nhất
   của người khác; liên kết Khám phá để xem thêm. /exchange dùng cùng trang.
-- Không sửa ListingActionSlots của TV4; component TV7 sẵn sàng để TV4 import.
+- Trang chi tiết tin dùng modal ở Slot 2 trong ListingActionSlots. Trang /exchanges dùng ExchangeOfferModal qua ExchangesWorkspace.
 - Test render server kiểm tra nội dung/quyền; test API kiểm tra danh sách Y.
 - Đã thử trình duyệt Edge headless: tạo, hủy, từ chối, chấp nhận qua alias,
   không có Y; kiểm tra dữ liệu khóa hai tin và chụp ảnh desktop/mobile.
@@ -60,3 +60,14 @@ Mỗi test có TC-F07 và AC-F07 tương ứng trong spec.
 
 Chạy npm run check, npm run build và node scripts/trace-specs.mjs.
 Chỉ đánh Pass các TC đã có bằng chứng chạy thành công.
+
+## Kết quả xác minh Sprint 3
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `npm.cmd run check` | TypeScript đạt. 12/12 file và 277/277 lượt test đạt với bản sao SQLite cục bộ. |
+| `npm.cmd run test -- tests/exchange.test.ts` | 39/39 lượt test F07 đạt. |
+| `node scripts/trace-specs.mjs --feature F07` | 14/14 mã TC được gắn với Vitest. |
+| Kiểm thử UI thủ công | Có 10 ca và hai ảnh minh họa sẵn có. Chưa chạy lại các ca thủ công trong đợt này. |
+
+Chi tiết truy vết ở [spec.md](spec.md), trạng thái đầu việc ở [tasks.md](tasks.md).

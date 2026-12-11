@@ -1,33 +1,53 @@
-# Đặc tả Phân hệ Quản trị & Báo cáo vi phạm (Admin & Report)
-**Thành viên phụ trách:** Thành viên 8 (TV8)
+# Đặc tả Yêu cầu Phần mềm (SRS) — Phân hệ F08: Báo cáo Vi phạm & Quản trị Admin
+
+- **Mã phân hệ**: `F08`
+- **Tài liệu liên kết**: [specs/008-admin-report/spec.md](../../specs/008-admin-report/spec.md) · [docs/srs/test-plan.md](test-plan.md) · [specs/traceability-matrix.md](../../specs/traceability-matrix.md)
+- **Người phụ trách**: Thành viên 8 (`TV8` — QA / Test Lead & Report/Admin Owner)
+- **Trạng thái**: Hoàn thành 100% (`11/11` Test Cases Pass)
 
 ---
 
-## 1. Tổng quan phân hệ
-Phân hệ này cung cấp công cụ cho Quản trị viên (Admin) để kiểm soát chất lượng nội dung trên sàn, xử lý các phản hồi vi phạm từ người dùng, quản lý trạng thái tài khoản và duyệt tin đăng mới.
+## 1. Mục tiêu & Phạm vi phân hệ
 
-## 2. Chi tiết Use Case
+Phân hệ **Báo cáo vi phạm & Quản trị Admin (`F08`)** đảm bảo tính minh bạch, an toàn nội dung và tuân thủ quy tắc nghiệp vụ trên sàn giao dịch đồ điện tử cũ **ElectroSwap C2C**:
 
-### UC-REP-01: Người dùng gửi báo cáo vi phạm
-- **Mô tả:** Cho phép người dùng gửi khiếu nại/báo cáo đối với một tin đăng vi phạm quy định.
-- **API Endpoint:** `POST /api/reports`
-- **Ràng buộc nghiệp vụ:**
-  - Người dùng không được phép tự báo cáo tin đăng do chính mình tạo ra.
-  - Hệ thống chặn báo cáo trùng lặp nếu đã tồn tại một báo cáo ở trạng thái `PENDING` từ cùng một người cho cùng một tin đăng đó.
+- Cho phép người dùng đã đăng nhập gửi báo cáo vi phạm đối với các tin đăng nghi ngờ lừa đảo, sai sự thật hoặc vi phạm quy định (ngăn chặn tự báo cáo tin của chính mình và chống spam gửi trùng báo cáo `PENDING`).
+- Cung cấp bảng điều khiển quản trị tập trung tại `/admin` cho phép Quản trị viên (`ADMIN`) duyệt hoặc từ chối tin đăng chờ kiểm duyệt (`PENDING`), xử lý các báo cáo vi phạm (`RESOLVED` kèm tùy chọn gỡ tin vi phạm trong cùng giao dịch, hoặc `DISMISSED`), và khóa/mở khóa tài khoản người dùng (`USER` / `SELLER`).
+- Mọi thao tác quản trị đều được bảo vệ nghiêm ngặt phía máy chủ thông qua hàm kiểm tra phân quyền `requireAdmin(request)` và chống giả mạo nguồn gốc yêu cầu `assertSameOrigin(request)`.
 
-### UC-ADM-01: Admin duyệt hoặc từ chối tin đăng mới
-- **Mô tả:** Admin xem danh sách tin đăng đang chờ duyệt (`PENDING`) và thực hiện duyệt xuất bản hoặc từ chối.
-- **API Endpoint:** 
-  - `GET /api/admin/listings` (Lọc danh sách tin chờ duyệt)
-  - `PATCH /api/admin/listings/[id]/approve` (Chuyển `PENDING` -> `ACTIVE`)
-  - `PATCH /api/admin/listings/[id]/reject` (Chuyển `PENDING` -> `REJECTED`)
+---
 
-### UC-ADM-02: Admin xử lý báo cáo vi phạm
-- **Mô tả:** Admin xem danh sách báo cáo, cập nhật trạng thái xử lý kèm theo ghi chú (`adminNote`).
-- **API Endpoint:** `GET /api/reports` & `PATCH /api/reports/[id]`
-- **Trạng thái hỗ trợ:** `RESOLVED` (Đã giải quyết, có thể ẩn tin vi phạm) hoặc `DISMISSED` (Bác bỏ báo cáo).
+## 2. Tác nhân (Actors) & Biểu đồ Use Case
 
-### UC-ADM-03: Admin quản lý tài khoản người dùng
-- **Mô tả:** Admin xem danh sách thành viên và thực hiện khóa hoặc mở khóa tài khoản khi có vi phạm.
-- **API Endpoint:** `GET /api/admin/users` & `PATCH /api/admin/users/[id]/status`
-- **Trạng thái tài khoản:** Chuyển đổi qua lại giữa `ACTIVE` và `LOCKED`.
+### 2.1. Danh sách Tác nhân
+
+| Tác nhân | Loại | Vai trò & Quyền hạn trong phân hệ F08 |
+|---|---|---|
+| `Người dùng đã đăng nhập` | Tác nhân chính | Tài khoản có `role` là `USER` hoặc `SELLER` ở trạng thái `ACTIVE`; được quyền gửi báo cáo vi phạm cho tin đăng của người khác (`UC-REP-01`). |
+| `Quản trị viên` | Tác nhân chính | Tài khoản có `role = "ADMIN"` ở trạng thái `ACTIVE`; được quyền duyệt/từ chối tin đăng (`UC-ADM-01`), xử lý báo cáo vi phạm (`UC-ADM-02`) và khóa/mở khóa tài khoản người dùng (`UC-ADM-03`). |
+
+### 2.2. Sơ đồ Use Case phân hệ F08
+
+```mermaid
+flowchart LR
+    User(("Người dùng đã đăng nhập"))
+    Admin(("Quản trị viên"))
+
+    subgraph Boundary["Hệ thống ElectroSwap C2C — Phân hệ F08"]
+        UC1(["UC-REP-01: Báo cáo tin đăng vi phạm"])
+        UC2(["UC-ADM-01: Duyệt / Từ chối tin đăng chờ duyệt"])
+        UC3(["UC-ADM-02: Xử lý báo cáo vi phạm"])
+        UC4(["UC-ADM-03: Khóa / Mở khóa tài khoản người dùng"])
+        UC_Reject(["Gỡ tin đăng vi phạm (REJECTED)"])
+        UC_Auth(["Xác thực & Kiểm tra quyền Admin"])
+    end
+
+    User --> UC1
+    Admin --> UC2
+    Admin --> UC3
+    Admin --> UC4
+
+    UC_Reject -. "<<extend>> [rejectListing = true]" .-> UC3
+    UC2 -. "<<include>>" .-> UC_Auth
+    UC3 -. "<<include>>" .-> UC_Auth
+    UC4 -. "<<include>>" .-> UC_Auth

@@ -3,7 +3,7 @@
 - **Feature ID**: `F07`
 - **Feature Folder**: `specs/007-exchange/`
 - **Owner**: TV7 (BA/Designer — Exchange Owner)
-- **Status**: Implemented — Phase 1–4 hoàn thành trên nhánh TV7; chờ review và merge.
+- **Status**: Implemented — API, giao diện và test Sprint 2 đã merge vào main qua PR #10. Hồ sơ rà soát Sprint 3 nằm trong PR #18.
 - **Created**: 2026-11-30
 - **Legacy SRS**: `docs/srs/module-tv7-exchange.md`
 
@@ -115,7 +115,7 @@ Cho phép người đề nghị B chọn thiết bị Y của mình để đề 
 - **API Endpoints**: `POST/GET /api/exchange-offers`, `POST /api/exchange-offers/[id]/accept|reject|cancel`; giữ PATCH cho giao diện hiện có.
 - GET dùng `box=sent|received|all` (mặc định sent), `page=1&limit=20`; dữ liệu riêng tư dùng `Cache-Control: no-store`. `includeOwn=true` vẫn trả `ownListings` cho Action Slot hiện có.
 - Helper thực tế: `assertExchangeOfferTransition` và `assertListingTransition`; không có helper tên `assertRequestTransition`.
-- **UI Routes**: `/exchanges`, `/exchange`.
+- **UI Routes**: `/exchanges`, `/exchange`. Trang chi tiết tin `/listings/[id]` có modal trao đổi tại Slot 2.
 
 ---
 
@@ -125,8 +125,8 @@ Cho phép người đề nghị B chọn thiết bị Y của mình để đề 
 |---|---|---|---|---|---|---|
 | `F07` | `UC-F07-01` | `US-F07-01-01` | `AC-F07-01-01-01` | `TC-F07-01-01-01-1` | `src/features/exchange/validation.ts` | `tests/exchange.test.ts` |
 | `F07` | `UC-F07-01` | `US-F07-01-01` | `AC-F07-01-01-02` | `TC-F07-01-01-02-1`, `TC-F07-01-01-02-2`, `TC-F07-01-01-02-3` | `src/features/exchange/validation.ts` | `tests/exchange.test.ts` |
-| `F07` | `UC-F07-02` | `US-F07-02-01` | `AC-F07-02-01-01` | `TC-F07-02-01-01-1` | `src/app/api/exchange-offers/` (Sprint 2) | `tests/exchange.test.ts` |
-| `F07` | `UC-F07-02` | `US-F07-02-01` | `AC-F07-02-01-02` | `TC-F07-02-01-02-1` | `src/app/api/exchange-offers/` (Sprint 2) | `tests/exchange.test.ts` |
+| `F07` | `UC-F07-02` | `US-F07-02-01` | `AC-F07-02-01-01` | `TC-F07-02-01-01-1`, `TC-F07-02-01-01-2` | `src/features/exchange/service.ts` | `tests/exchange.test.ts` |
+| `F07` | `UC-F07-02` | `US-F07-02-01` | `AC-F07-02-01-02` | `TC-F07-02-01-02-1`, `TC-F07-02-01-02-2` | `src/features/exchange/service.ts` | `tests/exchange.test.ts` |
 | `F07` | `UC-F07-01` | `US-F07-01-02` | `AC-F07-01-02-01` | `TC-F07-01-02-01-1`, `TC-F07-01-02-01-2` | `src/app/api/exchange-offers/route.ts` | `tests/exchange.test.ts` |
 | `F07` | `UC-F07-01` | `US-F07-01-02` | `AC-F07-01-02-02` | `TC-F07-01-02-02-1` | `src/app/api/exchange-offers/route.ts` | `tests/exchange.test.ts` |
 | `F07` | `UC-F07-02` | `US-F07-02-02` | `AC-F07-02-02-01` | `TC-F07-02-02-01-1` | `src/features/exchange/service.ts` | `tests/exchange.test.ts` |
@@ -146,3 +146,10 @@ Cho phép người đề nghị B chọn thiết bị Y của mình để đề 
   trên trình duyệt, không mô tả test render là kiểm thử tương tác.
 - Modal nhận targetListing qua props, sẵn sàng để TV4 import vào Action Slot;
   giữ nguyên slot đang hoạt động của TV4, không sửa file sở hữu TV4.
+
+## 6. Xác minh lại trong Sprint 3
+
+- `npm.cmd run check` với bản sao SQLite cục bộ. TypeScript đạt, 12/12 file test và 277/277 lượt test đạt.
+- `npm.cmd run test -- tests/exchange.test.ts`. 39/39 lượt test F07 đạt, bao gồm 29 lượt validation và 10 lượt kiểm thử API hoặc render dùng SQLite.
+- `node scripts/trace-specs.mjs --feature F07`. Đủ 14/14 mã TC có liên kết tới Vitest. Các ca tham số hóa dùng chung mã TC nên số lượt chạy lớn hơn số mã TC.
+- [Kiểm thử hộp trắng và hộp đen](../../docs/testing/whitebox-blackbox-exchange.md) và [10 ca kiểm thử UI](../../docs/testing/ui-exchange.md) là hồ sơ bổ sung. Các ca UI thủ công trong hồ sơ chưa được chạy lại trong đợt xác minh này.

@@ -1,20 +1,15 @@
 # SRS — Module Đề nghị Trao đổi thiết bị (TV7)
 
-**Phiên bản:** 1.0  
-**Sprint:** 1  
-**Phụ trách:** TV7 — BA/Designer luồng Trao đổi
+- **Phiên bản:** 2.0
+- **Sprint:** 2 · Rà soát tài liệu Sprint 3
+- **Phụ trách:** TV7 — BA/Designer luồng Trao đổi
 
 ## 1. Mục tiêu
 
 Đặc tả luồng người dùng B đem thiết bị Y của mình đề nghị đổi lấy
 thiết bị X của người dùng A, có thể kèm tiền bù cashTopUp.
 
-Đầu ra Sprint 1:
-- Đặc tả nghiệp vụ và sơ đồ luồng trao đổi.
-- Khung validate điều kiện gửi đề nghị.
-- Unit test cho các quy tắc validate.
-
-Không triển khai API, giao diện hoặc thao tác ghi dữ liệu trong phạm vi này.
+Phạm vi gồm gửi, xem, chấp nhận, từ chối và hủy đề nghị trao đổi trên API và giao diện.
 
 ## 2. Actor liên quan
 
@@ -22,83 +17,113 @@ Không triển khai API, giao diện hoặc thao tác ghi dữ liệu trong ph�
 |---|---|
 | Người đề nghị B | Sở hữu Y, gửi hoặc hủy đề nghị |
 | Người nhận A | Sở hữu X, chấp nhận hoặc từ chối đề nghị |
-| Module Transaction — TV6 | Xử lý xác nhận hoàn tất hoặc hủy giao dịch |
 
 ## 3. Use Case
 
 ### UC-EXC-01 — Gửi đề nghị trao đổi
 
-- **Actor:** Người đề nghị B.
-- **Tiền điều kiện:**
-  - B đã đăng nhập.
-  - Thiết bị X và Y tồn tại.
-- **Luồng chính:**
-  1. B xem thiết bị X của A.
-  2. B chọn thiết bị Y thuộc sở hữu của mình.
-  3. B nhập tiền bù cashTopUp; bằng 0 nếu đổi ngang.
-  4. Hệ thống kiểm tra các điều kiện trao đổi.
-  5. Nếu hợp lệ, hệ thống cho phép tạo ExchangeOffer PENDING.
-- **Luồng thay thế / ngoại lệ:**
-  - Chưa đăng nhập: UNAUTHENTICATED.
-  - Không tìm thấy X hoặc Y: NOT_FOUND.
-  - X và Y trùng nhau: VALIDATION_ERROR.
-  - X thuộc B: FORBIDDEN.
-  - Y không thuộc B: FORBIDDEN.
-  - Một trong hai tin không ACTIVE: CONFLICT.
-  - X không bật allowExchange: CONFLICT.
-  - Đã có đề nghị PENDING cùng cặp X, Y: CONFLICT.
-  - Tiền bù không hợp lệ: VALIDATION_ERROR.
-- **Hậu điều kiện:**
-  - Đề nghị hợp lệ được tạo với trạng thái PENDING khi có API.
-  - Việc gửi đề nghị không khóa hoặc thay đổi trạng thái hai tin.
+| Mục | Nội dung |
+|---|---|
+| Mã UC | UC-EXC-01 |
+| Tên UC | Gửi đề nghị trao đổi |
+| Tác nhân chính | Người đề nghị B |
+| Tác nhân phụ | Không có |
+| Mô tả ngắn | B chọn thiết bị Y của mình để đề nghị đổi lấy X của A. |
+| Tiền điều kiện | B đã đăng nhập. X còn ACTIVE và bật nhận trao đổi. |
+| Hậu điều kiện thành công | Tạo đề nghị PENDING. Hai tin giữ nguyên trạng thái. |
+| Hậu điều kiện thất bại | Không tạo đề nghị. |
+
+| STT | Thực hiện bởi | Hành động |
+|---|---|---|
+| 1 | B | Mở modal Đề nghị trao đổi tại trang chi tiết X. |
+| 2 | Hệ thống | Tải các tin ACTIVE thuộc B để chọn Y. |
+| 3 | B | Chọn Y, nhập tiền bù rồi gửi đề nghị. |
+| 4 | Hệ thống | Xác thực phiên, đọc X và Y, kiểm tra các điều kiện tại mục 6.2. |
+| 5 | Hệ thống | Tạo ExchangeOffer PENDING và trả HTTP 201. |
+
+| STT | Thực hiện bởi | Hành động |
+|---|---|---|
+| 2a | Hệ thống | Trả 401 nếu chưa đăng nhập. |
+| 4a | Hệ thống | Trả 400 khi dữ liệu không hợp lệ, gồm trường hợp X và Y trùng ID hoặc tiền bù sai. |
+| 4b | Hệ thống | Trả 403 khi B tự đổi tin của mình hoặc chọn Y của người khác. |
+| 4c | Hệ thống | Trả 404 nếu không tìm thấy X hoặc Y. |
+| 4d | Hệ thống | Trả 409 khi X hoặc Y không còn ACTIVE, X không nhận trao đổi hoặc có đề nghị PENDING trùng cặp. |
 
 ### UC-EXC-02 — Chấp nhận đề nghị trao đổi
 
-- **Actor:** Người nhận A.
-- **Tiền điều kiện:**
-  - A đã đăng nhập và là người nhận đề nghị.
-  - Đề nghị còn PENDING.
-  - X và Y vẫn đáp ứng điều kiện trao đổi.
-- **Luồng chính:**
-  1. A chọn chấp nhận đề nghị.
-  2. Hệ thống đọc lại đề nghị và hai tin trong prisma.$transaction.
-  3. Kiểm tra quyền, trạng thái đề nghị và điều kiện hiện tại của hai tin.
-  4. Chuyển đề nghị từ PENDING sang ACCEPTED.
-  5. Chuyển đồng thời X và Y từ ACTIVE sang IN_TRANSACTION.
-  6. Tạo một Transaction có type = EXCHANGE.
-  7. Commit toàn bộ thay đổi.
-- **Luồng thay thế / ngoại lệ:**
-  - Sai người nhận: FORBIDDEN.
-  - Đề nghị không còn PENDING: CONFLICT.
-  - Một trong hai tin không còn khả dụng: CONFLICT.
-  - Bất kỳ thao tác ghi nào thất bại: rollback toàn bộ.
-- **Hậu điều kiện:**
-  - Có đúng một Transaction gắn với đề nghị.
-  - Cả X và Y đều IN_TRANSACTION.
+| Mục | Nội dung |
+|---|---|
+| Mã UC | UC-EXC-02 |
+| Tên UC | Chấp nhận đề nghị trao đổi |
+| Tác nhân chính | Người nhận A |
+| Tác nhân phụ | Không có |
+| Mô tả ngắn | A chấp nhận đề nghị để mở giao dịch trao đổi hai thiết bị. |
+| Tiền điều kiện | A đã đăng nhập, là người nhận và vẫn sở hữu X. Đề nghị còn PENDING, X và Y còn đủ điều kiện. |
+| Hậu điều kiện thành công | Đề nghị ACCEPTED, cả hai tin IN_TRANSACTION và có một giao dịch EXCHANGE ở trạng thái IN_PROGRESS. Các đề nghị và yêu cầu mua cạnh tranh đang PENDING chuyển sang REJECTED. |
+| Hậu điều kiện thất bại | Không lưu một phần thay đổi. |
+
+| STT | Thực hiện bởi | Hành động |
+|---|---|---|
+| 1 | A | Chọn Chấp nhận ở tab Đã nhận và xác nhận thao tác. |
+| 2 | Hệ thống | Xác thực phiên. Trong một transaction, đọc lại đề nghị và hai tin, kiểm tra quyền và điều kiện hiện tại. |
+| 3 | Hệ thống | Khóa có điều kiện cả hai tin từ ACTIVE sang IN_TRANSACTION, mỗi tin phải cập nhật đúng một bản ghi. |
+| 4 | Hệ thống | Cập nhật có điều kiện đề nghị từ PENDING sang ACCEPTED. |
+| 5 | Hệ thống | Từ chối các ExchangeOffer PENDING khác có X hoặc Y ở bất kỳ phía nào và các PurchaseRequest PENDING cho X hoặc Y. |
+| 6 | Hệ thống | Tạo Transaction EXCHANGE với listingId là X, secondaryListingId là Y và exchangeOfferId là ID đề nghị. Commit và trả HTTP 200. |
+
+| STT | Thực hiện bởi | Hành động |
+|---|---|---|
+| 2a | Hệ thống | Trả 401 nếu thiếu phiên, 404 nếu đề nghị không tồn tại, 403 nếu sai người nhận hoặc A không còn sở hữu X. |
+| 2b | Hệ thống | Trả 409 nếu đề nghị đã xử lý, đã có giao dịch hoặc hai tin không còn đủ điều kiện. |
+| 3a | Hệ thống | Trả 409 và rollback nếu một tin vừa mất trạng thái ACTIVE hoặc đề nghị vừa được xử lý. |
+| 5a | Hệ thống | Rollback toàn bộ thay đổi nếu thao tác ghi trong transaction thất bại. |
 
 ### UC-EXC-03 — Từ chối đề nghị
 
-- **Actor:** Người nhận A.
-- **Tiền điều kiện:** Đúng người nhận; đề nghị còn PENDING.
-- **Luồng chính:** Chuyển đề nghị từ PENDING sang REJECTED.
-- **Luồng thay thế / ngoại lệ:**
-  - Sai người nhận: FORBIDDEN.
-  - Đề nghị đã được xử lý: CONFLICT.
-- **Hậu điều kiện:**
-  - Không tạo Transaction.
-  - Không cập nhật trạng thái hai tin.
+| Mục | Nội dung |
+|---|---|
+| Mã UC | UC-EXC-03 |
+| Tên UC | Từ chối đề nghị |
+| Tác nhân chính | Người nhận A |
+| Tác nhân phụ | Không có |
+| Tiền điều kiện | A đã đăng nhập, là người nhận và đề nghị còn PENDING. |
+| Hậu điều kiện thành công | Đề nghị REJECTED. Hai tin giữ nguyên trạng thái và không phát sinh giao dịch. |
+| Hậu điều kiện thất bại | Đề nghị và hai tin giữ nguyên trạng thái. |
+
+| STT | Thực hiện bởi | Hành động |
+|---|---|---|
+| 1 | A | Chọn Từ chối ở tab Đã nhận và xác nhận thao tác. |
+| 2 | Hệ thống | Xác thực phiên, tìm đề nghị và kiểm tra quyền người nhận. |
+| 3 | Hệ thống | Cập nhật có điều kiện từ PENDING sang REJECTED rồi trả HTTP 200. |
+
+| STT | Thực hiện bởi | Hành động |
+|---|---|---|
+| 2a | Hệ thống | Trả 401 nếu thiếu phiên, 404 nếu không tìm thấy đề nghị, 403 nếu sai người nhận. |
+| 3a | Hệ thống | Trả 409 nếu đề nghị đã được xử lý. |
 
 ### UC-EXC-04 — Hủy đề nghị
 
-- **Actor:** Người đề nghị B.
-- **Tiền điều kiện:** Đúng người gửi; đề nghị còn PENDING.
-- **Luồng chính:** Chuyển đề nghị từ PENDING sang CANCELLED.
-- **Luồng thay thế / ngoại lệ:**
-  - Sai người gửi: FORBIDDEN.
-  - Đề nghị đã được xử lý: CONFLICT.
-- **Hậu điều kiện:**
-  - Không tạo Transaction.
-  - Không cập nhật trạng thái hai tin.
+| Mục | Nội dung |
+|---|---|
+| Mã UC | UC-EXC-04 |
+| Tên UC | Hủy đề nghị |
+| Tác nhân chính | Người đề nghị B |
+| Tác nhân phụ | Không có |
+| Tiền điều kiện | B đã đăng nhập, là người gửi và đề nghị còn PENDING. |
+| Hậu điều kiện thành công | Đề nghị CANCELLED. Hai tin giữ nguyên trạng thái và không phát sinh giao dịch. |
+| Hậu điều kiện thất bại | Đề nghị và hai tin giữ nguyên trạng thái. |
+
+| STT | Thực hiện bởi | Hành động |
+|---|---|---|
+| 1 | B | Chọn Hủy ở tab Đã gửi và xác nhận thao tác. |
+| 2 | Hệ thống | Xác thực phiên, tìm đề nghị và kiểm tra quyền người gửi. |
+| 3 | Hệ thống | Cập nhật có điều kiện từ PENDING sang CANCELLED rồi trả HTTP 200. |
+
+| STT | Thực hiện bởi | Hành động |
+|---|---|---|
+| 2a | Hệ thống | Trả 401 nếu thiếu phiên, 404 nếu không tìm thấy đề nghị, 403 nếu sai người gửi. |
+| 3a | Hệ thống | Trả 409 nếu đề nghị đã được xử lý. |
+
 
 ## 4. Yêu cầu chức năng
 
@@ -111,6 +136,25 @@ Không triển khai API, giao diện hoặc thao tác ghi dữ liệu trong ph�
 | FR-7.05 | Kiểm tra X bật allowExchange |
 | FR-7.06 | Chặn đề nghị PENDING trùng cặp X, Y |
 | FR-7.07 | Kiểm tra tiền bù là số nguyên VND không âm |
+
+### 4.1 API
+
+| Endpoint | Đầu vào và quyền | Kết quả |
+|---|---|---|
+| `GET /api/exchange-offers` | Phiên đăng nhập, `box=sent\|received\|all` (mặc định `sent`), `page`, `limit`. Tùy chọn `includeOwn=true`. | HTTP 200 với `data.items`, `page`, `limit`, `total`. Khi yêu cầu `includeOwn`, trả thêm `offers` và `ownListings` gồm các tin ACTIVE của người dùng. Chỉ trả đề nghị thuộc hộp của người dùng hiện tại. |
+| `POST /api/exchange-offers` | Phiên của B và JSON gồm `targetListingId`, `offeredListingId`, `cashTopUp` (mặc định 0), và trường tùy chọn message (tối đa 500 ký tự sau khi bỏ khoảng trắng đầu cuối). | HTTP 201 với đề nghị PENDING. Danh tính B lấy từ phiên đăng nhập. |
+| `PATCH /api/exchange-offers/[id]/accept` | ID đề nghị, phiên của A, đề nghị còn PENDING. | HTTP 200 với giao dịch EXCHANGE vừa tạo. |
+| `PATCH /api/exchange-offers/[id]/reject` | ID đề nghị, phiên của A, đề nghị còn PENDING. | HTTP 200 với đề nghị REJECTED. |
+| `PATCH /api/exchange-offers/[id]/cancel` | ID đề nghị, phiên của B, đề nghị còn PENDING. | HTTP 200 với đề nghị CANCELLED. |
+
+Ba endpoint accept, reject và cancel cũng nhận POST qua cùng handler. Các thao tác ghi kiểm tra cùng nguồn bằng `assertSameOrigin`. Phản hồi lỗi dùng `{ error: { code, message } }`.
+
+### 4.2 Giao diện
+
+- Modal ở Slot 2 trên `/listings/[id]` hiển thị X, cho B chọn Y trong các tin ACTIVE của mình, nhập tiền bù và gửi đề nghị.
+- `/exchanges` có hai tab **Đã gửi** và **Đã nhận**, hiển thị X, Y, tiền bù và trạng thái. `/exchange` dùng cùng giao diện.
+- Với đề nghị PENDING, người nhận thấy Chấp nhận và Từ chối, người gửi thấy Hủy. Các thao tác này có bước xác nhận.
+
 
 ## 5. Yêu cầu phi chức năng
 
@@ -160,11 +204,13 @@ không xử lý thanh toán.
 
 ### 6.3 Trạng thái đề nghị
 
+#### Hình 6.1 — Vòng đời đề nghị trao đổi [TV7]
+
 ```mermaid
 stateDiagram-v2
     [*] --> PENDING
     PENDING --> ACCEPTED: A chấp nhận
-    PENDING --> REJECTED: A từ chối
+    PENDING --> REJECTED: A từ chối hoặc đề nghị khác được chấp nhận
     PENDING --> CANCELLED: B hủy
     ACCEPTED --> [*]
     REJECTED --> [*]
@@ -175,7 +221,7 @@ ACCEPTED, REJECTED và CANCELLED là các trạng thái cuối của đề ngh�
 
 ### 6.4 Trạng thái hai thiết bị
 
-Sơ đồ áp dụng cho cả X và Y:
+#### Hình 6.2 — Trạng thái hai tin khi trao đổi [TV7]
 
 ```mermaid
 stateDiagram-v2
@@ -185,7 +231,7 @@ stateDiagram-v2
     EXCHANGED --> [*]
 ```
 
-Khi triển khai:
+Sơ đồ áp dụng cho cả X và Y.
 - TV7 xử lý chấp nhận đề nghị và khóa hai tin.
 - TV6 xử lý hoàn tất hoặc hủy Transaction.
 - ExchangeOffer vẫn ACCEPTED khi Transaction hoàn tất hoặc bị hủy.
@@ -194,17 +240,17 @@ Khi triển khai:
 
 - Mỗi ExchangeOffer sinh tối đa một Transaction.
 - Mỗi thiết bị tham gia tối đa một giao dịch đang thực hiện.
-- Chuyển trạng thái đề nghị, khóa hai tin và tạo Transaction
+- Chuyển trạng thái đề nghị, khóa hai tin, tự từ chối các yêu cầu cạnh tranh và tạo Transaction
   phải nằm trong một prisma.$transaction.
 - Thao tác cập nhật phải có điều kiện trạng thái hiện tại;
   kiểm tra số bản ghi cập nhật, rollback nếu không đúng.
 - Từ chối hoặc hủy đề nghị không tự đưa tin về ACTIVE:
   tin có thể đã tham gia giao dịch khác.
-- Hàm validate Sprint 1 không tự bảo đảm chống double-booking.
+- Điều kiện cập nhật và rollback trong transaction bảo vệ luồng chấp nhận khỏi việc khóa trùng thiết bị.
 
 ## 7. Sequence Diagram
 
-Đây là đặc tả luồng nghiệp vụ; Sprint 1 chưa hiện thực thao tác ghi DB.
+### Hình 7.1 — Gửi và chấp nhận đề nghị trao đổi [TV7]
 
 ```mermaid
 sequenceDiagram
@@ -237,8 +283,9 @@ sequenceDiagram
     E->>E: Kiểm tra quyền và điều kiện hiện tại
 
     alt Hợp lệ và mọi thao tác ghi thành công
-        E->>DB: Cập nhật có điều kiện PENDING sang ACCEPTED
         E->>DB: Khóa có điều kiện cả X và Y sang IN_TRANSACTION
+        E->>DB: Cập nhật có điều kiện PENDING sang ACCEPTED
+        E->>DB: Từ chối đề nghị và yêu cầu mua PENDING khác liên quan X hoặc Y
         E->>DB: Tạo Transaction EXCHANGE
         E->>DB: Commit
         E-->>A: Chấp nhận thành công
@@ -253,19 +300,27 @@ sequenceDiagram
     T->>DB: Trong một transaction: COMPLETED và cả X, Y EXCHANGED
 ```
 
-## 8. Tiêu chí chấp nhận Sprint 1
+Sơ đồ mô tả thao tác ghi khi gửi và chấp nhận đề nghị, cùng bước hoàn tất do phân hệ Transaction xử lý.
 
-- [ ] Đề nghị hợp lệ với tiền bù 0 hoặc số nguyên dương được chấp nhận.
-- [ ] Chặn hai tin trùng ID.
-- [ ] Chặn tự trao đổi tin của mình.
-- [ ] Chặn dùng thiết bị không thuộc người đề nghị.
-- [ ] Chặn mọi trạng thái khác ACTIVE ở X hoặc Y.
-- [ ] Chặn X không bật nhận trao đổi.
-- [ ] Không bắt buộc Y bật nhận trao đổi.
-- [ ] Chặn đề nghị PENDING trùng cặp.
-- [ ] Chặn tiền âm, số lẻ, NaN, Infinity và vượt miền Prisma Int.
-- [ ] Không thay đổi dữ liệu đầu vào.
-- [ ] npm run check thành công.
+## 8. Tiêu chí chấp nhận
+
+- [x] Đề nghị hợp lệ với tiền bù 0 hoặc số nguyên dương được chấp nhận.
+- [x] Chặn hai tin trùng ID.
+- [x] Chặn tự trao đổi tin của mình.
+- [x] Chặn dùng thiết bị không thuộc người đề nghị.
+- [x] Chặn mọi trạng thái khác ACTIVE ở X hoặc Y.
+- [x] Chặn X không bật nhận trao đổi.
+- [x] Không bắt buộc Y bật nhận trao đổi.
+- [x] Chặn đề nghị PENDING trùng cặp.
+- [x] Chặn tiền âm, số lẻ, NaN, Infinity và vượt miền Prisma Int.
+- [x] Không thay đổi dữ liệu đầu vào.
+- [ ] Xác nhận lại kết quả npm run check trên nhánh giao nộp.
+
+- [x] API phân trang đúng hộp đã gửi hoặc đã nhận và giới hạn dữ liệu theo người dùng.
+- [x] Chấp nhận khóa cả hai tin, tạo đúng một giao dịch và tự từ chối các yêu cầu cạnh tranh.
+- [x] Rollback nếu một trong hai tin không thể khóa.
+- [x] Từ chối và hủy đúng quyền, giữ nguyên trạng thái hai tin.
+- [x] Modal chỉ nạp Y thuộc người gửi đang ACTIVE và giao diện hiển thị thao tác theo vai trò.
 
 ## 9. Truy vết
 
@@ -279,5 +334,4 @@ sequenceDiagram
 | FR-7.06 | src/features/exchange/validation.ts | Đề nghị trùng |
 | FR-7.07 | src/features/exchange/validation.ts | Tiền bù hợp lệ và không hợp lệ |
 
-Các test nằm trong tests/exchange.test.ts.
-Unit test Sprint 1 không kiểm chứng thao tác khóa hai tin trong DB.
+Xem [đặc tả F07](../../specs/007-exchange/spec.md) để đối chiếu mã AC và TC. [Test F07](../../tests/exchange.test.ts) gồm kiểm thử validation, API, khóa hai tin trong DB và giao diện.

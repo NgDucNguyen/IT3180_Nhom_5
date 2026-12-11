@@ -19,6 +19,7 @@ import { PATCH as approveListing } from "@/app/api/admin/listings/[id]/approve/r
 import { PATCH as rejectListing } from "@/app/api/admin/listings/[id]/reject/route";
 import { GET as listAdminUsers } from "@/app/api/admin/users/route";
 import { PATCH as updateUserStatus } from "@/app/api/admin/users/[id]/status/route";
+
 const suffix = randomUUID();
 const previousSecret = process.env.JWT_SECRET;
 const createdUserIds: string[] = [];
@@ -147,7 +148,7 @@ afterAll(async () => {
 
 describe("F08 - Báo cáo vi phạm & Quản trị Admin", () => {
   // UC-F08-01: Báo cáo tin đăng vi phạm
-  it("TC-F08-01-01-1 [AC-F08-01-01-01]: User gửi báo cáo hợp lệ cho tin ACTIVE của người khác", async () => {
+  it("TC-F08-01-01-01-1 [AC-F08-01-01-01]: User gửi báo cáo hợp lệ cho tin ACTIVE của người khác", async () => {
     const listing = await createListingFixture(LISTING_STATUS.ACTIVE);
 
     const res = await createReport(
@@ -170,7 +171,7 @@ describe("F08 - Báo cáo vi phạm & Quản trị Admin", () => {
     expect(report.status).toBe(REPORT_STATUS.PENDING);
   });
 
-  it("TC-F08-01-01-2-1 [AC-F08-01-01-02]: Tự báo cáo tin của chính mình trả 403 FORBIDDEN", async () => {
+  it("TC-F08-01-01-02-1 [AC-F08-01-01-02]: Tự báo cáo tin của chính mình trả 403 FORBIDDEN", async () => {
     const listing = await createListingFixture(LISTING_STATUS.ACTIVE);
 
     const res = await createReport(
@@ -185,7 +186,7 @@ describe("F08 - Báo cáo vi phạm & Quản trị Admin", () => {
     await expectError(res, 403, "FORBIDDEN");
   });
 
-  it("TC-F08-01-01-2-2 [AC-F08-01-01-02]: Kiểm tra báo cáo nhiều lần trên cùng tin và dữ liệu lưu đúng trạng thái PENDING", async () => {
+  it("TC-F08-01-01-02-2 [AC-F08-01-01-02]: Gửi báo cáo lần 2 khi báo cáo đầu trên cùng tin vẫn đang PENDING trả 409 CONFLICT", async () => {
     const listing = await createListingFixture(LISTING_STATUS.ACTIVE);
 
     const first = await createReport(
@@ -198,18 +199,28 @@ describe("F08 - Báo cáo vi phạm & Quản trị Admin", () => {
     );
     expect(first.status).toBe(201);
 
-    const second = await createReport(
+    const duplicate = await createReport(
       makeRequest(
         "/api/reports",
         "POST",
-        { listingId: listing.id, reason: "Bổ sung bằng chứng vi phạm" },
+        { listingId: listing.id, reason: "Gửi trùng báo cáo PENDING" },
+        cookie(reporter1Id),
+      ),
+    );
+    await expectError(duplicate, 409, "CONFLICT");
+
+    const otherUser = await createReport(
+      makeRequest(
+        "/api/reports",
+        "POST",
+        { listingId: listing.id, reason: "Người dùng khác báo cáo độc lập" },
         cookie(reporter2Id),
       ),
     );
-    expect(second.status).toBe(201);
+    expect(otherUser.status).toBe(201);
   });
 
-  it("TC-F08-01-01-3-1 [AC-F08-01-01-03]: Guest gửi báo cáo (401), reason rỗng (400), listingId không tồn tại (404)", async () => {
+  it("TC-F08-01-01-03-1 [AC-F08-01-01-03]: Guest gửi báo cáo (401), reason rỗng (400), listingId không tồn tại (404)", async () => {
     const listing = await createListingFixture(LISTING_STATUS.ACTIVE);
 
     const guestRes = await createReport(
@@ -239,7 +250,7 @@ describe("F08 - Báo cáo vi phạm & Quản trị Admin", () => {
   });
 
   // UC-F08-02: Admin duyệt / từ chối tin đăng chờ duyệt
-  it("TC-F08-02-01-1 [AC-F08-02-01-01]: Admin duyệt tin PENDING -> ACTIVE và từ chối tin PENDING -> REJECTED", async () => {
+  it("TC-F08-02-01-01-1 [AC-F08-02-01-01]: Admin duyệt tin PENDING -> ACTIVE và từ chối tin PENDING -> REJECTED", async () => {
     const pending1 = await createListingFixture(LISTING_STATUS.PENDING);
     const pending2 = await createListingFixture(LISTING_STATUS.PENDING);
 
@@ -265,7 +276,7 @@ describe("F08 - Báo cáo vi phạm & Quản trị Admin", () => {
     expect((rejectedBody.data ?? rejectedBody).status).toBe(LISTING_STATUS.REJECTED);
   });
 
-  it("TC-F08-02-01-2-1 [AC-F08-02-01-02]: User thường gọi API duyệt tin (403) hoặc duyệt tin đã SOLD (409)", async () => {
+  it("TC-F08-02-01-02-1 [AC-F08-02-01-02]: User thường gọi API duyệt tin (403) hoặc duyệt tin đã SOLD (409)", async () => {
     const pending = await createListingFixture(LISTING_STATUS.PENDING);
     const sold = await createListingFixture(LISTING_STATUS.SOLD);
 
@@ -283,7 +294,7 @@ describe("F08 - Báo cáo vi phạm & Quản trị Admin", () => {
   });
 
   // UC-F08-03: Admin xử lý báo cáo vi phạm
-  it("TC-F08-03-01-1-1 [AC-F08-03-01-01]: Admin xử lý RESOLVED kèm rejectListing=true và adminNote trên tin ACTIVE", async () => {
+  it("TC-F08-03-01-01-1 [AC-F08-03-01-01]: Admin xử lý RESOLVED kèm rejectListing=true và adminNote trên tin ACTIVE", async () => {
     const listing = await createListingFixture(LISTING_STATUS.ACTIVE);
     const report = await prisma.report.create({
       data: {
@@ -323,7 +334,7 @@ describe("F08 - Báo cáo vi phạm & Quản trị Admin", () => {
     expect(updatedListing?.status).toBe(LISTING_STATUS.REJECTED);
   });
 
-  it("TC-F08-03-01-1-2 [AC-F08-03-01-01]: Admin xử lý DISMISSED báo cáo không hợp lệ, tin giữ nguyên ACTIVE", async () => {
+  it("TC-F08-03-01-01-2 [AC-F08-03-01-01]: Admin xử lý DISMISSED báo cáo không hợp lệ, tin giữ nguyên ACTIVE", async () => {
     const listing = await createListingFixture(LISTING_STATUS.ACTIVE);
     const report = await prisma.report.create({
       data: {
@@ -352,12 +363,12 @@ describe("F08 - Báo cáo vi phạm & Quản trị Admin", () => {
     expect(updatedListing?.status).toBe(LISTING_STATUS.ACTIVE);
   });
 
-  it("TC-F08-03-01-2-1 [AC-F08-03-01-02]: User thường gọi API xử lý báo cáo (403) và báo cáo không tồn tại (404)", async () => {
-    const listing = await createListingFixture(LISTING_STATUS.SOLD);
-    const report = await prisma.report.create({
+  it("TC-F08-03-01-02-1 [AC-F08-03-01-02]: Xử lý lại báo cáo đã RESOLVED hoặc rejectListing=true trên tin SOLD trả 409 CONFLICT", async () => {
+    const soldListing = await createListingFixture(LISTING_STATUS.SOLD);
+    const pendingReportOnSold = await prisma.report.create({
       data: {
         reporterId: reporter2Id,
-        listingId: listing.id,
+        listingId: soldListing.id,
         reason: "Báo cáo tin đã bán",
         status: REPORT_STATUS.PENDING,
       },
@@ -365,29 +376,53 @@ describe("F08 - Báo cáo vi phạm & Quản trị Admin", () => {
 
     const forbiddenRes = await resolveReport(
       makeRequest(
-        `/api/reports/${report.id}`,
+        `/api/reports/${pendingReportOnSold.id}`,
         "PATCH",
         { status: REPORT_STATUS.RESOLVED, adminNote: "User tự duyệt" },
         cookie(reporter1Id),
       ),
-      context(report.id),
+      context(pendingReportOnSold.id),
     );
     await expectError(forbiddenRes, 403, "FORBIDDEN");
 
-    const notFoundRes = await resolveReport(
+    const soldConflictRes = await resolveReport(
       makeRequest(
-        `/api/reports/non-existent-${suffix}`,
+        `/api/reports/${pendingReportOnSold.id}`,
         "PATCH",
-        { status: REPORT_STATUS.RESOLVED, adminNote: "Không tồn tại" },
+        {
+          status: REPORT_STATUS.RESOLVED,
+          adminNote: "Gỡ tin đã bán",
+          rejectListing: true,
+        },
         cookie(admin1Id),
       ),
-      context(`non-existent-${suffix}`),
+      context(pendingReportOnSold.id),
     );
-    await expectError(notFoundRes, 404, "NOT_FOUND");
+    await expectError(soldConflictRes, 409, "CONFLICT");
+
+    const alreadyResolved = await prisma.report.create({
+      data: {
+        reporterId: reporter1Id,
+        listingId: soldListing.id,
+        reason: "Báo cáo đã đóng",
+        status: REPORT_STATUS.RESOLVED,
+      },
+    });
+
+    const reResolveRes = await resolveReport(
+      makeRequest(
+        `/api/reports/${alreadyResolved.id}`,
+        "PATCH",
+        { status: REPORT_STATUS.DISMISSED, adminNote: "Xử lý lại" },
+        cookie(admin1Id),
+      ),
+      context(alreadyResolved.id),
+    );
+    await expectError(reResolveRes, 409, "CONFLICT");
   });
 
   // UC-F08-04: Admin khóa / mở khóa tài khoản người dùng
-  it("TC-F08-04-01-1-1 [AC-F08-04-01-01]: Admin khóa rồi mở khóa tài khoản USER thường; khi LOCKED gọi /api/auth/me nhận 403", async () => {
+  it("TC-F08-04-01-01-1 [AC-F08-04-01-01]: Admin khóa rồi mở khóa tài khoản USER thường; khi LOCKED gọi /api/auth/me nhận 403", async () => {
     const usersRes = await listAdminUsers(
       makeRequest("/api/admin/users", "GET", undefined, cookie(admin1Id)),
     );
@@ -421,7 +456,7 @@ describe("F08 - Báo cáo vi phạm & Quản trị Admin", () => {
     expect(unlockRes.status).toBe(200);
   });
 
-  it("TC-F08-04-01-2-1 [AC-F08-04-01-02]: Admin tự khóa mình, khóa Admin khác, hoặc USER thường gọi API trả 403 FORBIDDEN", async () => {
+  it("TC-F08-04-01-02-1 [AC-F08-04-01-02]: Admin tự khóa mình, khóa Admin khác, hoặc USER thường gọi API trả 403 FORBIDDEN", async () => {
     const selfLockRes = await updateUserStatus(
       makeRequest(
         `/api/admin/users/${admin1Id}`,
