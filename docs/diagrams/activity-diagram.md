@@ -16,6 +16,7 @@
 | AD-06 | Xác nhận hoặc hủy giao dịch mua | TV6 — Transaction |
 | AD-07 | Đề nghị và xử lý giao dịch trao đổi | TV7, TV6 — Exchange, Transaction |
 | AD-08 | Báo cáo vi phạm và xử lý báo cáo | TV8 — Report, Admin |
+| AD-09 | Tải ảnh lên cho tin đăng | TV3 — Listing |
 
 ## AD-01 — Đăng ký và đăng nhập
 
@@ -181,32 +182,34 @@ flowchart LR
     end
     subgraph System["Hệ thống"]
         direction TB
+        I[Bắt đầu prisma.$transaction]
         F{Đúng chủ tin và yêu cầu PENDING?}
         G{Yêu cầu chấp nhận?}
         H[Chuyển yêu cầu sang REJECTED]
-        I[Bắt đầu transaction dữ liệu]
+        HN[Tạo Notification PURCHASE_REQUEST_REJECTED cho buyer]
         J{Khóa listing ACTIVE thành công?}
         K[Chuyển yêu cầu sang ACCEPTED]
         L[Từ chối các yêu cầu PENDING khác trên tin]
         M[Tạo Transaction PURCHASE IN_PROGRESS]
-        N[Commit thay đổi]
+        N[Tạo PURCHASE_REQUEST_ACCEPTED cho buyer và PURCHASE_REQUEST_REJECTED cho buyer cạnh tranh]
+        P[Commit thay đổi và thông báo]
         X1[Trả lỗi 401, 403, 404 hoặc 409]
         X2[Rollback và trả lỗi 409 CONFLICT]
     end
-    B --> C --> F
+    B --> C --> I --> F
     F -->|Không| X1 --> D
     F -->|Có| G
-    G -->|Từ chối| H --> D
-    G -->|Chấp nhận| I --> J
+    G -->|Từ chối| H --> HN --> P --> D
+    G -->|Chấp nhận| J
     J -->|Không| X2 --> D
-    J -->|Có| K --> L --> M --> N --> D
+    J -->|Có| K --> L --> M --> N --> P --> D
     D --> E
 ```
 
-## AD-06 — Xác nhận hoặc hủy giao dịch mua
+## AD-06 — Xác nhận hoặc hủy giao dịch mua / trao đổi
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph Actor["Tác nhân"]
         direction TB
         A([Bắt đầu]) --> B[Buyer hoặc seller mở giao dịch]
@@ -217,30 +220,38 @@ flowchart LR
     end
     subgraph System["Hệ thống"]
         direction TB
-        F{Là người tham gia và giao dịch IN_PROGRESS?}
-        G{Người gọi đã xác nhận trước đó?}
-        H[Bật cờ xác nhận của người gọi]
-        I{Cả buyer và seller đã xác nhận?}
-        J[Giữ IN_PROGRESS]
-        K[Chuyển giao dịch COMPLETED và set completedAt]
-        L[Chuyển listing sang SOLD]
-        M[Chuyển giao dịch CANCELLED]
-        N[Chuyển listing về ACTIVE]
-        O{Là người tham gia và giao dịch IN_PROGRESS?}
-        X[Trả lỗi 401, 403, 404 hoặc 409]
+        T[Bắt đầu prisma.$transaction]
+        F[Thử bật cờ của người gọi bằng điều kiện IN_PROGRESS và chưa xác nhận]
+        G{Cập nhật được đúng 1 bản ghi?}
+        H{Giao dịch còn IN_PROGRESS và người gọi đã xác nhận?}
+        I[Trả trạng thái hiện tại idempotent, không tạo thông báo]
+        J[Đọc lại giao dịch trong cùng transaction]
+        K{Buyer và seller đều đã xác nhận?}
+        L[Tạo TRANSACTION_CONFIRMED_BY_PARTNER cho đối tác]
+        M{Loại giao dịch?}
+        N[PURCHASE: listing thành SOLD; EXCHANGE: cả hai listing thành EXCHANGED]
+        O[Chuyển giao dịch sang COMPLETED và đặt completedAt]
+        P[Tạo TRANSACTION_COMPLETED cho buyer và seller]
+        Q[Thử chuyển giao dịch IN_PROGRESS sang CANCELLED của người tham gia]
+        R{Cập nhật được đúng 1 bản ghi?}
+        S[Mở lại listing liên quan từ IN_TRANSACTION sang ACTIVE]
+        U[Tạo TRANSACTION_CANCELLED cho đối tác]
+        V[Commit thay đổi và thông báo trong cùng transaction]
+        X[Rollback và trả lỗi 401, 403, 404 hoặc 409]
     end
     B --> C
     B --> D
-    C --> F
-    F -->|Không| X --> E
-    F -->|Có| G
-    G -->|Có| E
-    G -->|Không| H --> I
-    I -->|Chưa đủ| J --> E
-    I -->|Đủ hai bên| K --> L --> E
-    D --> O
-    O -->|Không| X
-    O -->|Có| M --> N --> E
+    C --> T --> F --> G
+    G -->|Không| H
+    H -->|Có| I --> E
+    H -->|Không| X --> E
+    G -->|Có| J --> K
+    K -->|Chưa đủ| L --> V --> E
+    K -->|Đủ hai bên| M
+    M --> N --> O --> P --> V --> E
+    D --> T --> Q --> R
+    R -->|Không| X --> E
+    R -->|Có| S --> U --> V
     E --> Z
 ```
 
@@ -341,6 +352,42 @@ flowchart LR
     L -->|Không| E
     D -->|Bác bỏ| N --> E
     E --> F
+```
+
+## AD-09 — Tải ảnh lên cho tin đăng
+
+```mermaid
+flowchart TD
+    subgraph Actor["Tác nhân"]
+        direction TB
+        A([Bắt đầu]) --> B[Người bán chọn tối đa 5 ảnh]
+        C[Nhận danh sách URL ảnh hoặc lỗi]
+        Z([Kết thúc])
+    end
+    subgraph System["Hệ thống"]
+        direction TB
+        D{Origin hợp lệ và phiên có quyền SELLER?}
+        E{Body multipart/form-data hợp lệ?}
+        F{Có từ 1 đến 5 file và tổng dung lượng trong giới hạn?}
+        G{Từng ảnh đúng JPG, PNG hoặc WebP theo MIME và magic bytes; lớn hơn 0 và không quá 5 MB?}
+        H[Lưu ảnh với tên UUID vào public/uploads/listings]
+        I[Trả 201 cùng các URL ảnh]
+        X1[Trả lỗi xác thực hoặc quyền]
+        X2[Trả 400 VALIDATION_ERROR]
+        X3[Xóa file đã ghi nếu lưu dở dang và trả lỗi]
+    end
+    B --> D
+    D -->|Không| X1 --> C
+    D -->|Có| E
+    E -->|Không| X2 --> C
+    E -->|Có| F
+    F -->|Không| X2
+    F -->|Có| G
+    G -->|Không| X2
+    G -->|Có| H
+    H -->|Thành công| I --> C
+    H -->|Lỗi ghi file| X3 --> C
+    C --> Z
 ```
 
 ## Tài liệu tham chiếu
