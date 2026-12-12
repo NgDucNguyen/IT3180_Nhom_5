@@ -1,14 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/purchase-requests/route";
 import { PATCH } from "@/app/api/purchase-requests/[id]/cancel/route";
 import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
 import {
-  CONDITION, LISTING_STATUS, PURCHASE_REQUEST_STATUS, ROLES, USER_STATUS,
+  CONDITION, LISTING_STATUS, NOTIFICATION_TYPE, PURCHASE_REQUEST_STATUS, ROLES, USER_STATUS,
   type PurchaseRequestStatus,
 } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
+import * as notifications from "@/lib/notifications";
+import { createPurchaseRequest, cancelPurchaseRequest } from "@/features/purchase/service";
 
 const suffix = randomUUID();
 const previousSecret = process.env.JWT_SECRET;
@@ -84,7 +86,12 @@ beforeAll(async () => {
 beforeEach(async () => {
   // Chỉ xóa yêu cầu trên listing fixture của TV5; không đụng dữ liệu seed.
   await prisma.purchaseRequest.deleteMany({ where: { listingId } });
+  await prisma.notification.deleteMany({ where: { userId: { in: userIds } } });
   await prisma.listing.update({ where: { id: listingId }, data: { status: LISTING_STATUS.ACTIVE }, select: { id: true } });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 afterAll(async () => {
@@ -93,12 +100,90 @@ afterAll(async () => {
       await prisma.purchaseRequest.deleteMany({ where: { listingId } });
       await prisma.listing.deleteMany({ where: { id: listingId } });
     }
+    await prisma.notification.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     if (categoryId) await prisma.category.deleteMany({ where: { id: categoryId } });
   } finally {
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;
   }
+});
+
+describe.sequential("F05 — Thông báo yêu cầu mua Sprint 3", () => {
+  it("TC-F05-04-01-06-1 [AC-F05-04-01-06]: gửi thành công báo đúng chủ tin, gửi bị chặn không báo thêm", async () => {
+    const input = { listingId, offeredPrice: 0 };
+    await expectError(await POST(request("POST", "", input, sellerId)), 403, "FORBIDDEN");
+    await expectError(await POST(request("POST", "", input, null)), 401, "UNAUTHENTICATED");
+    await expectError(await POST(request("POST", "", { listingId, offeredPrice: -1 })), 400, "VALIDATION_ERROR");
+    await prisma.listing.update({ where: { id: listingId }, data: { status: LISTING_STATUS.HIDDEN }, select: { id: true } });
+    await expectError(await POST(request("POST", "", input)), 409, "CONFLICT");
+    expect(await prisma.notification.count({ where: { userId: { in: userIds } } })).toBe(0);
+    await prisma.listing.update({ where: { id: listingId }, data: { status: LISTING_STATUS.ACTIVE }, select: { id: true } });
+
+    expect((await POST(request("POST", "", input))).status).toBe(201);
+    await expectError(await POST(request("POST", "", input)), 409, "CONFLICT");
+    const items = await prisma.notification.findMany({
+      where: { userId: { in: userIds } },
+      select: { userId: true, type: true, title: true, message: true, link: true, isRead: true },
+    });
+    expect(items).toEqual([{
+      userId: sellerId, type: NOTIFICATION_TYPE.PURCHASE_REQUEST_RECEIVED,
+      title: "Có yêu cầu mua mới", message: "TV5 buyer gửi yêu cầu mua Thiết bị kiểm thử TV5.",
+      link: "/transactions", isRead: false,
+    }]);
+    expect(await prisma.purchaseRequest.count({ where: { listingId, buyerId } })).toBe(1);
+  });
+
+  it("TC-F05-04-01-07-1 [AC-F05-04-01-07]: hủy thành công báo đúng chủ tin, hủy lại không báo thêm", async () => {
+    const item = await fixture();
+    await expectError(await cancel(item.id, otherBuyerId), 403, "FORBIDDEN");
+    expect(await prisma.notification.count({ where: { userId: { in: userIds } } })).toBe(0);
+    expect((await cancel(item.id)).status).toBe(200);
+    await expectError(await cancel(item.id), 409, "CONFLICT");
+    const items = await prisma.notification.findMany({
+      where: { userId: { in: userIds } },
+      select: { userId: true, type: true, title: true, message: true, link: true, isRead: true },
+    });
+    expect(items).toEqual([{
+      userId: sellerId, type: NOTIFICATION_TYPE.PURCHASE_REQUEST_CANCELLED,
+      title: "Yêu cầu mua đã bị hủy", message: "TV5 buyer đã hủy yêu cầu mua Thiết bị kiểm thử TV5.",
+      link: "/transactions", isRead: false,
+    }]);
+  });
+
+  it("TC-F05-04-01-08-1 [AC-F05-04-01-08]: lỗi sau ghi thông báo hoàn tác cả yêu cầu mới và thông báo", async () => {
+    const createNotification = notifications.createNotification;
+    // Ghi thông báo thật rồi gây lỗi để kiểm chứng cả hai bản ghi bị rollback.
+    const failure = vi.spyOn(notifications, "createNotification").mockImplementationOnce(async (input, tx) => {
+      expect(tx).toBeDefined();
+      await createNotification(input, tx);
+      throw new Error("TV5 notification failure");
+    });
+    await expect(createPurchaseRequest(buyerId, { listingId, offeredPrice: 0, message: null }))
+      .rejects.toThrow("TV5 notification failure");
+    expect(failure).toHaveBeenCalledOnce();
+    expect(await prisma.purchaseRequest.count({ where: { listingId } })).toBe(0);
+    expect(await prisma.notification.count({ where: { userId: { in: userIds } } })).toBe(0);
+    expect(await prisma.listing.findUnique({ where: { id: listingId }, select: { status: true } }))
+      .toEqual({ status: LISTING_STATUS.ACTIVE });
+  });
+
+  it("TC-F05-04-01-08-2 [AC-F05-04-01-08]: lỗi sau ghi thông báo hoàn tác hủy về PENDING", async () => {
+    const item = await fixture();
+    const createNotification = notifications.createNotification;
+    const failure = vi.spyOn(notifications, "createNotification").mockImplementationOnce(async (input, tx) => {
+      expect(tx).toBeDefined();
+      await createNotification(input, tx);
+      throw new Error("TV5 notification failure");
+    });
+    await expect(cancelPurchaseRequest(buyerId, item.id)).rejects.toThrow("TV5 notification failure");
+    expect(failure).toHaveBeenCalledOnce();
+    expect(await prisma.purchaseRequest.findUnique({ where: { id: item.id }, select: { status: true } }))
+      .toEqual({ status: PURCHASE_REQUEST_STATUS.PENDING });
+    expect(await prisma.notification.count({ where: { userId: { in: userIds } } })).toBe(0);
+    expect(await prisma.listing.findUnique({ where: { id: listingId }, select: { status: true } }))
+      .toEqual({ status: LISTING_STATUS.ACTIVE });
+  });
 });
 
 describe.sequential("F05 — API yêu cầu mua Sprint 2", () => {

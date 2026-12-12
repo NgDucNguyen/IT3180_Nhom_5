@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import {
+  NOTIFICATION_TYPE,
   PURCHASE_REQUEST_STATUS,
   isListingStatus,
   type PurchaseRequestStatus,
@@ -9,6 +10,7 @@ import {
   isListingAvailableForDeal,
 } from "@/lib/listing-state";
 import { prisma } from "@/lib/prisma";
+import { createNotification } from "@/lib/notifications";
 import { PurchaseError } from "./errors";
 import {
   validateCreatePurchaseRequestInput,
@@ -114,7 +116,7 @@ export async function createPurchaseRequest(
     const resolvedPrice =
       input.offeredPrice > 0 ? input.offeredPrice : listing.price;
 
-    return tx.purchaseRequest.create({
+    const request = await tx.purchaseRequest.create({
       data: {
         listingId: input.listingId,
         buyerId,
@@ -124,6 +126,15 @@ export async function createPurchaseRequest(
       },
       select: PURCHASE_REQUEST_SELECT,
     });
+    // Thông báo và yêu cầu mua cùng commit hoặc cùng được hoàn tác.
+    await createNotification({
+      userId: listing.sellerId,
+      type: NOTIFICATION_TYPE.PURCHASE_REQUEST_RECEIVED,
+      title: "Có yêu cầu mua mới",
+      message: `${request.buyer.fullName} gửi yêu cầu mua ${request.listing.title}.`,
+      link: "/transactions",
+    }, tx);
+    return request;
   });
 }
 
@@ -198,9 +209,18 @@ export async function cancelPurchaseRequest(buyerId: string, requestId: string) 
     if (changed.count !== 1) {
       throw new PurchaseError("CONFLICT", "Yêu cầu mua đã được xử lý, không thể hủy.", 409);
     }
-    return tx.purchaseRequest.findUniqueOrThrow({
+    const request = await tx.purchaseRequest.findUniqueOrThrow({
       where: { id: existing.id },
       select: PURCHASE_REQUEST_SELECT,
     });
+    // Chỉ phát thông báo sau khi cập nhật có điều kiện thành công.
+    await createNotification({
+      userId: request.listing.sellerId,
+      type: NOTIFICATION_TYPE.PURCHASE_REQUEST_CANCELLED,
+      title: "Yêu cầu mua đã bị hủy",
+      message: `${request.buyer.fullName} đã hủy yêu cầu mua ${request.listing.title}.`,
+      link: "/transactions",
+    }, tx);
+    return request;
   });
 }

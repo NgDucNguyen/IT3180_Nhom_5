@@ -48,10 +48,15 @@
 
 ### Phase 3 — Phát thông báo mua hàng
 
-- [ ] **T016** Tích hợp createNotification với tx khi tạo yêu cầu mua, gửi PURCHASE_REQUEST_RECEIVED cho chủ tin với link /transactions.
-- [ ] **T017** Tích hợp createNotification với tx khi hủy yêu cầu mua thành công, gửi PURCHASE_REQUEST_CANCELLED cho chủ tin với link /transactions.
+- [x] **T016** Tích hợp createNotification với tx khi tạo yêu cầu mua, gửi PURCHASE_REQUEST_RECEIVED cho chủ tin với link /transactions.
+- [x] **T017** Tích hợp createNotification với tx khi hủy yêu cầu mua thành công, gửi PURCHASE_REQUEST_CANCELLED cho chủ tin với link /transactions.
 
 ### Phase 4 — Kiểm thử và bàn giao
 
-- [ ] **T018** Viết tests/notification.test.ts và bổ sung tests/purchase.test.ts theo 10 TC Sprint 3. Gắn đúng TC-F05-04-... [AC-F05-04-...], kiểm tra rollback và tự dọn dữ liệu test.
+- [x] **T018** Viết tests/notification.test.ts và bổ sung tests/purchase.test.ts theo 10 TC Sprint 3. Gắn đúng TC-F05-04-... [AC-F05-04-...], kiểm tra rollback và tự dọn dữ liệu test.
 - [ ] **T019** Chạy npm run check, npm run build và node scripts/trace-specs.mjs. Cập nhật TC đã đạt sang Pass và kiểm tra tích hợp API với NotificationBell của TV4.
+
+Kết quả ngày 12/12/2026 trên DB kiểm thử riêng `tv5-sprint2-check-a951d006.db`:
+`npm run check` đạt 304/304 test, `npm run build` đạt, truy vết 129/129 TC đã
+gắn Vitest và không có AC thiếu TC. Cả 10 TC của UC-F05-04 đã Pass.
+T019 còn chờ kiểm tra ghép nối thực tế với NotificationBell của TV4.
