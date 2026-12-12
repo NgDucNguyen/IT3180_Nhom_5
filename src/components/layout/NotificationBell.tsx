@@ -14,8 +14,6 @@ import {
 export interface NotificationBellProps {
   /** ID người dùng hiện tại — chỉ render khi đã đăng nhập */
   userId: string;
-  /** Biến thể hiển thị trên Desktop hoặc Mobile */
-  compact?: boolean;
 }
 
 function BellIcon() {
@@ -45,10 +43,7 @@ function BellIcon() {
  *
  * Chủ sở hữu: TV4 (UI/UX Lead).
  */
-export function NotificationBell({
-  userId,
-  compact = false,
-}: NotificationBellProps) {
+export function NotificationBell({ userId }: NotificationBellProps) {
   const router = useRouter();
   const pathname = usePathname();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -206,24 +201,18 @@ export function NotificationBell({
             ? `Thông báo (${badgeText} chưa đọc)`
             : "Thông báo của tôi"
         }
-        className={`relative inline-flex items-center justify-center gap-1.5 rounded-lg border transition ${
-          compact ? "p-2" : "px-2.5 py-1.5 text-xs font-semibold"
-        } ${
+        className={`relative inline-flex items-center justify-center gap-1.5 rounded-lg border p-2 transition lg:px-2.5 lg:py-1.5 lg:text-xs lg:font-semibold ${
           open
             ? "border-indigo-400 bg-indigo-500/20 text-indigo-200"
             : "border-slate-700 bg-slate-800/80 text-slate-200 hover:border-slate-600 hover:bg-slate-800 hover:text-white"
         }`}
       >
         <BellIcon />
-        {!compact && <span className="hidden xl:inline">Thông báo</span>}
+        <span className="hidden xl:inline">Thông báo</span>
         {badgeText && (
           <span
             data-testid="notification-unread-badge"
-            className={
-              compact
-                ? "absolute -right-1.5 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 py-0.5 text-[10px] font-bold leading-none text-white"
-                : "inline-flex min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"
-            }
+            className="absolute -right-1.5 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 py-0.5 text-[10px] font-bold leading-none text-white lg:static lg:min-w-5 lg:px-1.5"
           >
             {badgeText}
           </span>

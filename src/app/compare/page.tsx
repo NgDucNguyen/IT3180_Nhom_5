@@ -106,6 +106,7 @@ export default async function ComparePage({ searchParams }: ComparePageProps) {
           <ComparePageClient
             listings={clientListings}
             specRows={specRows}
+            requestedIds={requestedIds}
             hasQueryIds={hasQueryIds}
             skippedCount={skippedCount}
           />
@@ -114,6 +115,7 @@ export default async function ComparePage({ searchParams }: ComparePageProps) {
             <ComparePageClient
               listings={[]}
               specRows={[]}
+              requestedIds={requestedIds}
               hasQueryIds={hasQueryIds}
               skippedCount={skippedCount}
             />

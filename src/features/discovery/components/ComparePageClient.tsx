@@ -37,6 +37,7 @@ export interface CompareClientListing {
 export interface ComparePageClientProps {
   listings: CompareClientListing[];
   specRows: ComparisonSpecRow[];
+  requestedIds: string[];
   hasQueryIds: boolean;
   skippedCount: number;
 }
@@ -45,6 +46,7 @@ export interface ComparePageClientProps {
  * ComparePageClient — Giao diện tương tác cho bảng so sánh cấu hình thiết bị (`/compare`).
  * Hỗ trợ:
  * - Tự khôi phục danh sách từ localStorage nếu truy cập `/compare` không kèm `?ids=`
+ * - Dọn các ID hết hạn / không còn `ACTIVE` khỏi localStorage khi mở `/compare?ids=...`
  * - Bật/tắt chế độ "Chỉ hiện thông số khác biệt"
  * - Bỏ từng thiết bị hoặc xoá toàn bộ danh sách so sánh (đồng bộ cả URL và localStorage)
  *
@@ -53,17 +55,19 @@ export interface ComparePageClientProps {
 export function ComparePageClient({
   listings,
   specRows,
+  requestedIds,
   hasQueryIds,
   skippedCount,
 }: ComparePageClientProps) {
   const router = useRouter();
   const [onlyDifferences, setOnlyDifferences] = useState(false);
+  const requestedIdsKey = requestedIds.join(",");
 
-  // Nếu người dùng mở `/compare` trực tiếp không có `?ids=`, tự đọc danh sách từ localStorage
+  // Đồng bộ localStorage với danh sách tin ACTIVE trên URL hoặc khôi phục khi mở `/compare` trống
   useEffect(() => {
     if (hasQueryIds) {
-      // Đồng bộ lại localStorage theo các tin ACTIVE hợp lệ trên URL
       if (listings.length > 0) {
+        // Giữ lại duy nhất các tin ACTIVE hợp lệ từ URL
         writeCompareItems(
           listings.map((item) => ({
             id: item.id,
@@ -73,6 +77,13 @@ export function ComparePageClient({
             categoryName: item.categoryName,
           })),
         );
+      } else if (requestedIdsKey.length > 0) {
+        // Toàn bộ ID trên URL không còn ACTIVE -> dọn sạch các ID hết hạn khỏi localStorage
+        const staleSet = new Set(requestedIdsKey.split(","));
+        const remaining = readCompareItems().filter(
+          (item) => !staleSet.has(item.id),
+        );
+        writeCompareItems(remaining);
       }
       return;
     }
@@ -81,7 +92,7 @@ export function ComparePageClient({
     if (stored.length > 0) {
       router.replace(buildCompareHref(stored.map((item) => item.id)));
     }
-  }, [hasQueryIds, listings, router]);
+  }, [hasQueryIds, listings, requestedIdsKey, router]);
 
   function handleRemoveListing(id: string) {
     removeCompareItem(id);
