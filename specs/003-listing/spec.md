@@ -3,9 +3,9 @@
 - **Feature ID**: `F03`
 - **Feature Folder**: `specs/003-listing/`
 - **Owner**: TV3 (BA Lead — Listing Owner)
-- **Status**: Implemented (Sprint 2 and final-report tasks T001-T011 complete; check/build/trace/UI/diagrams pass)
+- **Status**: Implemented (Sprint 3 UC-F03-05 và các chức năng Sprint 1–2)
 - **Created**: 2026-11-30
-- **Updated**: 2026-12-11
+- **Updated**: 2026-12-12
 - **Legacy SRS**: `docs/srs/module-tv3-listing.md`
 
 ---
@@ -146,9 +146,36 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 
 ---
 
+### UC-F03-05: Upload ảnh trực tiếp và quản lý gallery tin đăng
+
+- **Actor** — Chủ Shop (`SELLER`, tài khoản `ACTIVE`).
+- **Luồng chính** — Tại form tạo/sửa tin, người bán chọn ảnh từ máy. API upload trả URL theo thứ tự nhận. Form hiển thị ảnh xem trước, cho phép gỡ ảnh và chọn ảnh bìa. Khi lưu tin, URL ảnh bìa nằm ở `imagesJson[0]`.
+- **Luồng ngoại lệ** — Request sai định dạng, vượt giới hạn hoặc có đường dẫn không hợp lệ nhận `400`. Khách nhận `401`. Tài khoản thiếu quyền hoặc nguồn gửi không hợp lệ nhận `403`. Khi upload lỗi, các ảnh đã có trong form vẫn hiển thị để người bán tiếp tục thao tác.
+
+#### US-F03-05-01: Đăng và sắp xếp ảnh thiết bị
+
+> Là người bán, tôi muốn tải ảnh thiết bị từ máy và chọn ảnh bìa để người mua xem được tình trạng thiết bị.
+
+- **AC-F03-05-01-01**: Given người bán gửi 1–5 ảnh qua field multipart `file` hoặc `files`, When MIME và chữ ký JPEG/PNG/WebP hợp lệ, mỗi ảnh ≤ 5 MB, Then API lưu ảnh với tên UUID, trả `201` và `data.urls` theo thứ tự tải lên.
+- **AC-F03-05-01-02**: Given multipart thiếu ảnh, sai định dạng/chữ ký hoặc vượt giới hạn, When gọi API upload, Then trả `400 VALIDATION_ERROR` và không lưu ảnh của lô lỗi.
+- **AC-F03-05-01-03**: Given khách, tài khoản thiếu quyền bán hoặc request khác origin, When gọi API upload, Then trả `401` hoặc `403` tương ứng.
+- **AC-F03-05-01-04**: Given gallery mới hoặc gallery được chỉnh sửa, When tạo/sửa tin, Then chỉ lưu tối đa 5 đường dẫn thuộc `/uploads/listings/` hoặc `/images/`, giữ đúng thứ tự và chặn path traversal. Tin cũ vẫn lưu được thay đổi nội dung khác khi giữ nguyên ảnh.
+- **AC-F03-05-01-05**: Given người bán gỡ ảnh hoặc chọn ảnh bìa, When lưu tin, Then máy chủ lưu danh sách đã cập nhật với ảnh bìa ở đầu. Thay đổi gallery của tin `ACTIVE` hoặc `HIDDEN` đưa tin về `PENDING`.
+
+| TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
+|---|---|---|---|---|---|---|
+| `TC-F03-05-01-01-1` | `AC-F03-05-01-01` | Happy | Upload JPEG, PNG, WebP bằng hai tên field | `201`, tên UUID đúng định dạng, file đúng dữ liệu và thứ tự | `tests/listing.test.ts` | Pass |
+| `TC-F03-05-01-02-1` | `AC-F03-05-01-02` | Negative | Lô có file giả MIME, sai chữ ký hoặc multipart hỏng/rỗng | `400`, không có ảnh mới | `tests/listing.test.ts` | Pass |
+| `TC-F03-05-01-02-2` | `AC-F03-05-01-02` | Boundary | Ảnh vượt 5 MB hoặc lô vượt 5 ảnh | `400`, không có ảnh mới | `tests/listing.test.ts` | Pass |
+| `TC-F03-05-01-03-1` | `AC-F03-05-01-03` | Security | Khách, USER và SELLER khác origin upload | `401` hoặc `403` tương ứng | `tests/listing.test.ts` | Pass |
+| `TC-F03-05-01-04-1` | `AC-F03-05-01-04` | Boundary | Gửi URL ngoài, đường dẫn không an toàn hoặc hơn 5 ảnh | `400` khi tạo/sửa | `tests/listing.test.ts` | Pass |
+| `TC-F03-05-01-04-2` | `AC-F03-05-01-04` | Regression | Sửa nội dung tin cũ có URL ảnh ngoài, giữ nguyên gallery | Nội dung mới được lưu và ảnh cũ vẫn còn | `tests/listing.test.ts` | Pass |
+| `TC-F03-05-01-05-1` | `AC-F03-05-01-05` | Happy | Tạo tin với ảnh upload, đổi ảnh bìa và gỡ ảnh khỏi tin | Lưu đúng thứ tự và đưa tin đã duyệt về `PENDING` | `tests/listing.test.ts` | Pass |
+
 ## 3. Ràng buộc dữ liệu, Trạng thái & Hợp đồng API
 
-- **API Endpoints**: `POST /api/listings`, `GET /api/listings?mine=true`, `PATCH /api/listings/[id]`, `PATCH /api/listings/[id]/hide`.
+- **API Endpoints** — `POST /api/listings`, `GET /api/listings?mine=true`, `PATCH /api/listings/[id]`, `PATCH /api/listings/[id]/hide`, `POST /api/listings/upload`.
+- **Upload** — `multipart/form-data` với `file` hoặc `files`. Phản hồi `201` có dạng `{ "data": { "urls": ["/uploads/listings/<uuid>.webp"] } }`. Gỡ ảnh trong form chỉ bỏ tham chiếu khỏi gallery.
 - **UI Routes**: `/listings/create`, `/seller/listings`, `/my-listings`.
 - **Duyệt lại**: ACTIVE/HIDDEN chỉ về PENDING khi nội dung thực sự đổi sau chuẩn hóa; REJECTED có thể gửi duyệt lại. Lưu không đổi HIDDEN không làm mất quyền bỏ ẩn tin đã duyệt.
 - **Tính nguyên tử**: Giữ transaction và điều kiện id/sellerId/status/updatedAt khi ghi. Bỏ ẩn không được tự kích hoạt tin PENDING.
@@ -169,6 +196,8 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 | `F03` | `UC-F03-03` | `US-F03-03-01` | `AC-F03-03-01-02` | `TC-F03-03-01-02-1` | `src/app/api/listings/[id]/route.ts` | `tests/listing.test.ts` |
 | `F03` | `UC-F03-04` | `US-F03-04-01` | `AC-F03-04-01-01` | `TC-F03-04-01-01-1` | `src/app/api/listings/[id]/hide/route.ts` | `tests/listing.test.ts` |
 | `F03` | `UC-F03-04` | `US-F03-04-01` | `AC-F03-04-01-02` | `TC-F03-04-01-02-1` | `src/app/api/listings/[id]/hide/route.ts` | `tests/listing.test.ts` |
+| `F03` | `UC-F03-05` | `US-F03-05-01` | `AC-F03-05-01-01`–`03` | `TC-F03-05-01-01-1`, `TC-F03-05-01-02-1`, `TC-F03-05-01-02-2`, `TC-F03-05-01-03-1` | `src/app/api/listings/upload/route.ts`, `src/features/listing/upload.ts` | `tests/listing.test.ts` |
+| `F03` | `UC-F03-05` | `US-F03-05-01` | `AC-F03-05-01-04`–`05` | `TC-F03-05-01-04-1`, `TC-F03-05-01-04-2`, `TC-F03-05-01-05-1` | `src/features/listing/validation.ts`, `src/features/listing/service.ts`, `src/features/listing/components/ListingForm.tsx` | `tests/listing.test.ts` |
 
 Các TC hồi quy bổ sung nằm trong bảng của từng Use Case phía trên. Vị trí test
 thực tế được sinh lại bằng `node scripts/trace-specs.mjs`; truy xuất riêng F03 bằng
