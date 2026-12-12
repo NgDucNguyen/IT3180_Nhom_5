@@ -62,14 +62,14 @@ npm run db:reset       # xoá DB + tạo lại + seed
 
 | TV | Mũ 1 (CNPM) | Mũ 2 (Module code) | **Vùng được sửa (write)** |
 |---|---|---|---|
-| **TV1** | PM / Scrum Master | Auth & Hồ sơ | `src/features/auth/**`, `src/app/api/auth/**`, `src/app/(auth)/**`, `src/app/profile/**`, `src/lib/auth.ts`, `src/middleware.ts`, `docs/srs/module-tv1-auth.md`, `tests/auth.test.ts` |
-| **TV2** | System / DB Architect | Base Setup & Danh mục | `prisma/**`, `src/lib/prisma.ts`, `src/lib/constants.ts`, `src/lib/api-response.ts`, `src/lib/listing-state.ts`, `src/features/catalog/**`, `src/app/api/categories/**`, `src/app/api/brands/**`, `docs/diagrams/**`, `docs/srs/module-tv2-catalog.md`, `tests/listing-state.test.ts`, `tests/api-catalog.test.ts`, `AGENTS.md` |
-| **TV3** | BA Lead | Đăng tin & Quản lý tin bán | `src/features/listing/**`, `src/app/api/listings/**`, `src/app/listings/create/**`, `src/app/seller/listings/**`, `src/app/my-listings/**`, `docs/srs/README.md`, `docs/srs/overview.md`, `docs/srs/module-tv3-listing.md`, `tests/listing.test.ts` |
-| **TV4** | UI/UX Lead | Khám phá, Tìm kiếm & Lọc | `src/features/discovery/**`, `src/components/layout/**`, `src/components/ui/**`, `src/app/page.tsx`, `src/app/listings/page.tsx`, `src/app/listings/loading.tsx`, `src/app/listings/error.tsx`, `src/app/listings/[id]/**`, `src/app/layout.tsx`, `src/app/globals.css`, `docs/srs/module-tv4-discovery.md`, `docs/srs/tv4-ui-and-discovery.md`, `tests/discovery.test.ts` |
-| **TV5** | Workflow Analyst (Mua) | Yêu cầu mua — phía người mua | `src/features/purchase/**`, `src/app/api/purchase-requests/route.ts`, `src/app/api/purchase-requests/[id]/cancel/**`, `src/app/buyer/requests/**`, `src/app/my-requests/**`, `docs/srs/module-tv5-purchase.md`, `tests/purchase.test.ts` |
-| **TV6** | Workflow Analyst (Giao dịch) | Xử lý đơn mua & Lịch sử giao dịch | `src/features/transaction/**`, `src/app/api/transactions/**`, `src/app/transactions/**`, `src/app/my-transactions/**`, `src/app/api/purchase-requests/[id]/accept/**`, `src/app/api/purchase-requests/[id]/reject/**`, `docs/srs/module-tv6-transaction.md`, `tests/transaction.test.ts` |
-| **TV7** | BA/Designer (Trao đổi) | Đề nghị Trao đổi | `src/features/exchange/**`, `src/app/api/exchange-offers/**`, `src/app/exchanges/**`, `src/app/exchange/**`, `docs/srs/module-tv7-exchange.md`, `tests/exchange.test.ts` |
-| **TV8** | QA / Test Lead | Báo cáo vi phạm & Admin | `src/features/report/**`, `src/features/admin/**`, `src/app/api/reports/**`, `src/app/api/admin/**`, `src/app/admin/**`, `tests/README.md`, `tests/report-admin.test.ts`, `docs/srs/test-plan.md`, `docs/srs/module-tv8-admin-report.md` |
+| **TV1** | PM / Scrum Master | Auth & Hồ sơ | `src/features/auth/**`, `src/app/api/auth/**`, `src/app/(auth)/**`, `src/app/profile/**`, `src/lib/auth.ts`, `docs/srs/module-tv1-auth.md`, `docs/product-vision.md`, `docs/agile/**`, `docs/presentation-outline.md`, `specs/001-auth/**`, `tests/auth.test.ts` |
+| **TV2** | System / DB Architect | Base Setup & Danh mục | `prisma/**`, `src/lib/prisma.ts`, `src/lib/constants.ts`, `src/lib/api-response.ts`, `src/lib/listing-state.ts`, `src/features/catalog/**`, `src/app/api/categories/**`, `src/app/api/brands/**`, `docs/diagrams/**`, `docs/design-patterns.md`, `docs/deployment-guide.md`, `docs/srs/module-tv2-catalog.md`, `specs/002-catalog/**`, `tests/listing-state.test.ts`, `tests/api-catalog.test.ts`, `AGENTS.md`, `README.md` |
+| **TV3** | BA Lead | Đăng tin & Quản lý tin bán | `src/features/listing/**`, `src/app/api/listings/**`, `src/app/listings/create/**`, `src/app/seller/listings/**`, `src/app/my-listings/**`, `docs/srs/README.md`, `docs/srs/overview.md`, `docs/srs/user-stories.md`, `docs/srs/module-tv3-listing.md`, `specs/003-listing/**`, `tests/listing.test.ts` |
+| **TV4** | UI/UX Lead | Khám phá, Tìm kiếm, Shop & Giỏ hàng | `src/features/discovery/**`, `src/features/shop/**`, `src/features/cart/**`, `src/components/layout/**`, `src/components/ui/**`, `src/app/page.tsx`, `src/app/listings/page.tsx`, `src/app/listings/loading.tsx`, `src/app/listings/error.tsx`, `src/app/listings/[id]/**`, `src/app/shops/**`, `src/app/seller/shop/**`, `src/app/seller/upgrade/**`, `src/app/cart/**`, `src/app/api/shop/**`, `src/app/api/shops/**`, `src/app/api/cart/**`, `src/app/layout.tsx`, `src/app/globals.css`, `docs/srs/module-tv4-discovery.md`, `docs/srs/tv4-ui-and-discovery.md`, `docs/ui/**`, `docs/screenshots/**`, `specs/004-discovery/**`, `tests/discovery.test.ts`, `tests/cart.test.ts`, `tests/shop.test.ts` |
+| **TV5** | Workflow Analyst (Mua) | Yêu cầu mua — phía người mua | `src/features/purchase/**`, `src/app/api/purchase-requests/route.ts`, `src/app/api/purchase-requests/[id]/cancel/**`, `src/app/buyer/requests/**`, `src/app/my-requests/**`, `docs/srs/module-tv5-purchase.md`, `specs/005-purchase/**`, `tests/purchase.test.ts` |
+| **TV6** | Workflow Analyst (Giao dịch) | Xử lý đơn mua & Lịch sử giao dịch | `src/features/transaction/**`, `src/app/api/transactions/**`, `src/app/transactions/**`, `src/app/my-transactions/**`, `src/app/api/purchase-requests/[id]/accept/**`, `src/app/api/purchase-requests/[id]/reject/**`, `docs/srs/module-tv6-transaction.md`, `docs/diagrams/activity-diagram.md`, `docs/demo-script.md`, `specs/006-transaction/**`, `tests/transaction.test.ts` |
+| **TV7** | BA/Designer (Trao đổi) | Đề nghị Trao đổi | `src/features/exchange/**`, `src/app/api/exchange-offers/**`, `src/app/exchanges/**`, `src/app/exchange/**`, `docs/srs/module-tv7-exchange.md`, `docs/diagrams/sequence-diagram.md`, `specs/007-exchange/**`, `tests/exchange.test.ts` |
+| **TV8** | QA / Test Lead | Báo cáo vi phạm & Admin | `src/features/report/**`, `src/features/admin/**`, `src/app/api/reports/**`, `src/app/api/admin/**`, `src/app/admin/**`, `tests/README.md`, `tests/report-admin.test.ts`, `tests/three-actors.test.ts`, `docs/srs/test-plan.md`, `docs/srs/module-tv8-admin-report.md`, `docs/bug-report.md`, `docs/evidence.md`, `docs/regression-checklist.md`, `docs/test-execution-report.md`, `docs/testing/**`, `specs/008-admin-report/**` |
 
 **Được ĐỌC (read-only) tất cả các vùng còn lại.** Muốn dùng hàm của người khác →
 import, không copy-paste và không sửa.
@@ -167,23 +167,27 @@ SQLite **không hỗ trợ enum** → trạng thái là `String`, giá trị h�
 ### 6.1 Listing
 
 ```
-PENDING  --Admin duyệt-->          ACTIVE
-PENDING  --Admin từ chối-->        REJECTED
-ACTIVE   --Người bán ẩn-->         HIDDEN
-HIDDEN   --Người bán bỏ ẩn-->      ACTIVE
-ACTIVE   --Có giao dịch được nhận-> IN_TRANSACTION
-IN_TRANSACTION --Hủy giao dịch-->  ACTIVE
-IN_TRANSACTION --Mua hoàn tất-->   SOLD
-IN_TRANSACTION --Trao đổi xong-->  EXCHANGED
-REJECTED --Người bán sửa tin-->    PENDING   (bắt buộc duyệt lại)
+PENDING  --Admin duyệt-->                 ACTIVE
+PENDING  --Admin từ chối-->               REJECTED
+ACTIVE   --Người bán ẩn-->                HIDDEN
+HIDDEN   --Người bán bỏ ẩn-->             ACTIVE
+ACTIVE   --Người bán sửa nội dung-->      PENDING   (bắt buộc duyệt lại)
+HIDDEN   --Người bán sửa nội dung-->      PENDING   (chống lách kiểm duyệt)
+ACTIVE   --Admin gỡ tin vi phạm-->        REJECTED
+HIDDEN   --Admin gỡ tin vi phạm-->        REJECTED
+ACTIVE   --Có giao dịch được nhận-->      IN_TRANSACTION
+IN_TRANSACTION --Hủy giao dịch-->         ACTIVE
+IN_TRANSACTION --Mua hoàn tất-->          SOLD
+IN_TRANSACTION --Trao đổi xong-->         EXCHANGED
+REJECTED --Người bán sửa tin-->           PENDING   (bắt buộc duyệt lại)
 ```
 
 | Từ | Sang (hợp lệ) |
 |---|---|
 | `PENDING` | `ACTIVE`, `REJECTED` |
-| `ACTIVE` | `IN_TRANSACTION`, `HIDDEN`, `REJECTED` |
+| `ACTIVE` | `PENDING`, `IN_TRANSACTION`, `HIDDEN`, `REJECTED` |
 | `IN_TRANSACTION` | `ACTIVE`, `SOLD`, `EXCHANGED` |
-| `HIDDEN` | `ACTIVE`, `REJECTED` |
+| `HIDDEN` | `PENDING`, `ACTIVE`, `REJECTED` |
 | `REJECTED` | `PENDING` |
 | `SOLD` | *(kết thúc)* |
 | `EXCHANGED` | *(kết thúc)* |
@@ -244,7 +248,9 @@ src/
 │  ├─ (auth)/              # TV1: login, register
 │  ├─ profile/             # TV1: hồ sơ cá nhân
 │  ├─ listings/            # TV4: khám phá & chi tiết (riêng listings/create thuộc TV3)
-│  ├─ seller/listings/     # TV3: quản lý tin bán (kèm my-listings/)
+│  ├─ shops/               # TV4: danh sách & gian hàng công khai (/shops, /shops/[slug])
+│  ├─ cart/                # TV4: giỏ hàng lưu tin quan tâm
+│  ├─ seller/              # TV3: seller/listings (+ my-listings/) | TV4: seller/shop, seller/upgrade
 │  ├─ buyer/requests/      # TV5: yêu cầu mua (kèm my-requests/)
 │  ├─ transactions/        # TV6: đơn bán & lịch sử giao dịch (kèm my-transactions/)
 │  ├─ exchanges/           # TV7: đề nghị trao đổi (kèm exchange/)
@@ -257,11 +263,12 @@ src/
 │  ├─ catalog/             # TV2
 │  ├─ listing/             # TV3
 │  ├─ discovery/           # TV4
+│  ├─ shop/  cart/         # TV4
 │  ├─ purchase/            # TV5
 │  ├─ transaction/         # TV6
 │  ├─ exchange/            # TV7
 │  ├─ report/  admin/      # TV8
-└─ lib/                    # TV2: prisma, constants, api-response, listing-state
+└─ lib/                    # TV2: prisma, constants, api-response, listing-state | TV1: auth
 ```
 
 **Đặt tên:**
@@ -298,8 +305,8 @@ src/
 ## 9. QUY TRÌNH GIT
 
 ```bash
-git checkout develop
-git pull origin develop
+git checkout main
+git pull origin main
 git checkout -b feat/tv3-listing-create
 
 # ... code ...
@@ -307,14 +314,14 @@ git checkout -b feat/tv3-listing-create
 git add .
 git commit -m "feat(listing): API tạo tin đăng [TV3]"
 git push origin feat/tv3-listing-create
-# → mở Pull Request vào develop, nhờ 1 người khác review
+# → mở Pull Request vào main, nhờ 1 người khác review và dùng "Create a merge commit" (KHÔNG Squash)
 ```
 
-**Nhánh:** `main` (demo), `develop` (tích hợp), `feat/tvX-<mô-tả>` (cá nhân).
+**Nhánh:** `main` (tích hợp & demo), `feat/tvX-<mô-tả>` (cá nhân).
 
 **Commit:** `feat|fix|docs|test|chore(<module>): <mô tả> [TVx]`
 
-**Không ai push trực tiếp lên `main`.** PR phải có ≥1 người approve.
+**Không ai push trực tiếp lên `main`.** PR phải có ≥1 người approve và merge bằng **Create a merge commit** để giữ nguyên lịch sử commit từng thành viên.
 
 ---
 
@@ -347,7 +354,7 @@ src/app/page.tsx                   → chỉ TV4
 
 ---
 
-*Cập nhật lần cuối: Sprint 1 — TV2 (System/DB Architect).*
+*Cập nhật lần cuối: Sprint 2 (Final) — TV2 (System/DB Architect).*
 *Muốn sửa file này: đề xuất với TV2, cả nhóm thống nhất rồi mới đổi.*
 
 <!-- BEGIN:nextjs-agent-rules -->
