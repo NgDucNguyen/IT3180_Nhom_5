@@ -2,7 +2,7 @@
 
 **Dự án:** Electronics Trading & Exchange Marketplace — Nhóm 5, IT3180
 **Người phụ trách:** TV5 — Workflow Analyst luồng Mua & Buyer Request
-**Phiên bản:** 2.0 — Cập nhật theo Sprint 2
+**Phiên bản:** 3.0 — Cập nhật thông báo cá nhân và yêu cầu mua Sprint 3
 
 ## 1. Mục tiêu và phạm vi
 
@@ -19,6 +19,8 @@ Phân hệ bao gồm:
 - Gửi yêu cầu mua trên một tin đăng.
 - Xem danh sách yêu cầu mua đã gửi.
 - Hủy yêu cầu mua đang chờ phản hồi.
+- Xem, lọc và đánh dấu đã đọc thông báo cá nhân qua API thông báo Sprint 3.
+- Phát thông báo cho chủ tin khi người mua gửi hoặc hủy yêu cầu mua thành công.
 
 Chức năng người bán chấp nhận hoặc từ chối yêu cầu, tạo giao dịch
 và xác nhận hoàn tất thuộc phân hệ giao dịch của TV6.
@@ -32,12 +34,18 @@ Danh tính người thao tác được lấy từ phiên đăng nhập. Các tha
 
 Phần người bán chấp nhận hoặc từ chối yêu cầu trong sơ đồ thể hiện điểm phối hợp với TV6.
 
+Trong Sprint 3, TV5 cung cấp ba API thông báo cá nhân cho NotificationBell của
+TV4 và tích hợp phát thông báo mua hàng bằng helper createNotification của TV2.
+Thông báo và thay đổi yêu cầu mua được lưu trong cùng transaction.
+Đặc tả UC-F05-04, hợp đồng API và bảng sự kiện được trình bày tại mục 10.
+
 ## 2. Actor liên quan
 
 | Actor                  | Vai trò                                            |
 | ---------------------- | -------------------------------------------------- |
 | Người mua đã đăng nhập | Gửi, xem và hủy yêu cầu mua của mình               |
 | Người bán              | Nhận và phản hồi yêu cầu mua thông qua phân hệ TV6 |
+| Chủ thông báo đã đăng nhập | Xem, lọc và đánh dấu thông báo của tài khoản hiện tại đã đọc |
 
 ### 2.1. UC-F05-01 — Gửi yêu cầu mua thiết bị
 
@@ -571,6 +579,7 @@ không thay thế báo cáo kết quả thực thi kiểm thử.
 | Phạm vi phản hồi của người bán và giao dịch         | `src/features/transaction/README.md`                                                                                                |
 | Nghiệp vụ và kiểm thử Sprint 2 | `src/features/purchase/service.ts`; `src/features/purchase/validation.ts`; `tests/purchase.test.ts` |
 | API và giao diện Sprint 2                           | `src/app/api/purchase-requests/route.ts`; `src/app/api/purchase-requests/[id]/cancel/**`; `src/app/buyer/requests/**`               |
+| Thông báo cá nhân và sự kiện mua Sprint 3 | [Spec F05](../../specs/005-purchase/spec.md), [service thông báo](../../src/features/notification/service.ts), [helper tạo thông báo](../../src/lib/notifications.ts), [test API](../../tests/notification.test.ts), [test mua hàng](../../tests/purchase.test.ts) |
 
 ## 8. Lịch sử bàn giao Sprint 1
 
@@ -845,3 +854,210 @@ danh sách cùng số đếm. HTTP 404 hoặc 409 cũng kích hoạt làm mới 
 Sơ đồ thể hiện luồng chính và các nhánh lỗi nghiệp vụ. Lỗi DB ngoài dự kiến
 được hoàn tác và chuyển cho cơ chế xử lý lỗi API chung. Lỗi kết nối được
 giao diện bắt và hiển thị thông báo cho người mua.
+
+## 10. UC-F05-04 — Quản lý thông báo cá nhân và thông báo yêu cầu mua
+
+### 10.1. Đặc tả Use Case
+
+| Mục | Nội dung |
+|---|---|
+| Mã UC | UC-F05-04 |
+| Tên UC | Quản lý thông báo cá nhân và thông báo yêu cầu mua |
+| Tác nhân chính | Người dùng đã đăng nhập, sở hữu thông báo |
+| Tác nhân phụ | Không có |
+| Mô tả ngắn | Người dùng xem và đánh dấu thông báo cá nhân đã đọc. Chủ tin nhận thông báo khi người mua gửi hoặc hủy yêu cầu mua thành công. |
+| Tiền điều kiện | Tài khoản đang ACTIVE và có phiên hợp lệ. Nền tảng Notification, NOTIFICATION_TYPE và createNotification của Wave 0 đã được đồng bộ. |
+| Hậu điều kiện thành công | API trả danh sách và số chưa đọc của tài khoản hiện tại, hoặc cập nhật isRead của thông báo thuộc tài khoản đó. Sự kiện mua hợp lệ tạo đúng một thông báo chưa đọc cho chủ tin. |
+| Hậu điều kiện thất bại | API trả lỗi tương ứng. Thao tác không có quyền không thay đổi dữ liệu. Nếu tạo thông báo mua thất bại, transaction tạo hoặc hủy yêu cầu được hoàn tác. |
+
+**Luồng sự kiện chính**
+
+| STT | Thực hiện bởi | Hành động |
+|---|---|---|
+| 1 | Người dùng | Mở chuông thông báo trên giao diện của TV4. |
+| 2 | Hệ thống | Gọi GET /api/notifications, xác thực phiên và lấy user.id. |
+| 3 | Hệ thống | Kiểm tra page, limit, unreadOnly. Trong một transaction truy vấn items, total theo bộ lọc và unreadCount trên toàn bộ thông báo của tài khoản. |
+| 4 | Hệ thống | Trả HTTP 200 cùng dữ liệu, giao diện hiển thị danh sách và số chưa đọc. |
+| 5 | Người dùng | Chọn một thông báo để đánh dấu đã đọc. |
+| 6 | Hệ thống | Gọi PATCH /api/notifications/[id]/read, kiểm tra same-origin, phiên và quyền sở hữu. Cập nhật isRead=true, trả HTTP 200 với id và isRead. |
+| 7 | Hệ thống | Giao diện sử dụng link của thông báo để điều hướng đến trang liên quan. |
+
+**Luồng thay thế và ngoại lệ**
+
+| STT | Thực hiện bởi | Hành động |
+|---|---|---|
+| 2a | Hệ thống | Thiếu hoặc không có phiên hợp lệ, trả HTTP 401 UNAUTHENTICATED. |
+| 2b | Hệ thống | Tài khoản bị khóa, trả HTTP 403 FORBIDDEN. |
+| 3a | Hệ thống | unreadOnly khác true/false, hoặc page/skip vượt giới hạn số nguyên an toàn, trả HTTP 400 VALIDATION_ERROR. |
+| 4a | Hệ thống | Danh sách rỗng, trả items=[], total=0. unreadCount vẫn phản ánh toàn bộ thông báo chưa đọc của tài khoản. |
+| 5a | Người dùng | Chọn Đánh dấu tất cả đã đọc. |
+| 5b | Hệ thống | Gọi PATCH /api/notifications/read-all, xác thực nguồn và phiên. Cập nhật thông báo chưa đọc của tài khoản hiện tại và trả updatedCount. Kết thúc luồng cập nhật tất cả. |
+| 6a | Hệ thống | Nguồn PATCH không được phép hoặc tài khoản bị khóa, trả HTTP 403. Thiếu phiên hợp lệ trả HTTP 401. |
+| 6b | Hệ thống | Thông báo không tồn tại, trả HTTP 404 NOT_FOUND. |
+| 6c | Hệ thống | Thông báo thuộc người khác, trả HTTP 403 FORBIDDEN. |
+| 6d | Hệ thống | Thông báo đã đọc, vẫn trả HTTP 200 với isRead=true. |
+
+Luồng tự động phát thông báo gắn với UC-F05-01 và UC-F05-03 được mô tả tại
+mục 10.3. TV5 cung cấp API và sự kiện mua hàng. NotificationBell cùng hành vi
+điều hướng giao diện được phối hợp với TV4, còn trang /transactions thuộc TV6.
+
+### 10.2. Hợp đồng ba API thông báo
+
+Mọi API dùng requireUser để lấy danh tính từ cookie phiên.
+userId được lấy từ phiên khi truy vấn hoặc cập nhật dữ liệu.
+Cả phản hồi thành công và thất bại đều có Cache-Control: no-store.
+Hai API PATCH kiểm tra same-origin trước khi cập nhật.
+
+#### 10.2.1. GET /api/notifications
+
+Ví dụ yêu cầu mặc định theo hợp đồng Sprint 3
+
+```text
+GET /api/notifications?page=1&limit=10&unreadOnly=false
+```
+
+| Tham số | Quy tắc |
+|---|---|
+| page | Mặc định 1, được chuẩn hóa qua getPagination. Giá trị dương có phần thập phân được làm tròn xuống, giữ page ít nhất bằng 1. |
+| limit | Khi không truyền, dùng 10. getPagination giới hạn tối đa 100. Nếu giá trị được truyền không hợp lệ, helper có thể dùng mặc định chung 20. Kết quả sau làm tròn bằng 0 được module thay bằng 10. |
+| unreadOnly | Mặc định false. Chỉ chấp nhận chuỗi true hoặc false. true chỉ lấy thông báo chưa đọc. |
+
+Thông báo sắp theo createdAt giảm dần, sau đó id giảm dần.
+items chỉ gồm id, type, title, message, link, isRead và createdAt.
+total đếm toàn bộ kết quả khớp bộ lọc, còn unreadCount đếm tất cả thông báo
+chưa đọc của user hiện tại, độc lập với page và limit.
+
+Ví dụ phản hồi khi người dùng có hai thông báo, một thông báo chưa đọc
+
+```json
+{
+  "data": {
+    "items": [
+      {
+        "id": "notification-example",
+        "type": "PURCHASE_REQUEST_RECEIVED",
+        "title": "Có yêu cầu mua mới",
+        "message": "Người mua gửi yêu cầu mua thiết bị.",
+        "link": "/transactions",
+        "isRead": false,
+        "createdAt": "2026-12-12T08:00:00.000Z"
+      }
+    ],
+    "unreadCount": 1,
+    "page": 1,
+    "limit": 1,
+    "total": 2
+  }
+}
+```
+
+Phản hồi minh họa trên tương ứng limit=1.
+Lọc unreadOnly=true sẽ làm total chỉ đếm thông báo chưa đọc.
+Truy vấn và hai số đếm được thực hiện trong cùng transaction đọc dữ liệu.
+
+#### 10.2.2. PATCH /api/notifications/[id]/read
+
+| Nội dung | Quy tắc |
+|---|---|
+| id | Mã thông báo cần đánh dấu trên URL |
+| Body | Không yêu cầu |
+| Kiểm tra | Thông báo tồn tại và notification.userId bằng user.id của phiên |
+| Cập nhật | updateMany với điều kiện id và userId, đặt isRead=true trong transaction |
+| Gọi lại | Thông báo đã đọc vẫn trả thành công |
+
+Phản hồi HTTP 200
+
+```json
+{ "data": { "id": "notification-example", "isRead": true } }
+```
+
+#### 10.2.3. PATCH /api/notifications/read-all
+
+API không yêu cầu body. Service cập nhật các thông báo đồng thời khớp
+userId của phiên và isRead=false, sau đó trả số bản ghi đã cập nhật.
+Nếu tài khoản không còn thông báo chưa đọc, updatedCount bằng 0.
+
+Phản hồi HTTP 200 khi đánh dấu ba thông báo
+
+```json
+{ "data": { "updatedCount": 3 } }
+```
+
+#### 10.2.4. Bảng mã lỗi
+
+| HTTP | Mã lỗi | Trường hợp |
+|---|---|---|
+| 400 | VALIDATION_ERROR | Bộ lọc unreadOnly sai hoặc page/skip vượt giới hạn xử lý |
+| 401 | UNAUTHENTICATED | API nhận người dùng chưa đăng nhập hoặc phiên không hợp lệ |
+| 403 | FORBIDDEN | Tài khoản bị khóa, nguồn PATCH không được phép hoặc đánh dấu thông báo của người khác |
+| 404 | NOT_FOUND | Không tìm thấy thông báo khi đánh dấu đọc một tin |
+| 500 | INTERNAL_ERROR | Lỗi ngoài dự kiến được chuyển cho handleApiError |
+
+Phản hồi lỗi theo định dạng chung
+
+```json
+{ "error": { "code": "FORBIDDEN", "message": "Bạn không có quyền đọc thông báo của người khác." } }
+```
+
+### 10.3. Sự kiện phát thông báo trong luồng mua
+
+| Hàm nghiệp vụ | Điều kiện phát | Loại từ NOTIFICATION_TYPE | Người nhận | Tiêu đề | Link |
+|---|---|---|---|---|---|
+| createPurchaseRequest | Kiểm tra hợp lệ và tạo yêu cầu PENDING thành công trong transaction | PURCHASE_REQUEST_RECEIVED | sellerId của tin đăng | Có yêu cầu mua mới | /transactions |
+| cancelPurchaseRequest | Đúng chủ yêu cầu, chuyển PENDING sang CANCELLED có điều kiện thành công | PURCHASE_REQUEST_CANCELLED | sellerId của tin đăng | Yêu cầu mua đã bị hủy | /transactions |
+
+Nội dung thông báo mới gồm tên người mua và tên thiết bị, theo mẫu
+`{buyer.fullName} gửi yêu cầu mua {listing.title}.` Nội dung thông báo hủy
+theo mẫu `{buyer.fullName} đã hủy yêu cầu mua {listing.title}.`
+Notification được tạo với isRead=false theo mặc định của schema.
+
+Cả hai hàm await createNotification(input, tx) trước khi transaction commit.
+Nếu bước tạo thông báo lỗi, yêu cầu mới được hoàn tác hoặc yêu cầu đang hủy
+quay về trạng thái trước thao tác. Test gây lỗi sau khi ghi thông báo thật
+kiểm chứng cả dữ liệu yêu cầu và thông báo đều được rollback.
+
+Gửi trùng, tự mua, gửi trên tin không ACTIVE hoặc hủy không hợp lệ bị từ chối
+trước bước phát thông báo. Gọi hủy lại yêu cầu đã CANCELLED trả 409 và không
+tạo thêm thông báo. Các thông báo chấp nhận, từ chối và vòng đời giao dịch
+do phân hệ TV6 phụ trách.
+
+### 10.4. Truy vết và kiểm chứng
+
+Đặc tả nguồn là [UC-F05-04 trong spec F05](../../specs/005-purchase/spec.md).
+Tài liệu này đối chiếu 6 test API trong
+[tests/notification.test.ts](../../tests/notification.test.ts) và 4 test
+phát thông báo/rollback trong [tests/purchase.test.ts](../../tests/purchase.test.ts).
+
+| TC | AC | Kiểm chứng | File |
+|---|---|---|---|
+| TC-F05-04-01-01-1 | AC-F05-04-01-01 | Danh sách cá nhân, thứ tự, số đếm và phân trang | tests/notification.test.ts |
+| TC-F05-04-01-02-1 | AC-F05-04-01-02 | unreadOnly, total và unreadCount độc lập với trang | tests/notification.test.ts |
+| TC-F05-04-01-03-1 | AC-F05-04-01-03 | Đọc một tin và gọi lại an toàn | tests/notification.test.ts |
+| TC-F05-04-01-03-2 | AC-F05-04-01-03 | Sai chủ 403, ID thiếu 404, dữ liệu giữ nguyên | tests/notification.test.ts |
+| TC-F05-04-01-04-1 | AC-F05-04-01-04 | Đọc tất cả đúng chủ, gọi lại trả updatedCount=0 | tests/notification.test.ts |
+| TC-F05-04-01-05-1 | AC-F05-04-01-05 | Guest 401, LOCKED 403 và chặn PATCH sai nguồn | tests/notification.test.ts |
+| TC-F05-04-01-06-1 | AC-F05-04-01-06 | Gửi hợp lệ phát đúng thông báo, gửi bị chặn không phát thêm | tests/purchase.test.ts |
+| TC-F05-04-01-07-1 | AC-F05-04-01-07 | Hủy hợp lệ phát đúng thông báo, hủy lại không phát thêm | tests/purchase.test.ts |
+| TC-F05-04-01-08-1 | AC-F05-04-01-08 | Lỗi thông báo rollback yêu cầu mới | tests/purchase.test.ts |
+| TC-F05-04-01-08-2 | AC-F05-04-01-08 | Lỗi thông báo rollback hủy về PENDING | tests/purchase.test.ts |
+
+Các test tạo và dọn tài khoản fixture riêng, gọi Route Handler hoặc service
+với Prisma và SQLite. Kết quả chạy lại được ghi ở mục 10.5.
+
+### 10.5. Kết quả kiểm chứng ngày 12/12/2026
+
+Kiểm tra trên nền mã nguồn main tại commit af6ce61, trong nhánh tài liệu
+docs/tv5-pttk-sprint3. DATABASE_URL được đặt riêng cho phiên kiểm tra tới
+`file:./tv5-sprint2-check-a951d006.db`.
+
+| Kiểm tra | Kết quả |
+|---|---|
+| npm run check | Pass, TypeScript và 367/367 test thuộc 13 file |
+| tests/notification.test.ts | 6/6 test Pass, kiểm chứng ba API thông báo |
+| tests/purchase.test.ts | 13/13 test Pass, gồm 9 TC mua hàng và 4 TC thông báo/rollback |
+| Các TC mới thuộc UC-F05-04 | 10/10 Pass |
+| Liên kết tham chiếu trong SRS | Các file đích tồn tại |
+
+Kết quả này xác nhận hợp đồng và nghiệp vụ qua các test tự động.
+Phần trình bày chuông thông báo của TV4 được đối chiếu riêng khi nghiệm thu
+giao diện tích hợp.
