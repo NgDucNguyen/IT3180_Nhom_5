@@ -705,7 +705,7 @@ describe("Sprint 3 — thông báo và lọc giao dịch (TV6)", () => {
     );
   });
 
-  it("TC-F06-04-02-02-1 [AC-F06-04-02-02]: hoàn tất giao dịch báo cho cả buyer và seller", async () => {
+  it("TC-F06-04-02-02-1 [AC-F06-04-02-01]: hoàn tất giao dịch báo cho cả buyer và seller", async () => {
     vi.spyOn(prisma.transaction, "updateMany")
       .mockResolvedValueOnce({ count: 0 })
       .mockResolvedValueOnce({ count: 1 })
