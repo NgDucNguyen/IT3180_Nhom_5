@@ -21,7 +21,7 @@ export async function PATCH(
 ) {
   try {
     assertSameOrigin(request);
-    await requireAdmin(request);
+    const admin = await requireAdmin(request);
 
     const { id } = await context.params;
     if (!id.trim()) {
@@ -40,7 +40,7 @@ export async function PATCH(
       return fail("VALIDATION_ERROR", validation.message, 400);
     }
 
-    const updated = await updateCatalogCategory(id, validation.data);
+    const updated = await updateCatalogCategory(id, validation.data, admin.id);
     const response = ok(updated, 200);
     response.headers.set("Cache-Control", "no-store");
     return response;

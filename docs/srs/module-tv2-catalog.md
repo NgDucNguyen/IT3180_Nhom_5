@@ -1,6 +1,6 @@
 # SRS — Module Base Setup & Danh mục (TV2)
 
-**Phiên bản:** 1.0 · **Ngày:** Sprint 1 · **Người viết:** TV2 (System / DB Architect)
+**Phiên bản:** 3.0 · **Ngày:** Sprint 3 (Wave 0) · **Người viết:** TV2 (System / DB Architect)
 
 ---
 
@@ -62,14 +62,15 @@ Module này **không có giao diện người dùng riêng** ở thời điểm 
 
 | Mã | Yêu cầu | Ưu tiên |
 |---|---|---|
-| FR-2.01 | Hệ thống có đủ 8 bảng: User, Category, Brand, Listing, PurchaseRequest, ExchangeOffer, Transaction, Report | Bắt buộc |
+| FR-2.01 | Hệ thống có đủ 12 bảng: User, Category, Brand, Listing, PurchaseRequest, ExchangeOffer, Transaction, Report, CartItem, Shop, Notification, AdminAuditLog | Bắt buộc |
 | FR-2.02 | `GET /api/categories` trả danh mục + số tin đăng | Bắt buộc |
 | FR-2.03 | `GET /api/brands` trả thương hiệu + số tin đăng | Bắt buộc |
-| FR-2.04 | Dữ liệu mẫu: 1 Admin, 3 User, 5 danh mục, 6 thương hiệu, 11 tin đăng | Bắt buộc |
+| FR-2.04 | Dữ liệu mẫu: 1 Admin, 1 Buyer, 3 Seller/Shop, 5 danh mục, 6 thương hiệu, 11 tin đăng | Bắt buộc |
 | FR-2.05 | Seed idempotent (chạy nhiều lần không nhân đôi dữ liệu) | Bắt buộc |
 | FR-2.06 | Cung cấp hàm kiểm tra chuyển trạng thái cho Listing/Transaction | Bắt buộc |
 | FR-2.07 | Cung cấp format response chuẩn `{ data }` / `{ error }` | Bắt buộc |
-| FR-2.08 | Upload ảnh lên local (`/public/uploads`) | Nên có (Sprint 2) |
+| FR-2.08 | Chuẩn bị hạ tầng thư mục & hằng số upload ảnh local (`/public/uploads/listings`, giới hạn 5 ảnh × 5MB) | Sprint 3 (Wave 0) |
+| FR-2.09 | Cung cấp helper dùng chung `createNotification`/`createNotifications` (`src/lib/notifications.ts`) và `recordAdminAudit` (`src/lib/audit-log.ts`) hỗ trợ `prisma.$transaction` | Sprint 3 (Wave 0) |
 
 ---
 
@@ -97,14 +98,28 @@ Module này **không có giao diện người dùng riêng** ở thời điểm 
 
 ## 7. TIÊU CHÍ CHẤP NHẬN
 
-- [x] `npx prisma db push` tạo đủ 8 bảng, không lỗi
-- [x] `npx prisma db seed` chạy 2 lần liên tiếp vẫn ra đúng 4 user / 5 danh mục /
-      6 thương hiệu / 11 tin đăng
+- [x] `npx prisma db push` tạo đủ 12 bảng, không lỗi
+- [x] `npx prisma db seed` chạy 2 lần liên tiếp vẫn ra đúng 5 user / 3 shop / 5 danh mục /
+      6 thương hiệu / 11 tin đăng / 2 notification / 2 audit log mẫu
 - [x] `GET /api/categories` trả 200 kèm `listingCount` đúng
 - [x] `GET /api/brands` trả 200 kèm `listingCount` đúng
 - [x] `npm run check` xanh (typecheck + Vitest)
 - [x] `POST/PATCH /api/categories` và `/api/brands` bảo vệ bằng `requireAdmin` + `assertSameOrigin` (Admin `201`/`200`, Guest `401`, User thường / cross-site `403`, trùng slug `409`)
 - [x] `docs/diagrams/erd.md` và `src/lib/listing-state.ts` đồng bộ 100% (bao gồm cạnh `ACTIVE/HIDDEN → PENDING`)
+- [x] Schema 12 bảng (`Notification`, `AdminAuditLog`) + composite index `(categoryId, status)`, `(brandId, status)` đã push & seed idempotent
+- [x] Tối ưu `getCategoryBySlug`/`getBrandBySlug` dùng `prisma.listing.count` và đo hiệu năng đạt `< 200ms` (WBS 2.2)
+
+### Kết quả đo hiệu năng truy vấn Catalog (WBS 2.2 — NFR-2.03)
+
+- **Tối ưu áp dụng:** Bổ sung composite index `@@index([categoryId, status])` và `@@index([brandId, status])` trên bảng `listings`, đồng thời sửa `getCategoryBySlug` và `getBrandBySlug` (`src/features/catalog/queries.ts`) dùng `prisma.listing.count` thay cho việc kéo toàn bộ bản ghi `listings` `ACTIVE` về bộ nhớ Node.js để đếm `.length`.
+- **Số đo thực tế (20 vòng lặp sau 1 lượt warm-up trên SQLite `prisma/dev.db` đã seed):**
+
+| Hàm truy vấn | Trung bình (avg) | Lớn nhất (max) | Ngưỡng `NFR-2.03` |
+|---|---|---|---|
+| `getCatalogCategories()` | `0.67 ms` | `1.65 ms` | `< 200 ms` (Đạt) |
+| `getCatalogBrands()` | `0.70 ms` | `3.37 ms` | `< 200 ms` (Đạt) |
+| `getCategoryBySlug("dien-thoai")` | `1.32 ms` | `2.82 ms` | `< 200 ms` (Đạt) |
+| `getBrandBySlug("apple")` | `1.30 ms` | `2.75 ms` | `< 200 ms` (Đạt) |
 
 ---
 
@@ -120,3 +135,5 @@ Module này **không có giao diện người dùng riêng** ở thời điểm 
 | FR-2.04 | `prisma/seed.ts` | `tests/api-catalog.test.ts` |
 | FR-2.06 | `src/lib/listing-state.ts`, `src/lib/constants.ts` | `tests/listing-state.test.ts` |
 | FR-2.07 | `src/lib/api-response.ts` | `tests/api-catalog.test.ts` |
+| FR-2.08 | `src/lib/constants.ts`, `public/uploads/listings/.gitkeep`, `.gitignore` | `tests/api-catalog.test.ts` |
+| FR-2.09 | `src/lib/notifications.ts`, `src/lib/audit-log.ts`, `prisma/schema.prisma` | `tests/api-catalog.test.ts` |

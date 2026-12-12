@@ -63,13 +63,13 @@ npm run db:reset       # xoá DB + tạo lại + seed
 | TV | Mũ 1 (CNPM) | Mũ 2 (Module code) | **Vùng được sửa (write)** |
 |---|---|---|---|
 | **TV1** | PM / Scrum Master | Auth & Hồ sơ | `src/features/auth/**`, `src/app/api/auth/**`, `src/app/(auth)/**`, `src/app/profile/**`, `src/lib/auth.ts`, `docs/srs/module-tv1-auth.md`, `docs/product-vision.md`, `docs/agile/**`, `docs/presentation-outline.md`, `specs/001-auth/**`, `tests/auth.test.ts` |
-| **TV2** | System / DB Architect | Base Setup & Danh mục | `prisma/**`, `src/lib/prisma.ts`, `src/lib/constants.ts`, `src/lib/api-response.ts`, `src/lib/listing-state.ts`, `src/features/catalog/**`, `src/app/api/categories/**`, `src/app/api/brands/**`, `docs/diagrams/**`, `docs/design-patterns.md`, `docs/deployment-guide.md`, `docs/srs/module-tv2-catalog.md`, `specs/002-catalog/**`, `tests/listing-state.test.ts`, `tests/api-catalog.test.ts`, `AGENTS.md`, `README.md` |
-| **TV3** | BA Lead | Đăng tin & Quản lý tin bán | `src/features/listing/**`, `src/app/api/listings/**`, `src/app/listings/create/**`, `src/app/seller/listings/**`, `src/app/my-listings/**`, `docs/srs/README.md`, `docs/srs/overview.md`, `docs/srs/user-stories.md`, `docs/srs/module-tv3-listing.md`, `specs/003-listing/**`, `tests/listing.test.ts` |
-| **TV4** | UI/UX Lead | Khám phá, Tìm kiếm, Shop & Giỏ hàng | `src/features/discovery/**`, `src/features/shop/**`, `src/features/cart/**`, `src/components/layout/**`, `src/components/ui/**`, `src/app/page.tsx`, `src/app/listings/page.tsx`, `src/app/listings/loading.tsx`, `src/app/listings/error.tsx`, `src/app/listings/[id]/**`, `src/app/shops/**`, `src/app/seller/shop/**`, `src/app/seller/upgrade/**`, `src/app/cart/**`, `src/app/api/shop/**`, `src/app/api/shops/**`, `src/app/api/cart/**`, `src/app/layout.tsx`, `src/app/globals.css`, `docs/srs/module-tv4-discovery.md`, `docs/srs/tv4-ui-and-discovery.md`, `docs/ui/**`, `docs/screenshots/**`, `specs/004-discovery/**`, `tests/discovery.test.ts`, `tests/cart.test.ts`, `tests/shop.test.ts` |
-| **TV5** | Workflow Analyst (Mua) | Yêu cầu mua — phía người mua | `src/features/purchase/**`, `src/app/api/purchase-requests/route.ts`, `src/app/api/purchase-requests/[id]/cancel/**`, `src/app/buyer/requests/**`, `src/app/my-requests/**`, `docs/srs/module-tv5-purchase.md`, `specs/005-purchase/**`, `tests/purchase.test.ts` |
+| **TV2** | System / DB Architect | Base Setup & Danh mục | `prisma/**`, `src/lib/prisma.ts`, `src/lib/constants.ts`, `src/lib/api-response.ts`, `src/lib/listing-state.ts`, `src/lib/notifications.ts`, `src/lib/audit-log.ts`, `src/features/catalog/**`, `src/app/api/categories/**`, `src/app/api/brands/**`, `docs/diagrams/**`, `docs/design-patterns.md`, `docs/deployment-guide.md`, `docs/srs/module-tv2-catalog.md`, `specs/002-catalog/**`, `tests/listing-state.test.ts`, `tests/api-catalog.test.ts`, `AGENTS.md`, `README.md`, `.env.example`, `.gitignore`, `public/uploads/listings/.gitkeep` |
+| **TV3** | BA Lead | Đăng tin & Quản lý tin bán | `src/features/listing/**`, `src/app/api/listings/**`, `src/app/listings/create/**`, `src/app/seller/listings/**`, `src/app/my-listings/**`, `public/uploads/listings/**`, `docs/srs/README.md`, `docs/srs/overview.md`, `docs/srs/user-stories.md`, `docs/srs/module-tv3-listing.md`, `specs/003-listing/**`, `tests/listing.test.ts` |
+| **TV4** | UI/UX Lead | Khám phá, Tìm kiếm, Shop & Giỏ hàng | `src/features/discovery/**`, `src/features/shop/**`, `src/features/cart/**`, `src/components/layout/**`, `src/components/ui/**`, `src/app/page.tsx`, `src/app/listings/page.tsx`, `src/app/listings/loading.tsx`, `src/app/listings/error.tsx`, `src/app/listings/[id]/**`, `src/app/compare/**`, `src/app/shops/**`, `src/app/seller/shop/**`, `src/app/seller/upgrade/**`, `src/app/cart/**`, `src/app/api/shop/**`, `src/app/api/shops/**`, `src/app/api/cart/**`, `src/app/layout.tsx`, `src/app/globals.css`, `docs/srs/module-tv4-discovery.md`, `docs/srs/tv4-ui-and-discovery.md`, `docs/ui/**`, `docs/screenshots/**`, `specs/004-discovery/**`, `tests/discovery.test.ts`, `tests/cart.test.ts`, `tests/shop.test.ts` |
+| **TV5** | Workflow Analyst (Mua) | Yêu cầu mua — phía người mua | `src/features/purchase/**`, `src/features/notification/**`, `src/app/api/purchase-requests/route.ts`, `src/app/api/purchase-requests/[id]/cancel/**`, `src/app/api/notifications/**`, `src/app/buyer/requests/**`, `src/app/my-requests/**`, `docs/srs/module-tv5-purchase.md`, `specs/005-purchase/**`, `tests/purchase.test.ts`, `tests/notification.test.ts` |
 | **TV6** | Workflow Analyst (Giao dịch) | Xử lý đơn mua & Lịch sử giao dịch | `src/features/transaction/**`, `src/app/api/transactions/**`, `src/app/transactions/**`, `src/app/my-transactions/**`, `src/app/api/purchase-requests/[id]/accept/**`, `src/app/api/purchase-requests/[id]/reject/**`, `docs/srs/module-tv6-transaction.md`, `docs/diagrams/activity-diagram.md`, `docs/demo-script.md`, `specs/006-transaction/**`, `tests/transaction.test.ts` |
 | **TV7** | BA/Designer (Trao đổi) | Đề nghị Trao đổi | `src/features/exchange/**`, `src/app/api/exchange-offers/**`, `src/app/exchanges/**`, `src/app/exchange/**`, `docs/srs/module-tv7-exchange.md`, `docs/diagrams/sequence-diagram.md`, `specs/007-exchange/**`, `tests/exchange.test.ts` |
-| **TV8** | QA / Test Lead | Báo cáo vi phạm & Admin | `src/features/report/**`, `src/features/admin/**`, `src/app/api/reports/**`, `src/app/api/admin/**`, `src/app/admin/**`, `tests/README.md`, `tests/report-admin.test.ts`, `tests/three-actors.test.ts`, `docs/srs/test-plan.md`, `docs/srs/module-tv8-admin-report.md`, `docs/bug-report.md`, `docs/evidence.md`, `docs/regression-checklist.md`, `docs/test-execution-report.md`, `docs/testing/**`, `specs/008-admin-report/**` |
+| **TV8** | QA / Test Lead | Báo cáo vi phạm & Admin | `src/features/report/**`, `src/features/admin/**`, `src/app/api/reports/**`, `src/app/api/admin/**`, `src/app/admin/**`, `tests/README.md`, `tests/report-admin.test.ts`, `tests/three-actors.test.ts`, `tests/e2e-sprint3.mjs`, `docs/srs/test-plan.md`, `docs/srs/module-tv8-admin-report.md`, `docs/bug-report.md`, `docs/evidence.md`, `docs/regression-checklist.md`, `docs/test-execution-report.md`, `docs/testing/**`, `specs/008-admin-report/**` |
 
 **Được ĐỌC (read-only) tất cả các vùng còn lại.** Muốn dùng hàm của người khác →
 import, không copy-paste và không sửa.
@@ -83,6 +83,8 @@ import, không copy-paste và không sửa.
 | `src/lib/constants.ts` | **TV2** | Import giá trị, không tự định nghĩa lại |
 | `src/lib/listing-state.ts` | **TV2** | Import hàm `canTransition*` |
 | `src/lib/api-response.ts` | **TV2** | Import `ok/fail/handleApiError` |
+| `src/lib/notifications.ts` | **TV2** | Import `createNotification`, `createNotifications` |
+| `src/lib/audit-log.ts` | **TV2** | Import `recordAdminAudit` |
 | `src/app/layout.tsx`, `globals.css` | **TV4** | Không sửa |
 | `src/app/page.tsx` | **TV4** | Không sửa (trang tạm của TV2 sẽ bị thay) |
 | `src/components/ui/**` | **TV4** | Không sửa, chỉ import |
@@ -247,7 +249,8 @@ src/
 │  ├─ api/<domain>/        # Route Handlers - chia theo phân vùng ở mục 3
 │  ├─ (auth)/              # TV1: login, register
 │  ├─ profile/             # TV1: hồ sơ cá nhân
-│  ├─ listings/            # TV4: khám phá & chi tiết (riêng listings/create thuộc TV3)
+│  ├─ listings/            # TV4: khám phá, chi tiết & /compare (riêng listings/create thuộc TV3)
+│  ├─ compare/             # TV4: so sánh cấu hình thiết bị (specsJson)
 │  ├─ shops/               # TV4: danh sách & gian hàng công khai (/shops, /shops/[slug])
 │  ├─ cart/                # TV4: giỏ hàng lưu tin quan tâm
 │  ├─ seller/              # TV3: seller/listings (+ my-listings/) | TV4: seller/shop, seller/upgrade
@@ -265,10 +268,11 @@ src/
 │  ├─ discovery/           # TV4
 │  ├─ shop/  cart/         # TV4
 │  ├─ purchase/            # TV5
+│  ├─ notification/        # TV5 (API thông báo cá nhân)
 │  ├─ transaction/         # TV6
 │  ├─ exchange/            # TV7
 │  ├─ report/  admin/      # TV8
-└─ lib/                    # TV2: prisma, constants, api-response, listing-state | TV1: auth
+└─ lib/                    # TV2: prisma, constants, api-response, listing-state, notifications, audit-log | TV1: auth
 ```
 
 **Đặt tên:**
@@ -346,7 +350,8 @@ prisma/seed.ts                     → chỉ TV2
 tsconfig.json, next.config.ts      → chỉ TV2
 vitest.config.ts                   → chỉ TV2
 src/lib/prisma.ts, constants.ts,
-  api-response.ts, listing-state.ts → chỉ TV2
+  api-response.ts, listing-state.ts,
+  notifications.ts, audit-log.ts   → chỉ TV2
 src/app/layout.tsx, globals.css    → chỉ TV4
 src/app/page.tsx                   → chỉ TV4
 .env, .env.local                   → không ai commit
@@ -354,7 +359,7 @@ src/app/page.tsx                   → chỉ TV4
 
 ---
 
-*Cập nhật lần cuối: Sprint 2 (Final) — TV2 (System/DB Architect).*
+*Cập nhật lần cuối: Sprint 3 (Wave 0) — TV2 (System/DB Architect).*
 *Muốn sửa file này: đề xuất với TV2, cả nhóm thống nhất rồi mới đổi.*
 
 <!-- BEGIN:nextjs-agent-rules -->

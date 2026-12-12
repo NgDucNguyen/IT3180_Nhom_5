@@ -533,8 +533,10 @@ async function main() {
   }
   console.log(`   ✓ ${LISTINGS.length} tin đăng`);
 
-  // --- Sample PurchaseRequest & Report (idempotent) ---
+  // --- Sample PurchaseRequest, Report, Notifications & AdminAuditLog (idempotent) ---
+  const adminId = userIdByEmail.get("admin@nhom5.vn");
   const buyerId = userIdByEmail.get("mua@nhom5.vn");
+  const sellerAnId = userIdByEmail.get("an@nhom5.vn");
   if (buyerId) {
     await prisma.purchaseRequest.upsert({
       where: { id: "pr-demo-1" },
@@ -560,6 +562,68 @@ async function main() {
         status: "PENDING",
       },
     });
+    await prisma.notification.upsert({
+      where: { id: "notif-demo-buyer-1" },
+      update: {},
+      create: {
+        id: "notif-demo-buyer-1",
+        userId: buyerId,
+        type: "LISTING_APPROVED",
+        title: "Chào mừng đến với ElectroSwap C2C",
+        message: "Bạn có thể khám phá và so sánh cấu hình các thiết bị điện tử đang mở bán.",
+        link: "/listings",
+        isRead: false,
+      },
+    });
+  }
+  if (sellerAnId) {
+    await prisma.notification.upsert({
+      where: { id: "notif-demo-seller-1" },
+      update: {},
+      create: {
+        id: "notif-demo-seller-1",
+        userId: sellerAnId,
+        type: "PURCHASE_REQUEST_RECEIVED",
+        title: "Có yêu cầu mua mới",
+        message: "Phạm Minh Mua đã gửi đề nghị 25.000.000 đ cho tin iPhone 15 Pro Max 256GB.",
+        link: "/transactions",
+        isRead: false,
+      },
+    });
+  }
+  if (adminId) {
+    await prisma.adminAuditLog.upsert({
+      where: { id: "audit-demo-1" },
+      update: {},
+      create: {
+        id: "audit-demo-1",
+        adminId,
+        action: "APPROVE_LISTING",
+        targetType: "LISTING",
+        targetId: "lst-iphone15pm",
+        reason: "Tin đăng đầy đủ thông số kỹ thuật và hình ảnh hợp lệ.",
+        metadataJson: JSON.stringify({ previousStatus: "PENDING", nextStatus: "ACTIVE" }),
+      },
+    });
+    const anShop = await prisma.shop.findUnique({
+      where: { slug: "an-tech-store" },
+      select: { id: true },
+    });
+    if (anShop) {
+      await prisma.adminAuditLog.upsert({
+        where: { id: "audit-demo-2" },
+        update: {},
+        create: {
+          id: "audit-demo-2",
+          adminId,
+          action: "VERIFY_SHOP",
+          targetType: "SHOP",
+          targetId: anShop.id,
+          reason: "Đã xác minh thông tin cửa hàng An Tech Store.",
+          metadataJson: JSON.stringify({ slug: "an-tech-store", isVerified: true }),
+        },
+      });
+    }
   }
 
   const counts = {
@@ -568,6 +632,8 @@ async function main() {
     categories: await prisma.category.count(),
     brands: await prisma.brand.count(),
     listings: await prisma.listing.count(),
+    notifications: await prisma.notification.count(),
+    adminAuditLogs: await prisma.adminAuditLog.count(),
   };
   console.log("✅ Seed hoàn tất:", counts);
 }

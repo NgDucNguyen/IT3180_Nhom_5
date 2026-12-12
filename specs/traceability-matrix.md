@@ -7,19 +7,19 @@
 | Chỉ số | Giá trị |
 |---|---|
 | Tổng số Chức năng (Feature) | **8** |
-| Tổng số Use Case (UC) | **29** |
-| Tổng số User Story (US) | **34** |
-| Tổng số Acceptance Criteria (AC) | **77** |
-| Tổng số Test Case (TC) | **116** |
-| Độ phủ AC → TC trong Spec | **77/77 (100%)** |
-| Mã TC đã gắn trực tiếp trong Vitest | **116/116 (100%)** |
+| Tổng số Use Case (UC) | **30** |
+| Tổng số User Story (US) | **36** |
+| Tổng số Acceptance Criteria (AC) | **80** |
+| Tổng số Test Case (TC) | **119** |
+| Độ phủ AC → TC trong Spec | **80/80 (100%)** |
+| Mã TC đã gắn trực tiếp trong Vitest | **119/119 (100%)** |
 
 ## 2. Thống kê theo từng Chức năng
 
 | Feature | Tên chức năng | Owner | UC | US | AC | TC | TC gắn Vitest | Spec |
 |---|---|---|---:|---:|---:|---:|---:|---|
 | `F01` | Xác thực & Hồ sơ người dùng | TV1 (PM / Scrum Master — Auth Owner) | 4 | 5 | 13 | 14 | 14/14 | [001-auth/spec.md](001-auth/spec.md) |
-| `F02` | Nền tảng, Danh mục & Thương hiệu | TV2 (System / DB Architect — Base Setup & Catalog Owner) | 4 | 4 | 9 | 9 | 9/9 | [002-catalog/spec.md](002-catalog/spec.md) |
+| `F02` | Nền tảng, Danh mục & Thương hiệu | TV2 (System / DB Architect — Base Setup & Catalog Owner) | 5 | 6 | 12 | 12 | 12/12 | [002-catalog/spec.md](002-catalog/spec.md) |
 | `F03` | Đăng tin & Quản lý tin bán | TV3 (BA Lead — Listing Owner) | 4 | 4 | 12 | 29 | 29/29 | [003-listing/spec.md](003-listing/spec.md) |
 | `F04` | Khám phá, Tìm kiếm, Lọc & UI Kit | TV4 (UI/UX Lead — Discovery & Shared UI Owner) | 4 | 4 | 8 | 8 | 8/8 | [004-discovery/spec.md](004-discovery/spec.md) |
 | `F05` | Yêu cầu mua (Phía người mua) | TV5 (Workflow Analyst — Purchase Request Owner) | 3 | 3 | 7 | 9 | 9/9 | [005-purchase/spec.md](005-purchase/spec.md) |
@@ -31,29 +31,32 @@
 
 | Feature | UC | US | AC | TC | Loại | Kịch bản kiểm thử | File Test | Vị trí trong Vitest | Trạng thái |
 |---|---|---|---|---|---|---|---|---|---|
-| `F01` | `UC-F01-01` | `US-F01-01-01` | `AC-F01-01-01-01` | `TC-F01-01-01-01-1` | Happy | Đăng ký với email, password ≥ 8 ký tự, fullName, phone hợp lệ | `tests/auth.test.ts` | `tests/auth.test.ts:178` | Pass |
-| `F01` | `UC-F01-01` | `US-F01-01-01` | `AC-F01-01-01-02` | `TC-F01-01-01-02-1` | Negative | Đăng ký lại với email đã tồn tại (khác chữ hoa/thường) | `tests/auth.test.ts` | `tests/auth.test.ts:220` | Pass |
-| `F01` | `UC-F01-01` | `US-F01-01-01` | `AC-F01-01-01-03` | `TC-F01-01-01-03-1` | Negative | Đăng ký với mật khẩu < 8 ký tự, > 72 byte hoặc email/phone sai | `tests/auth.test.ts` | `tests/auth.test.ts:235` | Pass |
-| `F01` | `UC-F01-01` | `US-F01-01-01` | `AC-F01-01-01-03` | `TC-F01-01-01-03-2` | Security | Gửi kèm `role: "ADMIN"` trong payload đăng ký | `tests/auth.test.ts` | `tests/auth.test.ts:202` | Pass |
-| `F01` | `UC-F01-02` | `US-F01-02-01` | `AC-F01-02-01-01` | `TC-F01-02-01-01-1` | Happy | Đăng nhập bằng tài khoản `ACTIVE` hợp lệ | `tests/auth.test.ts` | `tests/auth.test.ts:265` | Pass |
-| `F01` | `UC-F01-02` | `US-F01-02-01` | `AC-F01-02-01-02` | `TC-F01-02-01-02-1` | Negative | Đăng nhập với mật khẩu sai hoặc email không tồn tại | `tests/auth.test.ts` | `tests/auth.test.ts:272` | Pass |
-| `F01` | `UC-F01-02` | `US-F01-02-01` | `AC-F01-02-01-03` | `TC-F01-02-01-03-1` | Negative | Đăng nhập vào tài khoản đang `LOCKED` | `tests/auth.test.ts` | `tests/auth.test.ts:316` | Pass |
-| `F01` | `UC-F01-03` | `US-F01-03-01` | `AC-F01-03-01-01` | `TC-F01-03-01-01-1` | Happy | Gọi `POST /api/auth/logout` | `tests/auth.test.ts` | `tests/auth.test.ts:361` | Pass |
-| `F01` | `UC-F01-03` | `US-F01-03-01` | `AC-F01-03-01-02` | `TC-F01-03-01-02-1` | Security | Gửi `POST /api/auth/logout` với header `Origin` khác host | `tests/auth.test.ts` | `tests/auth.test.ts:336` | Pass |
-| `F01` | `UC-F01-04` | `US-F01-04-01` | `AC-F01-04-01-01` | `TC-F01-04-01-01-1` | Happy | Gọi `GET /api/auth/me` với cookie hợp lệ | `tests/auth.test.ts` | `tests/auth.test.ts:284` | Pass |
-| `F01` | `UC-F01-04` | `US-F01-04-01` | `AC-F01-04-01-02` | `TC-F01-04-01-02-1` | Negative | Gọi `GET /api/auth/me` không cookie / JWT hỏng | `tests/auth.test.ts` | `tests/auth.test.ts:291` | Pass |
-| `F01` | `UC-F01-04` | `US-F01-04-01` | `AC-F01-04-01-03` | `TC-F01-04-01-03-1` | Security | User thường gọi `requireAdmin` hoặc user bị `LOCKED` dùng cookie cũ | `tests/auth.test.ts` | `tests/auth.test.ts:309` | Pass |
-| `F01` | `UC-F01-04` | `US-F01-04-02` | `AC-F01-04-02-01` | `TC-F01-04-02-01-1` | Happy | User `ACTIVE` cập nhật `fullName`, `phone`, `avatarUrl` hợp lệ | `tests/auth.test.ts` | `tests/auth.test.ts:60` | Pass |
-| `F01` | `UC-F01-04` | `US-F01-04-02` | `AC-F01-04-02-02` | `TC-F01-04-02-02-1` | Negative/Security | Guest, tài khoản khóa, khác origin, dữ liệu sai hoặc gửi `role: "ADMIN"` | `tests/auth.test.ts` | `tests/auth.test.ts:115` | Pass |
-| `F02` | `UC-F02-01` | `US-F02-01-01` | `AC-F02-01-01-01` | `TC-F02-01-01-01-1` | Happy | Gọi `GET /api/categories` kiểm tra status, format `{ data }`, sort `vi`, `listingCount` | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:119` | Pass |
-| `F02` | `UC-F02-01` | `US-F02-01-01` | `AC-F02-01-01-02` | `TC-F02-01-01-02-1` | Security | Guest hoặc User thường gọi `POST /api/categories` | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:139` | Pass |
-| `F02` | `UC-F02-02` | `US-F02-02-01` | `AC-F02-02-01-01` | `TC-F02-02-01-01-1` | Happy | Gọi `GET /api/brands` | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:163` | Pass |
-| `F02` | `UC-F02-02` | `US-F02-02-01` | `AC-F02-02-01-02` | `TC-F02-02-01-02-1` | Security | Guest hoặc User thường gọi `POST /api/brands` | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:177` | Pass |
-| `F02` | `UC-F02-02` | `US-F02-02-01` | `AC-F02-02-01-03` | `TC-F02-02-01-03-1` | Happy/Edge | Gọi `getCategoryBySlug` / `getBrandBySlug` với slug thật và slug không tồn tại | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:199` | Pass |
+| `F01` | `UC-F01-01` | `US-F01-01-01` | `AC-F01-01-01-01` | `TC-F01-01-01-01-1` | Happy | Đăng ký với email, password ≥ 8 ký tự, fullName, phone hợp lệ | `tests/auth.test.ts` | `tests/auth.test.ts:255` | Pass |
+| `F01` | `UC-F01-01` | `US-F01-01-01` | `AC-F01-01-01-02` | `TC-F01-01-01-02-1` | Negative | Đăng ký lại với email đã tồn tại (khác chữ hoa/thường) | `tests/auth.test.ts` | `tests/auth.test.ts:297` | Pass |
+| `F01` | `UC-F01-01` | `US-F01-01-01` | `AC-F01-01-01-03` | `TC-F01-01-01-03-1` | Negative | Đăng ký với mật khẩu < 8 ký tự, > 72 byte hoặc email/phone sai | `tests/auth.test.ts` | `tests/auth.test.ts:312` | Pass |
+| `F01` | `UC-F01-01` | `US-F01-01-01` | `AC-F01-01-01-03` | `TC-F01-01-01-03-2` | Security | Gửi kèm `role: "ADMIN"` trong payload đăng ký | `tests/auth.test.ts` | `tests/auth.test.ts:279` | Pass |
+| `F01` | `UC-F01-02` | `US-F01-02-01` | `AC-F01-02-01-01` | `TC-F01-02-01-01-1` | Happy | Đăng nhập bằng tài khoản `ACTIVE` hợp lệ | `tests/auth.test.ts` | `tests/auth.test.ts:342` | Pass |
+| `F01` | `UC-F01-02` | `US-F01-02-01` | `AC-F01-02-01-02` | `TC-F01-02-01-02-1` | Negative | Đăng nhập với mật khẩu sai hoặc email không tồn tại | `tests/auth.test.ts` | `tests/auth.test.ts:349` | Pass |
+| `F01` | `UC-F01-02` | `US-F01-02-01` | `AC-F01-02-01-03` | `TC-F01-02-01-03-1` | Negative | Đăng nhập vào tài khoản đang `LOCKED` | `tests/auth.test.ts` | `tests/auth.test.ts:393` | Pass |
+| `F01` | `UC-F01-03` | `US-F01-03-01` | `AC-F01-03-01-01` | `TC-F01-03-01-01-1` | Happy | Gọi `POST /api/auth/logout` | `tests/auth.test.ts` | `tests/auth.test.ts:438` | Pass |
+| `F01` | `UC-F01-03` | `US-F01-03-01` | `AC-F01-03-01-02` | `TC-F01-03-01-02-1` | Security | Gửi `POST /api/auth/logout` với header `Origin` khác host | `tests/auth.test.ts` | `tests/auth.test.ts:413` | Pass |
+| `F01` | `UC-F01-04` | `US-F01-04-01` | `AC-F01-04-01-01` | `TC-F01-04-01-01-1` | Happy | Gọi `GET /api/auth/me` với cookie hợp lệ | `tests/auth.test.ts` | `tests/auth.test.ts:361` | Pass |
+| `F01` | `UC-F01-04` | `US-F01-04-01` | `AC-F01-04-01-02` | `TC-F01-04-01-02-1` | Negative | Gọi `GET /api/auth/me` không cookie / JWT hỏng | `tests/auth.test.ts` | `tests/auth.test.ts:368` | Pass |
+| `F01` | `UC-F01-04` | `US-F01-04-01` | `AC-F01-04-01-03` | `TC-F01-04-01-03-1` | Security | User thường gọi `requireAdmin` hoặc user bị `LOCKED` dùng cookie cũ | `tests/auth.test.ts` | `tests/auth.test.ts:386` | Pass |
+| `F01` | `UC-F01-04` | `US-F01-04-02` | `AC-F01-04-02-01` | `TC-F01-04-02-01-1` | Happy | User `ACTIVE` cập nhật `fullName`, `phone`, `avatarUrl` hợp lệ | `tests/auth.test.ts` | `tests/auth.test.ts:137` | Pass |
+| `F01` | `UC-F01-04` | `US-F01-04-02` | `AC-F01-04-02-02` | `TC-F01-04-02-02-1` | Negative/Security | Guest, tài khoản khóa, khác origin, dữ liệu sai hoặc gửi `role: "ADMIN"` | `tests/auth.test.ts` | `tests/auth.test.ts:192` | Pass |
+| `F02` | `UC-F02-01` | `US-F02-01-01` | `AC-F02-01-01-01` | `TC-F02-01-01-01-1` | Happy | Gọi `GET /api/categories` kiểm tra status, format `{ data }`, sort `vi`, `listingCount` | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:148` | Pass |
+| `F02` | `UC-F02-01` | `US-F02-01-01` | `AC-F02-01-01-02` | `TC-F02-01-01-02-1` | Security | Guest hoặc User thường gọi `POST /api/categories` | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:168` | Pass |
+| `F02` | `UC-F02-02` | `US-F02-02-01` | `AC-F02-02-01-01` | `TC-F02-02-01-01-1` | Happy | Gọi `GET /api/brands` | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:192` | Pass |
+| `F02` | `UC-F02-02` | `US-F02-02-01` | `AC-F02-02-01-02` | `TC-F02-02-01-02-1` | Security | Guest hoặc User thường gọi `POST /api/brands` | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:206` | Pass |
+| `F02` | `UC-F02-02` | `US-F02-02-01` | `AC-F02-02-01-03` | `TC-F02-02-01-03-1` | Happy/Edge | Gọi `getCategoryBySlug` / `getBrandBySlug` với slug thật và slug không tồn tại | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:228` | Pass |
 | `F02` | `UC-F02-03` | `US-F02-03-01` | `AC-F02-03-01-01` | `TC-F02-03-01-01-1` | Happy/Negative | Kiểm tra bảng chuyển trạng thái Listing và trạng thái cuối `SOLD`/`EXCHANGED` | `tests/listing-state.test.ts` | `tests/listing-state.test.ts:24` | Pass |
 | `F02` | `UC-F02-03` | `US-F02-03-01` | `AC-F02-03-01-02` | `TC-F02-03-01-02-1` | Happy/Negative | Kiểm tra chuyển trạng thái Transaction và Request/Offer | `tests/listing-state.test.ts` | `tests/listing-state.test.ts:83` | Pass |
-| `F02` | `UC-F02-04` | `US-F02-04-01` | `AC-F02-04-01-01` | `TC-F02-04-01-01-1` | Happy | Admin tạo mới và sửa danh mục / thương hiệu hợp lệ | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:214` | Pass |
-| `F02` | `UC-F02-04` | `US-F02-04-01` | `AC-F02-04-01-02` | `TC-F02-04-01-02-1` | Security/Negative | User thường gọi API tạo/sửa hoặc Admin gửi `slug` trùng | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:281` | Pass |
+| `F02` | `UC-F02-04` | `US-F02-04-01` | `AC-F02-04-01-01` | `TC-F02-04-01-01-1` | Happy | Admin tạo mới và sửa danh mục / thương hiệu hợp lệ | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:243` | Pass |
+| `F02` | `UC-F02-04` | `US-F02-04-01` | `AC-F02-04-01-02` | `TC-F02-04-01-02-1` | Security/Negative | User thường gọi API tạo/sửa hoặc Admin gửi `slug` trùng | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:342` | Pass |
+| `F02` | `UC-F02-05` | `US-F02-05-01` | `AC-F02-05-01-01` | `TC-F02-05-01-01-1` | Happy | Gọi `createNotification`, `createNotifications` trong `prisma.$transaction` và `recordAdminAudit` kèm `metadata` & `reason` | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:495` | Pass |
+| `F02` | `UC-F02-05` | `US-F02-05-01` | `AC-F02-05-01-02` | `TC-F02-05-01-02-1` | Edge/Negative | Kiểm tra type guard (`isNotificationType`, `isAuditAction`, `isAuditTargetType`), `LISTING_UPLOAD_CONFIG`, `sanitizeNotificationLink("//evil.com")` và `createNotifications([])` | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:567` | Pass |
+| `F02` | `UC-F02-05` | `US-F02-05-02` | `AC-F02-05-02-01` | `TC-F02-05-02-01-1` | Happy/Perf | Gọi `getCategoryBySlug("dien-thoai")`, `getBrandBySlug("apple")`, đối chiếu với `prisma.listing.count` và đo thời gian phản hồi | `tests/api-catalog.test.ts` | `tests/api-catalog.test.ts:596` | Pass |
 | `F03` | `UC-F03-01` | `US-F03-01-01` | `AC-F03-01-01-01` | `TC-F03-01-01-01-1` | Happy | Tạo tin hợp lệ, trim dữ liệu và kiểm tra response/DB | `tests/listing.test.ts` | `tests/listing.test.ts:96` | Pass |
 | `F03` | `UC-F03-01` | `US-F03-01-01` | `AC-F03-01-01-01` | `TC-F03-01-01-01-2` | Security | Client giả mạo sellerId và status ACTIVE | `tests/listing.test.ts` | `tests/listing.test.ts:110` | Pass |
 | `F03` | `UC-F03-01` | `US-F03-01-01` | `AC-F03-01-01-01` | `TC-F03-01-01-01-3` | Edge | Bỏ trống trường tùy chọn, tắt nhận trao đổi | `tests/listing.test.ts` | `tests/listing.test.ts:116` | Pass |

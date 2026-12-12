@@ -1,6 +1,6 @@
 # ERD & Từ điển Dữ liệu — ElectroSwap C2C
 
-> **Tác giả:** TV2 — System / DB Architect · **Cập nhật:** Sprint 2 / Final
+> **Tác giả:** TV2 — System / DB Architect · **Cập nhật:** Sprint 3 (Wave 0)
 > **Nguồn:** `prisma/schema.prisma` · **DBMS:** SQLite 3 (qua Prisma 6)
 >
 > File này là **nguồn tham chiếu chính** cho mọi thành viên. Nếu ERD và
@@ -8,9 +8,9 @@
 
 ---
 
-## 1. SƠ ĐỒ ERD (MỨC LOGIC / VẬT LÝ — 10 BẢNG)
+## 1. SƠ ĐỒ ERD (MỨC LOGIC / VẬT LÝ — 12 BẢNG)
 
-### Hình 1.1 — Sơ đồ ERD 10 bảng hệ thống ElectroSwap C2C
+### Hình 1.1 — Sơ đồ ERD 12 bảng hệ thống ElectroSwap C2C
 
 ```mermaid
 erDiagram
@@ -23,6 +23,8 @@ erDiagram
     USER ||--o{ TRANSACTION : "mua (buyer)"
     USER ||--o{ TRANSACTION : "bán (seller)"
     USER ||--o{ REPORT : "gửi báo cáo"
+    USER ||--o{ NOTIFICATION : "nhận thông báo"
+    USER ||--o{ ADMIN_AUDIT_LOG : "thực hiện kiểm duyệt (admin)"
 
     CATEGORY ||--o{ LISTING : "phân loại"
     BRAND ||--o{ LISTING : "thuộc hãng"
@@ -74,6 +76,28 @@ erDiagram
         string slug UK "unique"
         string description "nullable"
         string icon "nullable, emoji"
+    }
+
+    NOTIFICATION {
+        string id PK "cuid()"
+        string userId FK "CASCADE"
+        string type "NOTIFICATION_TYPE"
+        string title
+        string message
+        string link "internal path"
+        boolean isRead "default false"
+        datetime createdAt
+    }
+
+    ADMIN_AUDIT_LOG {
+        string id PK "cuid()"
+        string adminId FK "users(id)"
+        string action "AUDIT_ACTION"
+        string targetType "LISTING|REPORT|USER|SHOP|CATEGORY|BRAND"
+        string targetId
+        string reason "nullable"
+        string metadataJson "nullable"
+        datetime createdAt
     }
 
     BRAND {
@@ -160,7 +184,7 @@ erDiagram
     }
 ```
 
-*Diễn giải:* Sơ đồ ERD gồm **10 bảng** ánh xạ trực tiếp từ `prisma/schema.prisma` theo quy tắc ánh xạ R1–R8 và đạt chuẩn hóa 3NF. Trong đó `Shop` mở rộng hồ sơ 1–0..1 cho `User` khi nâng cấp lên `SELLER`, còn `CartItem` đóng vai trò bảng liên kết N–M giữa `User` và `Listing` với ràng buộc duy nhất theo cặp `(userId, listingId)`.
+*Diễn giải:* Sơ đồ ERD gồm **12 bảng** ánh xạ trực tiếp từ `prisma/schema.prisma` theo quy tắc ánh xạ R1–R8 và đạt chuẩn hóa 3NF. Trong đó `Shop` mở rộng hồ sơ 1–0..1 cho `User` khi nâng cấp lên `SELLER`, `CartItem` đóng vai trò bảng liên kết N–M giữa `User` và `Listing` với ràng buộc duy nhất theo cặp `(userId, listingId)`, còn `Notification` và `AdminAuditLog` phục vụ thông báo trong ứng dụng và nhật ký kiểm duyệt quản trị.
 
 ---
 
@@ -186,6 +210,8 @@ erDiagram
 | 16 | `User` ↔ `Shop` | 1 : 0..1 | `UNIQUE(ownerId)`, `ON DELETE CASCADE` | Hồ sơ cửa hàng gắn 1-1 với tài khoản nâng cấp `SELLER` |
 | 17 | `User` → `CartItem` | 1 : N | `ON DELETE CASCADE` | Giỏ hàng cá nhân lưu tin quan tâm theo từng người dùng |
 | 18 | `Listing` → `CartItem` | 1 : N | `ON DELETE CASCADE` | Một tin có thể nằm trong giỏ của nhiều người dùng (tối đa 1 lần/người) |
+| 19 | `User` → `Notification` | 1 : N | `ON DELETE CASCADE` | Người dùng nhận thông báo trong ứng dụng (đơn mua, trao đổi, duyệt tin) |
+| 20 | `User` → `AdminAuditLog` | 1 : N | Restrict | Quản trị viên ghi nhận lịch sử kiểm duyệt & thao tác quản trị |
 
 ### Vì sao `Transaction` có 2 cột listing?
 
@@ -217,7 +243,7 @@ Thiết kế này cho phép dùng **một bảng duy nhất** cho cả mua bán 
 
 ---
 
-## 4. TỪ ĐIỂN DỮ LIỆU (LOGICAL SCHEMA & TABLE SPEC — 10 BẢNG)
+## 4. TỪ ĐIỂN DỮ LIỆU (LOGICAL SCHEMA & TABLE SPEC — 12 BẢNG)
 
 ### 4.1. Bảng `users` (Model `User`)
 
@@ -360,7 +386,33 @@ Thiết kế này cho phép dùng **một bảng duy nhất** cho cả mua bán 
 | 7 | `adminNote` | `String?` (`TEXT`) | `NULL` | Ghi chú kết luận của Quản trị viên |
 | 8 | `createdAt` | `DateTime` (`DATETIME`) | `NOT NULL`, `DEFAULT now()` | Thời điểm tạo báo cáo |
 
-### 4.11. Đánh giá Chuẩn hóa (1NF–3NF) & Ánh xạ R1–R8
+### 4.11. Bảng `notifications` (Model `Notification`)
+
+| STT | Tên cột (Prisma / DB) | Kiểu dữ liệu | Ràng buộc (PK/FK/UK/NOT NULL/DEFAULT) | Mô tả |
+|---|---|---|---|---|
+| 1 | `id` | `String` (`TEXT`) | `PK`, `NOT NULL`, `DEFAULT cuid()` | Định danh thông báo |
+| 2 | `userId` | `String` (`TEXT`) | `FK → users(id) ON DELETE CASCADE`, `NOT NULL`, `INDEX` | Người nhận thông báo |
+| 3 | `type` | `String` (`TEXT`) | `NOT NULL` | Mã loại thông báo (`NOTIFICATION_TYPE`) |
+| 4 | `title` | `String` (`TEXT`) | `NOT NULL` | Tiêu đề ngắn hiển thị trên chuông thông báo |
+| 5 | `message` | `String` (`TEXT`) | `NOT NULL` | Nội dung chi tiết thông báo |
+| 6 | `link` | `String` (`TEXT`) | `NOT NULL` | Đường dẫn điều hướng nội bộ (bắt đầu bằng `/`) |
+| 7 | `isRead` | `Boolean` (`BOOLEAN`) | `NOT NULL`, `DEFAULT false`, `INDEX` | Trạng thái đã đọc hay chưa |
+| 8 | `createdAt` | `DateTime` (`DATETIME`) | `NOT NULL`, `DEFAULT now()`, `INDEX` | Thời điểm phát sinh thông báo |
+
+### 4.12. Bảng `admin_audit_logs` (Model `AdminAuditLog`)
+
+| STT | Tên cột (Prisma / DB) | Kiểu dữ liệu | Ràng buộc (PK/FK/UK/NOT NULL/DEFAULT) | Mô tả |
+|---|---|---|---|---|
+| 1 | `id` | `String` (`TEXT`) | `PK`, `NOT NULL`, `DEFAULT cuid()` | Định danh bản ghi nhật ký kiểm duyệt |
+| 2 | `adminId` | `String` (`TEXT`) | `FK → users(id)`, `NOT NULL`, `INDEX` | Quản trị viên thực hiện thao tác |
+| 3 | `action` | `String` (`TEXT`) | `NOT NULL` | Hành động quản trị (`AUDIT_ACTION`) |
+| 4 | `targetType` | `String` (`TEXT`) | `NOT NULL`, `INDEX` | Loại đối tượng (`LISTING`, `REPORT`, `USER`, `SHOP`, `CATEGORY`, `BRAND`) |
+| 5 | `targetId` | `String` (`TEXT`) | `NOT NULL`, `INDEX` | ID bản ghi bị tác động |
+| 6 | `reason` | `String?` (`TEXT`) | `NULL` | Lý do / ghi chú kèm thao tác quản trị |
+| 7 | `metadataJson` | `String?` (`TEXT`) | `NULL` | Dữ liệu ngữ cảnh bổ sung dạng JSON |
+| 8 | `createdAt` | `DateTime` (`DATETIME`) | `NOT NULL`, `DEFAULT now()`, `INDEX` | Thời điểm ghi nhận thao tác |
+
+### 4.13. Đánh giá Chuẩn hóa (1NF–3NF) & Ánh xạ R1–R8
 - **1NF:** Mỗi ô chứa giá trị nguyên tử; các thực thể danh mục (`categories`), hãng (`brands`), cửa hàng (`shops`), giỏ hàng (`cart_items`) đều tách bảng chuẩn. Trên SQLite không có kiểu `JSON` native, `specsJson` và `imagesJson` được lưu dưới dạng chuỗi JSON chuẩn hóa để giữ tối giản hạ tầng local (không phát sinh bảng EAV/ảnh phụ khi chưa cần truy vấn từng thông số riêng lẻ).
 - **2NF & 3NF:** Tất cả các bảng đều dùng khóa chính đơn cột `id` (`cuid()`), không có phụ thuộc hàm bộ phận; không có thuộc tính không khóa phụ thuộc bắc cầu vào thuộc tính không khóa khác (thông tin Shop tách sang `shops`, thông tin danh mục/hãng tách sang `categories`/`brands`).
 
@@ -442,6 +494,8 @@ stateDiagram-v2
 | **Listing** | **11** | 9 `ACTIVE`, 1 `PENDING` (`lst-tab-s9`), 1 `SOLD` (`lst-watch-s9`); 6 tin `allowExchange = true`; 1 tin `brandId = null` (`lst-sac-anker`) |
 | **PurchaseRequest** | **1** | `pr-demo-1` (`mua@nhom5.vn` đặt mua `lst-iphone15pm`, trạng thái `PENDING`) |
 | **Report** | **1** | `rep-demo-1` (`mua@nhom5.vn` báo cáo `lst-xiaomi14`, trạng thái `PENDING`) |
+| **Notification** | **2** | `notif-demo-buyer-1` (`mua@nhom5.vn` — `LISTING_APPROVED`), `notif-demo-seller-1` (`an@nhom5.vn` — `PURCHASE_REQUEST_RECEIVED`) |
+| **AdminAuditLog** | **2** | `audit-demo-1` (Admin duyệt `lst-iphone15pm`), `audit-demo-2` (Admin xác minh Shop `an-tech-store`) |
 
 Lệnh chạy: `npm run db:seed` (idempotent — dùng `upsert`, chạy nhiều lần không nhân đôi dữ liệu).
 
@@ -453,4 +507,4 @@ Lệnh chạy: `npm run db:seed` (idempotent — dùng `upsert`, chạy nhiều 
 2. **Ngày giờ:** `DateTime` (Prisma lưu dạng ISO-8601 trong SQLite).
 3. **JSON:** `specsJson` / `imagesJson` là `String` chứa JSON — phải `JSON.parse` an toàn khi đọc (xem `parseSpecsJson`, `parseImagesJson` trong `src/features/discovery/utils.ts`).
 4. **Xóa mềm:** `Listing` dùng `HIDDEN`/`REJECTED`, `User` dùng `LOCKED` — **không** xóa cứng bản ghi đã phát sinh giao dịch.
-5. **Index:** Đã đánh chỉ mục cho các cột lọc phổ biến (`role`, `status`, `slug`, `sellerId`, `categoryId`, `brandId`, `buyerId`, `listingId`, `userId`) để truy vấn không quét toàn bảng.
+5. **Index:** Đã đánh chỉ mục cho các cột lọc phổ biến (`role`, `status`, `slug`, `sellerId`, `categoryId`, `brandId`, `(categoryId, status)`, `(brandId, status)`, `buyerId`, `listingId`, `userId`, `(userId, isRead, createdAt)`, `(adminId, createdAt)`, `(targetType, targetId)`) để truy vấn không quét toàn bảng.
