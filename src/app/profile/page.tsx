@@ -5,6 +5,7 @@ import { Card, StatusBadge } from "@/components/ui";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { ProfileForm } from "@/features/auth/components/ProfileForm";
 import { AuthError } from "@/features/auth/errors";
+import { getProfileStats } from "@/features/auth/profile-stats";
 import { getCurrentUser } from "@/lib/auth";
 import { ROLES, USER_STATUS } from "@/lib/constants";
 
@@ -45,6 +46,12 @@ export default async function ProfilePage() {
 
   if (!user) redirect("/login");
 
+  const stats = await getProfileStats(user.id);
+  const activity = [
+    { label: "Tin đang bán", count: stats.activeListings },
+    { label: "Lượt mua đã hoàn tất", count: stats.completedPurchases },
+    { label: "Lượt trao đổi đã hoàn tất", count: stats.completedExchanges },
+  ];
   const isAdmin = user.role === ROLES.ADMIN;
   const isSeller = user.role === ROLES.SELLER;
   const roleLabel = isAdmin
@@ -159,6 +166,18 @@ export default async function ProfilePage() {
             <h2 className="text-lg font-extrabold text-slate-900">Chỉnh sửa hồ sơ</h2>
             <p className="mt-2 text-sm text-slate-600">Cập nhật thông tin cá nhân. Email và vai trò tài khoản được giữ nguyên.</p>
             <ProfileForm fullName={user.fullName} phone={user.phone} avatarUrl={user.avatarUrl} />
+          </Card>
+
+          <Card className="rounded-3xl p-6 shadow-sm sm:p-8">
+            <h2 className="text-lg font-extrabold text-slate-900">Hoạt động của bạn</h2>
+            <dl className="mt-4 grid gap-3 sm:grid-cols-3">
+              {activity.map(({ label, count }) => (
+                <div key={label} className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                  <dt className="text-sm font-medium text-slate-600">{label}</dt>
+                  <dd className="mt-1 text-2xl font-extrabold text-slate-900">{count}</dd>
+                </div>
+              ))}
+            </dl>
           </Card>
 
           {/* Thẻ vai trò C2C theo từng Actor */}
