@@ -1,6 +1,6 @@
 	AGILE PROJECT PLAN TEMPLATE											
 				PROJECT NAME	PROJECT MANAGER	START DATE	END DATE		OVERALL PROGRESS		PROJECT DELIVERABLE	Website C2C mua bán & trao đổi thiết bị điện tử (ElectroSwap C2C); mã nguồn Next.js/Prisma, CSDL SQLite, bộ tài liệu SRS, sơ đồ thiết kế, bộ kiểm thử Vitest & kịch bản Demo.
-				Electronics Trading & Exchange Marketplace	Nhóm 5 - IT3180 (8 thành viên)	03/11/2026	11/01/2027		88%		SCOPE STATEMENT	Phạm vi: sàn mua bán và trao đổi C2C chạy local. Tại main 5b25e27: 130/151 SP đã hoàn thành. Sau Wave 0 tại 1ea2207: 133/151 SP đã hoàn thành. Các đầu việc Sprint 3 mới chưa có ước lượng chính thức được để trống và chưa tính vào tỷ lệ.
+				Electronics Trading & Exchange Marketplace	Nhóm 5 - IT3180 (8 thành viên)	03/11/2026	11/01/2027		93%		SCOPE STATEMENT	Phạm vi: sàn mua bán và trao đổi C2C chạy local. Main tại e96f1f4 đã hoàn tất Wave 0, Wave 1 và Wave 2 QA Sign-off. Đã hoàn thành 141/151 SP theo các WBS chi tiết có ước lượng. Các đầu việc Sprint 3 mới chưa có ước lượng chính thức được để trống và chưa tính vào tỷ lệ.
 												
 	AT RISK	Level	Task ID (WBS)	TASK NAME	FEATURE TYPE	RESPONSIBLE	STORY POINTS	START	FINISH	DURATION (DAYS)	STATUS	COMMENTS
 		1	1	Sprint 1 – Nền tảng kiến trúc, Design System & Luồng cốt lõi	Sprint	Cả nhóm (TV1–TV8)	55	03/11/2026	16/11/2026	13	In Progress	Mục tiêu: Chốt SRS khung, State Machine, ERD, Schema + Seed SQLite, Design System & Shared UI, Auth cơ bản, Đăng tin & Khám phá sản phẩm.
@@ -26,22 +26,22 @@
 		2	2.8	Sprint 2 Review / Retrospective, Demo luồng Mua bán & Tinh chỉnh kế hoạch chi tiết cho Sprint 3	Analysis	TV1 (PM) + Cả nhóm	2	29/11/2026	30/11/2026	1	In Progress	Đã ghi đối chiếu kết quả tại docs/agile/sprint-backlogs.md. Cần xác nhận kết quả buổi review, retrospective và demo thực tế.
 		2	2.9	Mở Shop, quản lý hồ sơ Shop và xem gian hàng công khai	Development	TV4 (Shop)					Complete	PR #17 và tests/shop.test.ts. Chưa có điểm WBS gốc.
 		2	2.10	Lưu và bỏ lưu tin trong giỏ quan tâm theo tài khoản	Development	TV4 (Discovery/Cart)					Complete	PR #12 và tests/cart.test.ts. Chưa có điểm WBS gốc.
-		1	3	Sprint 3 – Quy trình Đề nghị & Giao dịch Trao đổi thiết bị (Exchange Workflow)	Sprint	Cả nhóm (Trọng tâm TV7, TV6, TV3)	23	01/12/2026	14/12/2026	13	In Progress	Luồng trao đổi và thống kê hồ sơ (#25) đã tích hợp tại 5b25e27. Kế hoạch Sprint 3 mở rộng theo SPRINT-3-ASSIGNMENT.md; Wave 0 đã merge qua PR #26 tại 1ea2207.
+		1	3	Sprint 3 – Quy trình Đề nghị & Giao dịch Trao đổi thiết bị (Exchange Workflow)	Sprint	Cả nhóm (Trọng tâm TV7, TV6, TV3)	23	01/12/2026	14/12/2026	13	Complete	Đã hoàn tất Sprint 3 trên main tại e96f1f4. Wave 0: PR #26. Wave 1: PR #27–#33. Hồi quy và Wave 2 QA Sign-off: PR #34 và #35.
 	Yes	2	3.1	Gửi, Chấp nhận, Từ chối & Hủy Đề nghị trao đổi thiết bị (ExchangeOffer Y ↔ X kèm tiền bù cashTopUp) tại Slot TV7 & /exchanges	Development	TV7 (Exchange) + TV3 + TV4	13	01/12/2026	09/12/2026	8	Complete	Đã tích hợp chức năng và hồ sơ trao đổi qua PR #10 và #18.
 	Yes	2	3.2	Khóa đồng thời trạng thái 2 thiết bị (IN_TRANSACTION), xác nhận hoàn tất trao đổi (EXCHANGED) & Kiểm thử ngoại lệ	Development	TV7 + TV6 + TV8 (QA)	10	07/12/2026	14/12/2026	7	Complete	PR #10, #11 và #21. Kiểm thử giao dịch trao đổi và kịch bản E2E-02 trong hồ sơ QA.
 		2	3.3	Hiển thị thống kê hoạt động trên /profile	Development	TV1					Complete	PR #25 trên main 5b25e27, gồm tin đang bán, lượt mua và trao đổi hoàn tất.
 		2	3.4	Wave 0: Nền tảng thông báo, nhật ký và cấu hình upload ảnh	Development	TV2					Complete	PR #26 trên main 1ea2207, gồm schema, helper và hằng số dùng chung.
-		2	3.5	Wave 1: Đổi mật khẩu và đồng bộ hồ sơ Agile	Development	TV1					In Progress	UC-F01-05, PATCH /api/auth/password, form /profile và cập nhật các tài liệu Agile; chờ tích hợp vào main.
-		2	3.6	Wave 1: Tải ảnh trực tiếp, nhiều ảnh và ảnh bìa	Development	TV3					Planned	POST /api/listings/upload, form tạo/sửa tin và quy tắc ảnh.
-		2	3.7	Wave 1: So sánh cấu hình, chuông thông báo và Lightbox	Development	TV4					Planned	/compare, Navbar và phóng to ảnh chi tiết.
-		2	3.8	Wave 1: API thông báo và sự kiện yêu cầu mua	Development	TV5					Planned	Đọc, đánh dấu đã đọc và phát thông báo gửi/hủy yêu cầu mua.
-		2	3.9	Wave 1: Thông báo và bộ lọc giao dịch	Development	TV6					Planned	Thông báo vòng đời giao dịch, lọc lịch sử và cập nhật kịch bản demo.
-		2	3.10	Wave 1: Thông báo trao đổi và sơ đồ tuần tự	Development	TV7					Planned	Thông báo gửi/chấp nhận/từ chối/hủy và auto-reject.
-		2	3.11	Wave 1: Thống kê, nhật ký quản trị và kịch bản E2E	Development	TV8					Planned	Thống kê, nhật ký kiểm duyệt và tự động hóa bốn kịch bản.
-		2	3.12	Wave 2: Kiểm tra tích hợp và hồi quy	Testing	TV3 + TV4 + TV5 + TV8					Planned	Kiểm tra chuông, upload/Lightbox và chạy lại E2E-01–E2E-04.
+		2	3.5	Wave 1: Đổi mật khẩu và đồng bộ hồ sơ Agile	Development	TV1					Complete	PR #30 đã merge. UC-F01-05, PATCH /api/auth/password, form /profile và đồng bộ hồ sơ Agile.
+		2	3.6	Wave 1: Tải ảnh trực tiếp, nhiều ảnh và ảnh bìa	Development	TV3					Complete	PR #32 đã merge. POST /api/listings/upload, form tạo/sửa tin và chọn ảnh bìa.
+		2	3.7	Wave 1: So sánh cấu hình, chuông thông báo và Lightbox	Development	TV4					Complete	PR #29 đã merge. /compare, chuông thông báo trên Navbar và Lightbox.
+		2	3.8	Wave 1: API thông báo và sự kiện yêu cầu mua	Development	TV5					Complete	PR #31 đã merge. Đọc, đánh dấu đã đọc và phát thông báo gửi/hủy yêu cầu mua.
+		2	3.9	Wave 1: Thông báo và bộ lọc giao dịch	Development	TV6					Complete	PR #28 đã merge. Thông báo vòng đời giao dịch, lọc lịch sử và cập nhật kịch bản demo.
+		2	3.10	Wave 1: Thông báo trao đổi và sơ đồ tuần tự	Development	TV7					Complete	PR #27 đã merge. Thông báo gửi/chấp nhận/từ chối/hủy, auto-reject và sơ đồ tuần tự.
+		2	3.11	Wave 1: Thống kê, nhật ký quản trị và kịch bản E2E	Development	TV8					Complete	PR #33 đã merge. Thống kê, nhật ký kiểm duyệt và tự động hóa E2E-01–E2E-04.
+		2	3.12	Wave 2: Kiểm tra tích hợp và hồi quy	Testing	TV3 + TV4 + TV5 + TV8					Complete	PR #34 sửa kiểm thử Shop/Discovery. PR #35 chốt nghiệm thu ghép nối chuông, upload/Lightbox và hồi quy E2E-01–E2E-04.
 		1	4	Sprint 4 – Quản trị nền tảng, Kiểm duyệt tin đăng & Xử lý Báo cáo vi phạm	Sprint	Cả nhóm (Trọng tâm TV8, TV1, TV2)	18	15/12/2026	28/12/2026	13	Complete	Đầu mục công việc lớn; lịch chi tiết được tinh chỉnh sau Sprint 3.
 		2	4.1	Quản trị tài khoản người dùng (ACTIVE <-> LOCKED), phân quyền RBAC Admin & Quản lý Danh mục/Thương hiệu	Development	TV8 + TV1 + TV2	8	15/12/2026	22/12/2026	7	Complete	PR #7, #9, #17 và #19. Admin quản lý tài khoản, danh mục/thương hiệu và xác minh Shop.
 	Yes	2	4.2	Kiểm duyệt tin đăng mới (PENDING -> ACTIVE/REJECTED) & Xử lý Báo cáo vi phạm (RESOLVED/DISMISSED) trên Admin Dashboard (/admin)	Development	TV8 (Admin/Report) + TV3	10	20/12/2026	28/12/2026	8	Complete	PR #7 và #19. Kiểm duyệt tin và xử lý báo cáo đã tích hợp.
 		1	5	Sprint 5 – Kiểm thử tích hợp toàn hệ thống, Hoàn thiện hồ sơ CNPM & Demo cuối kỳ	Sprint	Cả nhóm (TV1–TV8)	13	29/12/2026	11/01/2027	13	In Progress	Đầu mục công việc lớn; tổng duyệt toàn bộ sản phẩm bàn giao của học phần IT3180.
-	Yes	2	5.1	Kiểm thử tích hợp End-to-End 4 luồng nghiệp vụ, kiểm thử bảo mật/phân quyền & Sửa lỗi toàn hệ thống	Testing	TV8 (QA Lead) + Cả nhóm	8	29/12/2026	06/01/2027	8	In Progress	Main 5b25e27 đạt 291/291 Vitest trên 12 tệp. Sprint 3 bổ sung tự động hóa E2E trình duyệt và kiểm thử hồi quy trước bàn giao.
+	Yes	2	5.1	Kiểm thử tích hợp End-to-End 4 luồng nghiệp vụ, kiểm thử bảo mật/phân quyền & Sửa lỗi toàn hệ thống	Testing	TV8 (QA Lead) + Cả nhóm	8	29/12/2026	06/01/2027	8	Complete	Main tại e96f1f4 đạt 13/13 file Vitest và 367/367 test Pass (100%). Ma trận truy vết có 39 UC, 46 US, 120/120 AC có TC (100%) và 172/172 TC gắn Vitest (100%). QA Sign-off qua PR #35.
 		2	5.2	Hoàn thiện bộ tài liệu SRS (docs/srs/), Sơ đồ thiết kế, Báo cáo kiểm thử, Slide thuyết trình & Kịch bản Demo cuối kỳ	Documentation	TV1 (PM) + TV3 (BA) + Cả nhóm	5	05/01/2027	11/01/2027	6	In Progress	Đang hoàn thiện hồ sơ từng thành viên, slide, video demo và checklist nộp bài.

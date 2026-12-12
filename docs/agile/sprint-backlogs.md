@@ -1,6 +1,6 @@
 # Sprint Backlogs — ElectroSwap C2C
 
-Bản đối chiếu của TV1 dựa trên [WBS](../../agileplan.tsv), [Product Backlog](product-backlog.md), lịch sử merge và kết quả kiểm tra `main` tại `5b25e27`. Wave 0 được đối chiếu riêng tại `1ea2207`. Kết quả dưới đây dựa trên repo. Các buổi Review, Retrospective và demo cần nhóm xác nhận riêng.
+Bản đối chiếu của TV1 dựa trên [WBS](../../agileplan.tsv), [Product Backlog](product-backlog.md), lịch sử merge và kết quả nghiệm thu Sprint 3 trên `main` tại `e96f1f4`. Các buổi Review, Retrospective và demo cần nhóm xác nhận riêng.
 
 ## Sprint 1 · 03–16/11/2026
 
@@ -55,8 +55,13 @@ Bản đối chiếu của TV1 dựa trên [WBS](../../agileplan.tsv), [Product 
 | 3.1–3.2 | Đề nghị, khóa hai tin, hoàn tất và hủy giao dịch trao đổi | TV6, TV7 | Đã tích hợp qua [PR #10](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/10), [PR #18](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/18) và [PR #21](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/21). |
 | 3.3 | Thống kê cá nhân trên `/profile` | TV1 | Đã tích hợp qua [PR #25](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/25) tại mốc `5b25e27`. |
 | 3.4 · Wave 0 | Schema, helper, cấu hình upload và số đo hiệu năng catalog | TV2 | Đã tích hợp qua [PR #26](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/26) tại `1ea2207`. |
-| 3.5 · Wave 1 | Đổi mật khẩu trong hồ sơ và cập nhật hồ sơ Agile | TV1 | Đã triển khai trên nhánh TV1; theo dõi kết quả review và merge. [UC-F01-05](../../specs/001-auth/spec.md#uc-f01-05-đổi-mật-khẩu-tài-khoản-sprint-3). |
-| 3.6–3.7 · Wave 1 | Upload, ảnh bìa, Lightbox, so sánh cấu hình và chuông thông báo | TV3, TV4 | Theo dõi tích hợp và kiểm tra ghép nối với TV5. |
-| 3.8–3.10 · Wave 1 | API thông báo, sự kiện mua/giao dịch/trao đổi và bộ lọc giao dịch | TV5, TV6, TV7 | Theo dõi tích hợp theo hợp đồng API chung. |
-| 3.11 · Wave 1 | Thống kê Admin, nhật ký kiểm duyệt và tự động hóa E2E | TV8 | Theo dõi tích hợp và kiểm thử hồi quy. |
-| 3.12 · Wave 2 | Kiểm tra chuông, upload/Lightbox và E2E-01–E2E-04 | TV3–TV5, TV8 | Nghiệm thu sau khi các nhánh liên quan merge. |
+| 3.5 · Wave 1 | Đổi mật khẩu trong hồ sơ và cập nhật hồ sơ Agile | TV1 | Đã tích hợp và nghiệm thu. [PR #30](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/30), [UC-F01-05](../../specs/001-auth/spec.md#uc-f01-05-đổi-mật-khẩu-tài-khoản-sprint-3). |
+| 3.6 · Wave 1 | Tải nhiều ảnh trực tiếp và chọn ảnh bìa | TV3 | Đã tích hợp và nghiệm thu. [PR #32](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/32). |
+| 3.7 · Wave 1 | So sánh cấu hình, chuông thông báo và Lightbox | TV4 | Đã tích hợp và nghiệm thu. [PR #29](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/29). |
+| 3.8 · Wave 1 | API thông báo và sự kiện yêu cầu mua | TV5 | Đã tích hợp và nghiệm thu. [PR #31](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/31). |
+| 3.9 · Wave 1 | Thông báo và bộ lọc giao dịch | TV6 | Đã tích hợp và nghiệm thu. [PR #28](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/28). |
+| 3.10 · Wave 1 | Thông báo trao đổi và sơ đồ tuần tự | TV7 | Đã tích hợp và nghiệm thu. [PR #27](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/27). |
+| 3.11 · Wave 1 | Thống kê Admin, nhật ký kiểm duyệt và tự động hóa E2E | TV8 | Đã tích hợp và nghiệm thu. [PR #33](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/33). |
+| 3.12 · Wave 2 | Kiểm tra chuông, upload/Lightbox và E2E-01–E2E-04 | TV3–TV5, TV8 | Đã tích hợp và nghiệm thu hồi quy. [PR #34](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/34) sửa kiểm thử Shop/Discovery. [PR #35](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/35) chốt QA Sign-off. |
+
+**Kết quả nghiệm thu:** Sprint 3 đã hoàn tất Wave 0, Wave 1 và Wave 2 QA Sign-off trên `main` tại `e96f1f4`. Vitest đạt 13/13 file và 367/367 test Pass (100%). Ma trận truy vết có 39 UC, 46 US, 120/120 AC có TC (100%) và 172/172 TC gắn Vitest (100%). [Báo cáo kiểm thử](../test-execution-report.md), [ma trận truy vết](../../specs/traceability-matrix.md).
