@@ -158,3 +158,42 @@ Cho phép người bán chấp nhận hoặc từ chối yêu cầu mua; khi ch�
 | `F06` | `UC-F06-03` | `US-F06-03-02` | `AC-F06-03-02-02` | `TC-F06-03-02-02-1` | `src/app/api/transactions/[id]/cancel/route.ts` | `tests/transaction.test.ts` |
 | `F06` | `UC-F06-03` | `US-F06-03-03` | `AC-F06-03-03-01` | `TC-F06-03-03-01-1`, `TC-F06-03-03-01-2`, `TC-F06-03-03-01-3` | `src/app/api/transactions/[id]/confirm/route.ts` | `tests/transaction.test.ts` |
 | `F06` | `UC-F06-03` | `US-F06-03-03` | `AC-F06-03-03-02` | `TC-F06-03-03-02-1` | `src/app/api/transactions/[id]/cancel/route.ts` | `tests/transaction.test.ts` |
+
+---
+
+### UC-F06-04: Thông báo trạng thái giao dịch & Lọc lịch sử
+
+- **Actor**: Người mua / Người bán tham gia giao dịch
+- **Mục tiêu**: Nhận thông báo khi yêu cầu mua hoặc giao dịch thay đổi trạng thái; lọc lịch sử theo loại và trạng thái.
+- **Luồng chính**:
+  - Seller accept: báo buyer được chọn; các buyer có yêu cầu cạnh tranh bị auto-reject cũng được báo.
+  - Seller reject: báo buyer có yêu cầu bị từ chối.
+  - Một bên confirm: báo đối tác; khi confirm thứ hai hoàn tất giao dịch, báo cả hai bên.
+  - Một bên cancel: báo đối tác.
+  - `GET /api/transactions?type=PURCHASE|EXCHANGE&status=IN_PROGRESS|COMPLETED|CANCELLED` lọc theo các tham số hợp lệ; API và giao diện cho phép kết hợp hai bộ lọc.
+- **Tính nhất quán**: các thông báo được tạo bằng helper `createNotification`/`createNotifications` với cùng Prisma transaction cho thao tác nghiệp vụ. Xác nhận lặp idempotent không phát sinh thông báo trùng.
+
+#### US-F06-04-01: Theo dõi thay đổi giao dịch và lọc lịch sử (Priority: P1)
+
+> Là người tham gia giao dịch, tôi muốn nhận thông báo khi đối tác thực hiện thao tác và lọc danh sách để tìm giao dịch cần theo dõi.
+
+**Acceptance Criteria (AC):**
+
+- **AC-F06-04-01-01**: Accept / reject một yêu cầu mua phát thông báo đúng buyer; accept đồng thời thông báo cho các buyer có yêu cầu `PENDING` khác bị auto-reject.
+- **AC-F06-04-02-01**: Confirm một bên thông báo cho đối tác; confirm đủ hai bên phát `TRANSACTION_COMPLETED` cho buyer và seller.
+- **AC-F06-04-03-01**: Cancel giao dịch phát `TRANSACTION_CANCELLED` cho đối tác; mọi thông báo dùng đúng đường dẫn nội bộ theo hợp đồng.
+- **AC-F06-04-04-01**: `GET /api/transactions` nhận bộ lọc `type` và `status`, áp dụng đồng thời với phạm vi giao dịch của user; giá trị không hợp lệ trả `400 VALIDATION_ERROR`. `/transactions` và alias `/my-transactions` cho phép kết hợp hai bộ lọc này.
+
+**Test Cases (TC) từ AC:**
+
+| TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
+|---|---|---|---|---|---|---|
+| `TC-F06-04-01-01-1` | `AC-F06-04-01-01` | Happy | Accept request có request cạnh tranh đang `PENDING` | Buyer được chọn nhận `PURCHASE_REQUEST_ACCEPTED`; buyer cạnh tranh nhận `PURCHASE_REQUEST_REJECTED` | `tests/transaction.test.ts` | Pass |
+| `TC-F06-04-01-02-1` | `AC-F06-04-01-01` | Happy | Seller reject request `PENDING` | Buyer nhận `PURCHASE_REQUEST_REJECTED` | `tests/transaction.test.ts` | Pass |
+| `TC-F06-04-02-01-1` | `AC-F06-04-02-01` | Happy | Một bên confirm khi bên còn lại chưa confirm | Chỉ đối tác nhận `TRANSACTION_CONFIRMED_BY_PARTNER` | `tests/transaction.test.ts` | Pass |
+| `TC-F06-04-02-02-1` | `AC-F06-04-02-01` | Happy | Confirm thứ hai làm giao dịch hoàn tất | Buyer và seller cùng nhận `TRANSACTION_COMPLETED` | `tests/transaction.test.ts` | Pass |
+| `TC-F06-04-03-01-1` | `AC-F06-04-03-01` | Happy | Một bên cancel giao dịch | Đối tác nhận `TRANSACTION_CANCELLED` | `tests/transaction.test.ts` | Pass |
+| `TC-F06-04-04-01-1` | `AC-F06-04-04-01` | Happy | Lọc giao dịch buyer theo `type` và `status` | Prisma query kết hợp phạm vi buyer, type, status | `tests/transaction.test.ts` | Pass |
+| `TC-F06-04-04-02-1` | `AC-F06-04-04-01` | Happy | Lọc giao dịch seller theo `type` | Prisma query giữ phạm vi seller và lọc type | `tests/transaction.test.ts` | Pass |
+| `TC-F06-04-04-03-1` | `AC-F06-04-04-01` | Negative | Gọi API với `type` không hợp lệ | Trả `400 VALIDATION_ERROR` | `tests/transaction.test.ts` | Pass |
+| `TC-F06-04-04-04-1` | `AC-F06-04-04-01` | Negative | Gọi API với `status` không hợp lệ | Trả `400 VALIDATION_ERROR` | `tests/transaction.test.ts` | Pass |

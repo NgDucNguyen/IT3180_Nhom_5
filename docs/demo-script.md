@@ -42,3 +42,22 @@
   nhóm. Không ghi thông tin đăng nhập hoặc liên kết riêng tư vào repository.
 - Nếu giao dịch ở Tab 1 chưa tự cập nhật sau thao tác ở Tab 2, tải lại trang để lấy trạng
   thái mới từ server trước khi ghi hình phần kết quả.
+
+## 4. Demo mở rộng Sprint 3
+
+Phần này có thể quay thành đoạn nối tiếp kịch bản giao dịch. Dùng dữ liệu demo, tài khoản
+buyer/seller/admin trong các profile riêng; tránh hiển thị thông tin định danh.
+
+| Thứ tự | Profile / màn hình | Thao tác | Kết quả cần thấy |
+|---|---|---|---|
+| 1 | Seller — tạo hoặc sửa tin | Chọn nhiều ảnh từ máy, tải ảnh lên và đặt ảnh bìa trước khi lưu tin. | Gallery giữ đúng thứ tự ảnh; ảnh được tải lên thành công và ảnh bìa hiển thị đầu tiên. |
+| 2 | Buyer — trang khám phá và `/compare` | Chọn 2–3 tin demo để so sánh. | Bảng đặt giá, tình trạng và thông số cấu hình cạnh nhau. |
+| 3 | Buyer và Seller — `/transactions` | Seller chấp nhận yêu cầu mua; Buyer mở chuông thông báo và chọn thông báo mới. | Buyer nhận tin yêu cầu được chấp nhận, liên kết đưa tới lịch sử giao dịch. |
+| 4 | Hai profile — `/transactions` | Buyer xác nhận trước; Seller quan sát thông báo đối tác đã xác nhận rồi xác nhận lần hai. | Đối tác nhận thông báo xác nhận; sau xác nhận thứ hai, cả hai nhận thông báo hoàn tất. |
+| 5 | Buyer — bộ lọc giao dịch | Thử lọc theo **Mua bán** / **Trao đổi** và **Đang thực hiện** / **Hoàn tất** / **Đã hủy**; nếu cần mở `/my-transactions`. | Danh sách chỉ hiện giao dịch thỏa bộ lọc; alias giữ cùng giao diện. |
+| 6 | Buyer — `/profile` | Thực hiện đổi mật khẩu với tài khoản demo; không để lộ các ô nhập hoặc giá trị mật khẩu trên bản ghi. | Phiên cũ bị kết thúc theo thiết kế; đăng nhập lại bằng thông tin demo mới. |
+| 7 | Admin — `/admin` | Mở tổng quan và tab nhật ký kiểm duyệt sau một thao tác quản trị demo. | Thống kê hiển thị; nhật ký có hành động vừa thực hiện. |
+
+**Lưu ý quay:** chỉ dùng dữ liệu demo đã ẩn danh. Không quay màn hình đăng nhập, mật khẩu,
+email, số điện thoại, token hoặc thông tin cá nhân; không thực hiện thao tác quản trị trên
+dữ liệu thật.

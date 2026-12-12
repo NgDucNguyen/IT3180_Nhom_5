@@ -1,10 +1,16 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/auth";
+import { GET as getTransactions } from "@/app/api/transactions/route";
 import {
   LISTING_STATUS,
+  NOTIFICATION_TYPE,
   PURCHASE_REQUEST_STATUS,
   TRANSACTION_STATUS,
   TRANSACTION_TYPE,
+  type TransactionStatus,
+  type TransactionType,
 } from "@/lib/constants";
 import {
   applyConfirmation,
@@ -15,9 +21,23 @@ import {
   hasAlreadyConfirmed,
 } from "@/features/transaction/rules";
 import {
+  acceptPurchaseRequest,
   cancelTransaction,
   confirmTransaction,
+  listUserTransactions,
+  rejectPurchaseRequest,
 } from "@/features/transaction/service";
+
+vi.mock("@/lib/auth", () => ({
+  requireUser: vi.fn(),
+}));
+
+beforeEach(() => {
+  vi.mocked(requireUser).mockResolvedValue({
+    id: "buyer-1",
+    role: "USER",
+  } as never);
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -198,6 +218,13 @@ describe("Transaction rules (TV6)", () => {
 });
 
 describe("Transaction service cho giao dịch EXCHANGE", () => {
+  beforeEach(() => {
+    vi.spyOn(prisma.notification, "create").mockResolvedValue({
+      id: "notification-1",
+    } as never);
+    vi.spyOn(prisma.notification, "createMany").mockResolvedValue({ count: 2 });
+  });
+
   const exchangeTransaction = {
     id: "transaction-exchange",
     type: TRANSACTION_TYPE.EXCHANGE,
@@ -524,5 +551,287 @@ describe("Transaction service cho giao dịch EXCHANGE", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
     expect(listingUpdate).not.toHaveBeenCalled();
     expect(transactionUpdate).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Sprint 3 — thông báo và lọc giao dịch (TV6)", () => {
+  const purchaseRequest = {
+    id: "request-1",
+    listingId: "listing-x",
+    buyerId: "buyer-1",
+    status: PURCHASE_REQUEST_STATUS.PENDING,
+    listing: {
+      id: "listing-x",
+      sellerId: "seller-1",
+      status: LISTING_STATUS.ACTIVE,
+      title: "Laptop demo",
+    },
+    transaction: null,
+  };
+  const purchase = {
+    id: "transaction-1",
+    type: TRANSACTION_TYPE.PURCHASE,
+    listingId: "listing-x",
+    secondaryListingId: null,
+    buyerId: "buyer-1",
+    sellerId: "seller-1",
+    purchaseRequestId: "request-1",
+    exchangeOfferId: null,
+    buyerConfirmed: false,
+    sellerConfirmed: false,
+    status: TRANSACTION_STATUS.IN_PROGRESS,
+    completedAt: null,
+    createdAt: new Date(),
+    listing: {
+      id: "listing-x",
+      title: "Laptop demo",
+      price: 1000000,
+      status: LISTING_STATUS.IN_TRANSACTION,
+      imagesJson: null,
+    },
+    secondaryListing: null,
+    buyer: { id: "buyer-1", fullName: "Buyer", phone: null },
+    seller: {
+      id: "seller-1",
+      fullName: "Seller",
+      phone: null,
+      shop: null,
+    },
+    purchaseRequest: { id: "request-1", offeredPrice: 1000000, message: null },
+    exchangeOffer: null,
+  };
+
+  function mockTransactionClient() {
+    vi.spyOn(prisma, "$transaction").mockImplementation(async (callback) =>
+      callback(prisma),
+    );
+  }
+
+  it("TC-F06-04-01-01-1 [AC-F06-04-01-01]: chấp nhận yêu cầu báo buyer được chọn và buyer bị auto-reject trong transaction", async () => {
+    vi.spyOn(prisma.purchaseRequest, "findUnique").mockResolvedValue(
+      purchaseRequest as never,
+    );
+    vi.spyOn(prisma.listing, "updateMany").mockResolvedValue({ count: 1 });
+    vi.spyOn(prisma.purchaseRequest, "findMany").mockResolvedValue(
+      [{ buyerId: "buyer-2" }] as never,
+    );
+    vi.spyOn(prisma.purchaseRequest, "update").mockResolvedValue({} as never);
+    vi.spyOn(prisma.purchaseRequest, "updateMany").mockResolvedValue({
+      count: 1,
+    });
+    vi.spyOn(prisma.transaction, "create").mockResolvedValue(
+      purchase as never,
+    );
+    const notificationCreate = vi
+      .spyOn(prisma.notification, "create")
+      .mockResolvedValue({ id: "notification-1" } as never);
+    const notificationsCreateMany = vi
+      .spyOn(prisma.notification, "createMany")
+      .mockResolvedValue({ count: 1 });
+    mockTransactionClient();
+
+    await acceptPurchaseRequest("seller-1", purchaseRequest.id);
+
+    expect(notificationCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          userId: "buyer-1",
+          type: NOTIFICATION_TYPE.PURCHASE_REQUEST_ACCEPTED,
+          link: "/transactions",
+        }),
+      }),
+    );
+    expect(notificationsCreateMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          userId: "buyer-2",
+          type: NOTIFICATION_TYPE.PURCHASE_REQUEST_REJECTED,
+          link: "/buyer/requests",
+        }),
+      ],
+    });
+  });
+
+  it("TC-F06-04-01-02-1 [AC-F06-04-01-01]: seller từ chối yêu cầu mua thì gửi thông báo cho buyer", async () => {
+    vi.spyOn(prisma.purchaseRequest, "findUnique").mockResolvedValue({
+      id: purchaseRequest.id,
+      buyerId: "buyer-1",
+      status: PURCHASE_REQUEST_STATUS.PENDING,
+      listing: { sellerId: "seller-1" },
+    } as never);
+    vi.spyOn(prisma.purchaseRequest, "update").mockResolvedValue({
+      id: purchaseRequest.id,
+      status: PURCHASE_REQUEST_STATUS.REJECTED,
+    } as never);
+    const notificationCreate = vi
+      .spyOn(prisma.notification, "create")
+      .mockResolvedValue({ id: "notification-1" } as never);
+    mockTransactionClient();
+
+    await rejectPurchaseRequest("seller-1", purchaseRequest.id);
+
+    expect(notificationCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          userId: "buyer-1",
+          type: NOTIFICATION_TYPE.PURCHASE_REQUEST_REJECTED,
+          link: "/buyer/requests",
+        }),
+      }),
+    );
+  });
+
+  it("TC-F06-04-02-01-1 [AC-F06-04-02-01]: một bên xác nhận thì thông báo cho đối tác", async () => {
+    vi.spyOn(prisma.transaction, "updateMany").mockResolvedValue({ count: 1 });
+    vi.spyOn(prisma.transaction, "findUnique").mockResolvedValue({
+      ...purchase,
+      buyerConfirmed: true,
+    } as never);
+    const notificationCreate = vi
+      .spyOn(prisma.notification, "create")
+      .mockResolvedValue({ id: "notification-1" } as never);
+    mockTransactionClient();
+
+    await confirmTransaction("buyer-1", purchase.id);
+
+    expect(notificationCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          userId: "seller-1",
+          type: NOTIFICATION_TYPE.TRANSACTION_CONFIRMED_BY_PARTNER,
+          link: "/transactions",
+        }),
+      }),
+    );
+  });
+
+  it("TC-F06-04-02-02-1 [AC-F06-04-02-02]: hoàn tất giao dịch báo cho cả buyer và seller", async () => {
+    vi.spyOn(prisma.transaction, "updateMany")
+      .mockResolvedValueOnce({ count: 0 })
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 1 });
+    vi.spyOn(prisma.transaction, "findUnique")
+      .mockResolvedValueOnce({
+        ...purchase,
+        buyerConfirmed: true,
+        sellerConfirmed: true,
+      } as never)
+      .mockResolvedValueOnce({
+        ...purchase,
+        buyerConfirmed: true,
+        sellerConfirmed: true,
+        status: TRANSACTION_STATUS.COMPLETED,
+        completedAt: new Date(),
+      } as never);
+    vi.spyOn(prisma.listing, "updateMany").mockResolvedValue({ count: 1 });
+    const notificationsCreateMany = vi
+      .spyOn(prisma.notification, "createMany")
+      .mockResolvedValue({ count: 2 });
+    mockTransactionClient();
+
+    await confirmTransaction("seller-1", purchase.id);
+
+    expect(notificationsCreateMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          userId: "buyer-1",
+          type: NOTIFICATION_TYPE.TRANSACTION_COMPLETED,
+          link: "/transactions",
+        }),
+        expect.objectContaining({
+          userId: "seller-1",
+          type: NOTIFICATION_TYPE.TRANSACTION_COMPLETED,
+          link: "/transactions",
+        }),
+      ],
+    });
+  });
+
+  it("TC-F06-04-03-01-1 [AC-F06-04-03-01]: hủy giao dịch thông báo cho bên còn lại", async () => {
+    vi.spyOn(prisma.transaction, "updateMany").mockResolvedValue({ count: 1 });
+    vi.spyOn(prisma.transaction, "findUnique").mockResolvedValue({
+      ...purchase,
+      status: TRANSACTION_STATUS.CANCELLED,
+    } as never);
+    vi.spyOn(prisma.listing, "updateMany").mockResolvedValue({ count: 1 });
+    const notificationCreate = vi
+      .spyOn(prisma.notification, "create")
+      .mockResolvedValue({ id: "notification-1" } as never);
+    mockTransactionClient();
+
+    await cancelTransaction("buyer-1", purchase.id);
+
+    expect(notificationCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          userId: "seller-1",
+          type: NOTIFICATION_TYPE.TRANSACTION_CANCELLED,
+          link: "/transactions",
+        }),
+      }),
+    );
+  });
+
+  it("TC-F06-04-04-01-1 [AC-F06-04-04-01]: lọc danh sách theo buyer, type và status", async () => {
+    const transactionFindMany = vi
+      .spyOn(prisma.transaction, "findMany")
+      .mockResolvedValue([]);
+    const type: TransactionType = TRANSACTION_TYPE.PURCHASE;
+    const status: TransactionStatus = TRANSACTION_STATUS.COMPLETED;
+
+    await listUserTransactions("buyer-1", "buyer", type, status);
+
+    expect(transactionFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          buyerId: "buyer-1",
+          type: TRANSACTION_TYPE.PURCHASE,
+          status: TRANSACTION_STATUS.COMPLETED,
+        },
+      }),
+    );
+  });
+
+  it("TC-F06-04-04-02-1 [AC-F06-04-04-01]: lọc danh sách theo seller và type", async () => {
+    const transactionFindMany = vi
+      .spyOn(prisma.transaction, "findMany")
+      .mockResolvedValue([]);
+
+    await listUserTransactions(
+      "seller-1",
+      "seller",
+      TRANSACTION_TYPE.EXCHANGE,
+    );
+
+    expect(transactionFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          sellerId: "seller-1",
+          type: TRANSACTION_TYPE.EXCHANGE,
+        },
+      }),
+    );
+  });
+
+  it("TC-F06-04-04-03-1 [AC-F06-04-04-01]: API từ chối type không hợp lệ", async () => {
+    const response = await getTransactions(
+      new NextRequest("http://localhost/api/transactions?type=INVALID"),
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "VALIDATION_ERROR" },
+    });
+  });
+
+  it("TC-F06-04-04-04-1 [AC-F06-04-04-01]: API từ chối status không hợp lệ", async () => {
+    const response = await getTransactions(
+      new NextRequest("http://localhost/api/transactions?status=INVALID"),
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "VALIDATION_ERROR" },
+    });
   });
 });

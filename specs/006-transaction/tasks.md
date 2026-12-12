@@ -18,3 +18,13 @@
 - [x] **T005** `[TC-F06-03-03-02-1]` `[AC-F06-03-03-02]` Viết test Vitest hủy giao dịch `EXCHANGE` mở khóa cả 2 thiết bị về `ACTIVE` trong `tests/transaction.test.ts`.
 - [x] **T006** `[F06]` Gắn mã `TC-F06-... [AC-F06-...]` vào toàn bộ `it(...)` trong `tests/transaction.test.ts` khớp 100% với `specs/006-transaction/spec.md`.
 - [x] **T007** `[F06]` Đổi trạng thái các TC trong `specs/006-transaction/spec.md` sang `Pass`, chạy `npm run check`, `npm run build` và `node scripts/trace-specs.mjs`.
+
+## Checklist Sprint 3
+
+### Phase 4 — Thông báo trạng thái và lọc lịch sử (`UC-F06-04`)
+- [x] **T008** `[AC-F06-04-01]` Tích hợp thông báo accept, auto-reject và reject yêu cầu mua vào `src/features/transaction/service.ts` trong cùng Prisma transaction.
+- [x] **T009** `[AC-F06-04-02]` Thông báo đối tác sau confirm một bên; thông báo buyer và seller khi giao dịch hoàn tất.
+- [x] **T010** `[AC-F06-04-03]` Thông báo đối tác khi giao dịch bị hủy.
+- [x] **T011** `[AC-F06-04-04]` Thêm lọc `type` và `status` cho `GET /api/transactions`, xác thực giá trị qua type guards dùng chung.
+- [x] **T012** `[AC-F06-04-05]` Thêm bộ lọc loại và trạng thái tại `/transactions` (bao gồm alias `/my-transactions`).
+- [x] **T013** `[F06]` Bổ sung test thông báo/lọc; cập nhật kịch bản demo Sprint 3; xác minh `npm run check`, `npm run build`, `node scripts/trace-specs.mjs`.
