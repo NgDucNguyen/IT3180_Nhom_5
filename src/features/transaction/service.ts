@@ -3,6 +3,7 @@ import { AuthError } from "@/features/auth/errors";
 import { fail, handleApiError, type ApiErrorCode } from "@/lib/api-response";
 import {
   LISTING_STATUS,
+  NOTIFICATION_TYPE,
   PURCHASE_REQUEST_STATUS,
   TRANSACTION_STATUS,
   TRANSACTION_TYPE,
@@ -11,6 +12,10 @@ import {
   type TransactionStatus,
   type TransactionType,
 } from "@/lib/constants";
+import {
+  createNotification,
+  createNotifications,
+} from "@/lib/notifications";
 import {
   assertListingTransition,
   assertTransactionTransition,
@@ -115,7 +120,9 @@ export async function acceptPurchaseRequest(
         listingId: true,
         buyerId: true,
         status: true,
-        listing: { select: { id: true, sellerId: true, status: true } },
+        listing: {
+          select: { id: true, sellerId: true, status: true, title: true },
+        },
         transaction: { select: { id: true } },
       },
     });
@@ -163,6 +170,15 @@ export async function acceptPurchaseRequest(
       data: { status: PURCHASE_REQUEST_STATUS.ACCEPTED },
     });
 
+    const competingRequests = await tx.purchaseRequest.findMany({
+      where: {
+        listingId: req.listingId,
+        id: { not: req.id },
+        status: PURCHASE_REQUEST_STATUS.PENDING,
+      },
+      select: { buyerId: true },
+    });
+
     // Từ chối các yêu cầu PENDING khác trên cùng máy để tránh kẹt chờ vô hạn.
     await tx.purchaseRequest.updateMany({
       where: {
@@ -173,7 +189,7 @@ export async function acceptPurchaseRequest(
       data: { status: PURCHASE_REQUEST_STATUS.REJECTED },
     });
 
-    return tx.transaction.create({
+    const transaction = await tx.transaction.create({
       data: {
         type: TRANSACTION_TYPE.PURCHASE,
         listingId: req.listingId,
@@ -184,6 +200,29 @@ export async function acceptPurchaseRequest(
       },
       select: TRANSACTION_SELECT,
     });
+
+    await createNotification(
+      {
+        userId: req.buyerId,
+        type: NOTIFICATION_TYPE.PURCHASE_REQUEST_ACCEPTED,
+        title: "Yêu cầu mua được chấp nhận",
+        message: `Yêu cầu mua "${req.listing.title}" đã được chấp nhận. Theo dõi giao dịch của bạn.`,
+        link: "/transactions",
+      },
+      tx,
+    );
+    await createNotifications(
+      competingRequests.map(({ buyerId }) => ({
+        userId: buyerId,
+        type: NOTIFICATION_TYPE.PURCHASE_REQUEST_REJECTED,
+        title: "Yêu cầu mua bị từ chối",
+        message: `Yêu cầu mua "${req.listing.title}" đã bị từ chối vì người bán đã chọn yêu cầu khác.`,
+        link: "/buyer/requests",
+      })),
+      tx,
+    );
+
+    return transaction;
   });
 }
 
@@ -197,6 +236,7 @@ export async function rejectPurchaseRequest(
       where: { id: requestId },
       select: {
         id: true,
+        buyerId: true,
         status: true,
         listing: { select: { sellerId: true } },
       },
@@ -219,11 +259,22 @@ export async function rejectPurchaseRequest(
       throw new TransactionServiceError(check.code, check.message, check.status);
     }
 
-    return tx.purchaseRequest.update({
+    const rejectedRequest = await tx.purchaseRequest.update({
       where: { id: req.id },
       data: { status: PURCHASE_REQUEST_STATUS.REJECTED },
       select: { id: true, status: true },
     });
+    await createNotification(
+      {
+        userId: req.buyerId,
+        type: NOTIFICATION_TYPE.PURCHASE_REQUEST_REJECTED,
+        title: "Yêu cầu mua bị từ chối",
+        message: "Người bán đã từ chối yêu cầu mua của bạn.",
+        link: "/buyer/requests",
+      },
+      tx,
+    );
+    return rejectedRequest;
   });
 }
 
@@ -231,13 +282,20 @@ export async function rejectPurchaseRequest(
 export async function listUserTransactions(
   userId: string,
   role: "all" | "buyer" | "seller" = "all",
+  type?: TransactionType,
+  status?: TransactionStatus,
 ) {
-  const where: Prisma.TransactionWhereInput =
+  const roleFilter: Prisma.TransactionWhereInput =
     role === "buyer"
       ? { buyerId: userId }
       : role === "seller"
         ? { sellerId: userId }
         : { OR: [{ buyerId: userId }, { sellerId: userId }] };
+  const where: Prisma.TransactionWhereInput = {
+    ...roleFilter,
+    ...(type ? { type } : {}),
+    ...(status ? { status } : {}),
+  };
 
   return prisma.transaction.findMany({
     where,
@@ -362,6 +420,19 @@ export async function confirmTransaction(actorId: string, transactionId: string)
       sellerConfirmed: row.sellerConfirmed,
     });
     if (!next.isReady) {
+      const partnerId =
+        actorId === row.buyerId ? row.sellerId : row.buyerId;
+      const actorRole = actorId === row.buyerId ? "Người mua" : "Người bán";
+      await createNotification(
+        {
+          userId: partnerId,
+          type: NOTIFICATION_TYPE.TRANSACTION_CONFIRMED_BY_PARTNER,
+          title: "Đối tác đã xác nhận giao dịch",
+          message: `${actorRole} đã xác nhận giao dịch "${row.listing.title}".`,
+          link: "/transactions",
+        },
+        tx,
+      );
       return row;
     }
 
@@ -458,6 +529,16 @@ export async function confirmTransaction(actorId: string, transactionId: string)
         404,
       );
     }
+    await createNotifications(
+      [completed.buyerId, completed.sellerId].map((userId) => ({
+        userId,
+        type: NOTIFICATION_TYPE.TRANSACTION_COMPLETED,
+        title: "Giao dịch đã hoàn tất",
+        message: `Giao dịch "${completed.listing.title}" đã được cả hai bên xác nhận hoàn tất.`,
+        link: "/transactions",
+      })),
+      tx,
+    );
     return completed;
   });
 }
@@ -580,6 +661,18 @@ export async function cancelTransaction(actorId: string, transactionId: string) 
         404,
       );
     }
+    const partnerId =
+      actorId === cancelled.buyerId ? cancelled.sellerId : cancelled.buyerId;
+    await createNotification(
+      {
+        userId: partnerId,
+        type: NOTIFICATION_TYPE.TRANSACTION_CANCELLED,
+        title: "Giao dịch đã bị hủy",
+        message: `Giao dịch "${cancelled.listing.title}" đã bị bên còn lại hủy.`,
+        link: "/transactions",
+      },
+      tx,
+    );
     return cancelled;
   });
 }

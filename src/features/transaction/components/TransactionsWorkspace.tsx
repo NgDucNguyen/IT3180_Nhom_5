@@ -14,8 +14,12 @@ import {
 import {
   PURCHASE_REQUEST_STATUS,
   ROLES,
+  isTransactionStatus,
+  isTransactionType,
   TRANSACTION_STATUS,
   TRANSACTION_TYPE,
+  type TransactionStatus,
+  type TransactionType,
 } from "@/lib/constants";
 import type { PurchaseRequestDTO } from "@/features/purchase/service";
 import type { TransactionDTO } from "@/features/transaction/service";
@@ -42,6 +46,8 @@ export function TransactionsWorkspace({
     isSeller && pendingIncoming.length > 0 ? "incoming" : "transactions",
   );
   const [txFilter, setTxFilter] = useState<"all" | "buyer" | "seller">("all");
+  const [typeFilter, setTypeFilter] = useState<TransactionType | "">("");
+  const [statusFilter, setStatusFilter] = useState<TransactionStatus | "">("");
   const [incoming, setIncoming] = useState(initialIncomingRequests);
   const [transactions, setTransactions] = useState(initialTransactions);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -180,9 +186,17 @@ export function TransactionsWorkspace({
   }
 
   const filteredTx = transactions.filter((tx) => {
-    if (txFilter === "buyer") return tx.buyerId === currentUserId;
-    if (txFilter === "seller") return tx.sellerId === currentUserId;
-    return true;
+    const matchesRole =
+      txFilter === "buyer"
+        ? tx.buyerId === currentUserId
+        : txFilter === "seller"
+          ? tx.sellerId === currentUserId
+          : true;
+    return (
+      matchesRole &&
+      (!typeFilter || tx.type === typeFilter) &&
+      (!statusFilter || tx.status === statusFilter)
+    );
   });
 
   const activePendingIncoming = incoming.filter(
@@ -357,6 +371,45 @@ export function TransactionsWorkspace({
                 {item.label}
               </button>
             ))}
+            <label className="sr-only" htmlFor="transaction-type-filter">
+              Lọc theo loại giao dịch
+            </label>
+            <select
+              id="transaction-type-filter"
+              value={typeFilter}
+              onChange={(event) => {
+                const value = event.target.value;
+                setTypeFilter(
+                  value === "" || isTransactionType(value) ? value : "",
+                );
+              }}
+              className="rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200"
+            >
+              <option value="">Mọi loại giao dịch</option>
+              <option value={TRANSACTION_TYPE.PURCHASE}>Mua bán</option>
+              <option value={TRANSACTION_TYPE.EXCHANGE}>Trao đổi</option>
+            </select>
+            <label className="sr-only" htmlFor="transaction-status-filter">
+              Lọc theo trạng thái giao dịch
+            </label>
+            <select
+              id="transaction-status-filter"
+              value={statusFilter}
+              onChange={(event) => {
+                const value = event.target.value;
+                setStatusFilter(
+                  value === "" || isTransactionStatus(value) ? value : "",
+                );
+              }}
+              className="rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200"
+            >
+              <option value="">Mọi trạng thái</option>
+              <option value={TRANSACTION_STATUS.IN_PROGRESS}>
+                Đang thực hiện
+              </option>
+              <option value={TRANSACTION_STATUS.COMPLETED}>Hoàn tất</option>
+              <option value={TRANSACTION_STATUS.CANCELLED}>Đã hủy</option>
+            </select>
           </div>
 
           {filteredTx.length === 0 ? (
