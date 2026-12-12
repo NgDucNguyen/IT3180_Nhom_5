@@ -45,3 +45,7 @@ yarn-error.log*
 
 # npm cache c?c b? (d�ng khi sandbox ch?n cache m?c d?nh)
 .npm-cache/
+
+# Ảnh tin đăng upload thực tế (local runtime, giữ lại .gitkeep)
+public/uploads/listings/*
+!public/uploads/listings/.gitkeep

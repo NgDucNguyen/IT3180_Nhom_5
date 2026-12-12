@@ -70,10 +70,6 @@ export async function getCategoryBySlug(
       description: true,
       icon: true,
       _count: { select: { listings: true } },
-      listings: {
-        where: { status: LISTING_STATUS.ACTIVE },
-        select: { id: true },
-      },
     },
   });
 
@@ -81,11 +77,16 @@ export async function getCategoryBySlug(
     return null;
   }
 
-  const { _count, listings, ...rest } = category;
+  // Đếm trực tiếp bằng composite index (categoryId, status) thay vì kéo danh sách row.
+  const activeListingCount = await prisma.listing.count({
+    where: { categoryId: category.id, status: LISTING_STATUS.ACTIVE },
+  });
+
+  const { _count, ...rest } = category;
   return {
     ...rest,
     listingCount: _count.listings,
-    activeListingCount: listings.length,
+    activeListingCount,
   };
 }
 
@@ -131,10 +132,6 @@ export async function getBrandBySlug(
       slug: true,
       logoUrl: true,
       _count: { select: { listings: true } },
-      listings: {
-        where: { status: LISTING_STATUS.ACTIVE },
-        select: { id: true },
-      },
     },
   });
 
@@ -142,10 +139,15 @@ export async function getBrandBySlug(
     return null;
   }
 
-  const { _count, listings, ...rest } = brand;
+  // Đếm trực tiếp bằng composite index (brandId, status) thay vì kéo danh sách row.
+  const activeListingCount = await prisma.listing.count({
+    where: { brandId: brand.id, status: LISTING_STATUS.ACTIVE },
+  });
+
+  const { _count, ...rest } = brand;
   return {
     ...rest,
     listingCount: _count.listings,
-    activeListingCount: listings.length,
+    activeListingCount,
   };
 }

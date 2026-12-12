@@ -3,7 +3,7 @@
 - **Feature ID**: `F02`
 - **Feature Folder**: `specs/002-catalog/`
 - **Owner**: TV2 (System / DB Architect — Base Setup & Catalog Owner)
-- **Status**: Implemented (Sprint 1)
+- **Status**: Implemented (Sprint 1–2) + Sprint 3 Foundation
 - **Created**: 2026-11-30
 - **Legacy SRS**: `docs/srs/module-tv2-catalog.md`
 
@@ -11,7 +11,7 @@
 
 ## 1. Mục tiêu & Phạm vi
 
-Cung cấp nền tảng kỹ thuật dùng chung cho 8 thành viên (schema Prisma 8 bảng, dữ liệu seed idempotent, format API chuẩn, state machine cho Listing/Transaction) và 2 API danh mục/thương hiệu chỉ đọc (`GET /api/categories`, `GET /api/brands`).
+Cung cấp nền tảng kỹ thuật dùng chung cho 8 thành viên (schema Prisma 12 bảng, dữ liệu seed idempotent, format API chuẩn, state machine cho Listing/Transaction, helper `notifications.ts` & `audit-log.ts`) và các API danh mục/thương hiệu (`GET/POST /api/categories`, `PATCH /api/categories/[id]`, `GET/POST /api/brands`, `PATCH /api/brands/[id]`).
 
 ### Actors liên quan
 
@@ -121,12 +121,49 @@ Cung cấp nền tảng kỹ thuật dùng chung cho 8 thành viên (schema Pris
 | `TC-F02-04-01-01-1` | `AC-F02-04-01-01` | Happy | Admin tạo mới và sửa danh mục / thương hiệu hợp lệ | Trả `201`/`200`, dữ liệu mới xuất hiện ở `GET /api/categories` hoặc `GET /api/brands` | `tests/api-catalog.test.ts` | Pass |
 | `TC-F02-04-01-02-1` | `AC-F02-04-01-02` | Security/Negative | User thường gọi API tạo/sửa hoặc Admin gửi `slug` trùng | Trả `403 FORBIDDEN` hoặc `409 CONFLICT` | `tests/api-catalog.test.ts` | Pass |
 
+### UC-F02-05: Nền tảng Thông báo, Nhật ký kiểm duyệt & Tối ưu truy vấn Catalog (Sprint 3)
+
+- **Actor**: Developer (8 TV), Admin, Hệ thống
+- **Tiền điều kiện**: Schema Prisma đã có bảng `notifications`, `admin_audit_logs` và composite index trên `listings`.
+- **Luồng chính**: Các phân hệ gọi `createNotification`/`createNotifications` (`src/lib/notifications.ts`), `recordAdminAudit` (`src/lib/audit-log.ts`), dùng hằng số chuẩn tại `src/lib/constants.ts`, và truy vấn `getCategoryBySlug`/`getBrandBySlug` đếm trực tiếp qua `prisma.listing.count`.
+- **Luồng ngoại lệ**: Link thông báo ngoài ứng dụng hoặc rỗng được chuẩn hóa về `"/"`; mảng `createNotifications([])` bỏ qua an toàn không ghi DB.
+
+#### US-F02-05-01: Cung cấp schema, hằng số và helper dùng chung cho Notification & AdminAuditLog (Priority: P1 — Sprint 3)
+
+> Là **Developer các phân hệ**, tôi muốn có sẵn bảng CSDL, hằng số và helper chạy được trong `prisma.$transaction` để ghi nhận thông báo và nhật ký kiểm duyệt nhất quán.
+
+**Acceptance Criteria (AC):**
+
+- **AC-F02-05-01-01**: **Given** DB đã cập nhật bảng notifications và admin_audit_logs, **When** các module gọi createNotification / createNotifications và recordAdminAudit (có hoặc không truyền Prisma transaction tx), **Then** bản ghi được lưu chính xác trong DB, link không hợp lệ được chuẩn hóa về "/" và metadata được tuần tự hóa JSON an toàn.
+- **AC-F02-05-01-02**: **Given** cấu hình hằng số NOTIFICATION_TYPE, AUDIT_ACTION, AUDIT_TARGET_TYPE và LISTING_UPLOAD_CONFIG trong src/lib/constants.ts, **When** kiểm tra type guard hoặc giá trị biên (mảng inputs rỗng, link mở chuyển hướng "//evil.com"), **Then** type guard phân biệt đúng giá trị hợp lệ/không hợp lệ và createNotifications([]) không ghi bản ghi nào.
+
+**Test Cases (TC) từ AC:**
+
+| TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
+|---|---|---|---|---|---|---|
+| `TC-F02-05-01-01-1` | `AC-F02-05-01-01` | Happy | Gọi `createNotification`, `createNotifications` trong `prisma.$transaction` và `recordAdminAudit` kèm `metadata` & `reason` | Lưu đúng vào `notifications` và `admin_audit_logs`, link ngoài bị chuẩn hóa về `"/"` | `tests/api-catalog.test.ts` | Pass |
+| `TC-F02-05-01-02-1` | `AC-F02-05-01-02` | Edge/Negative | Kiểm tra type guard (`isNotificationType`, `isAuditAction`, `isAuditTargetType`), `LISTING_UPLOAD_CONFIG`, `sanitizeNotificationLink("//evil.com")` và `createNotifications([])` | Type guard trả đúng `true`/`false`, link `//evil.com` về `"/"`, mảng rỗng không ghi DB | `tests/api-catalog.test.ts` | Pass |
+
+#### US-F02-05-02: Tối ưu truy vấn danh mục/thương hiệu theo slug và đo hiệu năng WBS 2.2 (Priority: P2 — Sprint 3)
+
+> Là **Hệ thống**, tôi muốn `getCategoryBySlug` và `getBrandBySlug` đếm tin `ACTIVE` trực tiếp ở tầng CSDL để giảm dữ liệu truyền tải và đạt mục tiêu hiệu năng WBS 2.2.
+
+**Acceptance Criteria (AC):**
+
+- **AC-F02-05-02-01**: **Given** DB có composite index (categoryId, status) và (brandId, status) trên bảng listings, **When** gọi getCategoryBySlug / getBrandBySlug và getCatalogCategories / getCatalogBrands, **Then** activeListingCount được đếm trực tiếp bằng prisma.listing.count (không kéo danh sách row listings về bộ nhớ), kết quả chính xác và thời gian phản hồi dưới 200ms.
+
+**Test Cases (TC) từ AC:**
+
+| TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
+|---|---|---|---|---|---|---|
+| `TC-F02-05-02-01-1` | `AC-F02-05-02-01` | Happy/Perf | Gọi `getCategoryBySlug("dien-thoai")`, `getBrandBySlug("apple")`, đối chiếu với `prisma.listing.count` và đo thời gian phản hồi | `listingCount` và `activeListingCount` khớp chính xác, thời gian thực thi `< 200ms` | `tests/api-catalog.test.ts` | Pass |
+
 ---
 
 ## 3. Ràng buộc dữ liệu, Trạng thái & Hợp đồng API
 
 - **API Endpoints**: `GET/POST /api/categories`, `PATCH /api/categories/[id]`, `GET/POST /api/brands`, `PATCH /api/brands/[id]`.
-- **Shared Modules**: `src/lib/prisma.ts`, `src/lib/constants.ts`, `src/lib/api-response.ts`, `src/lib/listing-state.ts`, `prisma/schema.prisma`, `prisma/seed.ts`.
+- **Shared Modules**: `src/lib/prisma.ts`, `src/lib/constants.ts`, `src/lib/api-response.ts`, `src/lib/listing-state.ts`, `src/lib/notifications.ts`, `src/lib/audit-log.ts`, `prisma/schema.prisma`, `prisma/seed.ts`.
 
 ---
 
@@ -143,3 +180,6 @@ Cung cấp nền tảng kỹ thuật dùng chung cho 8 thành viên (schema Pris
 | `F02` | `UC-F02-03` | `US-F02-03-01` | `AC-F02-03-01-02` | `TC-F02-03-01-02-1` | `src/lib/listing-state.ts`, `src/lib/constants.ts` | `tests/listing-state.test.ts` |
 | `F02` | `UC-F02-04` | `US-F02-04-01` | `AC-F02-04-01-01` | `TC-F02-04-01-01-1` | `src/app/api/categories/**`, `src/app/api/brands/**`, `src/features/catalog/service.ts` | `tests/api-catalog.test.ts` |
 | `F02` | `UC-F02-04` | `US-F02-04-01` | `AC-F02-04-01-02` | `TC-F02-04-01-02-1` | `src/app/api/categories/**`, `src/app/api/brands/**`, `src/features/catalog/validation.ts` | `tests/api-catalog.test.ts` |
+| `F02` | `UC-F02-05` | `US-F02-05-01` | `AC-F02-05-01-01` | `TC-F02-05-01-01-1` | `prisma/schema.prisma`, `src/lib/notifications.ts`, `src/lib/audit-log.ts` | `tests/api-catalog.test.ts` |
+| `F02` | `UC-F02-05` | `US-F02-05-01` | `AC-F02-05-01-02` | `TC-F02-05-01-02-1` | `src/lib/constants.ts`, `src/lib/notifications.ts` | `tests/api-catalog.test.ts` |
+| `F02` | `UC-F02-05` | `US-F02-05-02` | `AC-F02-05-02-01` | `TC-F02-05-02-01-1` | `src/features/catalog/queries.ts`, `prisma/schema.prisma` | `tests/api-catalog.test.ts` |

@@ -29,7 +29,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     assertSameOrigin(request);
-    await requireAdmin(request);
+    const admin = await requireAdmin(request);
 
     let body: unknown;
     try {
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
       return fail("VALIDATION_ERROR", validation.message, 400);
     }
 
-    const created = await createCatalogBrand(validation.data);
+    const created = await createCatalogBrand(validation.data, admin.id);
     const response = ok(created, 201);
     response.headers.set("Cache-Control", "no-store");
     return response;

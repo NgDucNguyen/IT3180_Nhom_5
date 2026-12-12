@@ -9,8 +9,25 @@ import {
 } from "@/app/api/categories/route";
 import { PATCH as patchCategory } from "@/app/api/categories/[id]/route";
 import { getBrandBySlug, getCategoryBySlug } from "@/features/catalog";
+import { recordAdminAudit } from "@/lib/audit-log";
 import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
-import { ROLES, USER_STATUS } from "@/lib/constants";
+import {
+  AUDIT_ACTION,
+  AUDIT_TARGET_TYPE,
+  LISTING_STATUS,
+  LISTING_UPLOAD_CONFIG,
+  NOTIFICATION_TYPE,
+  ROLES,
+  USER_STATUS,
+  isAuditAction,
+  isAuditTargetType,
+  isNotificationType,
+} from "@/lib/constants";
+import {
+  createNotification,
+  createNotifications,
+  sanitizeNotificationLink,
+} from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -28,6 +45,8 @@ const createdUserIds: string[] = [];
 let adminCookie = "";
 let lockedAdminCookie = "";
 let userCookie = "";
+let adminUserId = "";
+let normalUserId = "";
 
 function buildJsonRequest(
   url: string,
@@ -63,6 +82,7 @@ beforeAll(async () => {
     select: { id: true },
   });
   createdUserIds.push(adminUser.id);
+  adminUserId = adminUser.id;
   adminCookie = `${AUTH_COOKIE_NAME}=${createSessionToken(adminUser.id)}`;
 
   const lockedAdmin = await prisma.user.create({
@@ -89,10 +109,19 @@ beforeAll(async () => {
     select: { id: true },
   });
   createdUserIds.push(normalUser.id);
+  normalUserId = normalUser.id;
   userCookie = `${AUTH_COOKIE_NAME}=${createSessionToken(normalUser.id)}`;
 });
 
 afterAll(async () => {
+  if (createdUserIds.length > 0) {
+    await prisma.adminAuditLog.deleteMany({
+      where: { adminId: { in: createdUserIds } },
+    });
+    await prisma.notification.deleteMany({
+      where: { userId: { in: createdUserIds } },
+    });
+  }
   if (createdCategoryIds.length > 0) {
     await prisma.category.deleteMany({
       where: { id: { in: createdCategoryIds } },
@@ -276,6 +305,38 @@ describe("F02 / UC-F02-04 / US-F02-04-01 — Admin quản trị danh mục & th�
     );
     expect(updateBrandRes.status).toBe(200);
     expect((await updateBrandRes.json()).data.name).toBe(`Canon Pro ${suffix}`);
+
+    const auditActions = await prisma.adminAuditLog.findMany({
+      where: {
+        adminId: adminUserId,
+        targetId: { in: [createdCat.id, createdBrand.id] },
+      },
+      select: { action: true, targetType: true, targetId: true },
+    });
+    expect(auditActions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          action: AUDIT_ACTION.CREATE_CATEGORY,
+          targetType: AUDIT_TARGET_TYPE.CATEGORY,
+          targetId: createdCat.id,
+        }),
+        expect.objectContaining({
+          action: AUDIT_ACTION.UPDATE_CATEGORY,
+          targetType: AUDIT_TARGET_TYPE.CATEGORY,
+          targetId: createdCat.id,
+        }),
+        expect.objectContaining({
+          action: AUDIT_ACTION.CREATE_BRAND,
+          targetType: AUDIT_TARGET_TYPE.BRAND,
+          targetId: createdBrand.id,
+        }),
+        expect.objectContaining({
+          action: AUDIT_ACTION.UPDATE_BRAND,
+          targetType: AUDIT_TARGET_TYPE.BRAND,
+          targetId: createdBrand.id,
+        }),
+      ]),
+    );
   });
 
   it("TC-F02-04-01-02-1 [AC-F02-04-01-02]: chặn User thường (403), trùng slug (409) và dữ liệu sai (400)", async () => {
@@ -427,5 +488,143 @@ describe("F02 / UC-F02-04 / US-F02-04-01 — Admin quản trị danh mục & th�
     expect(okRes.headers.get("Cache-Control")).toBe("no-store");
     const okBody = await okRes.json();
     if (okBody.data?.id) createdBrandIds.push(okBody.data.id);
+  });
+});
+
+describe("F02 / UC-F02-05 — Nền tảng Notification, AdminAuditLog & Tối ưu Catalog (Sprint 3)", () => {
+  it("TC-F02-05-01-01-1 [AC-F02-05-01-01]: createNotification, createNotifications trong $transaction và recordAdminAudit lưu đúng DB", async () => {
+    await createNotification({
+      userId: normalUserId,
+      type: NOTIFICATION_TYPE.LISTING_APPROVED,
+      title: "  Tin đã được duyệt  ",
+      message: "  Tin test của bạn đã hiển thị công khai.  ",
+      link: "https://evil.example.com/phish",
+    });
+
+    const singleNotif = await prisma.notification.findFirst({
+      where: { userId: normalUserId, title: "Tin đã được duyệt" },
+      select: { id: true, type: true, link: true, isRead: true, message: true },
+    });
+    expect(singleNotif).not.toBeNull();
+    expect(singleNotif?.type).toBe(NOTIFICATION_TYPE.LISTING_APPROVED);
+    expect(singleNotif?.link).toBe("/");
+    expect(singleNotif?.isRead).toBe(false);
+    expect(singleNotif?.message).toBe("Tin test của bạn đã hiển thị công khai.");
+
+    await prisma.$transaction(async (tx) => {
+      await createNotifications(
+        [
+          {
+            userId: normalUserId,
+            type: NOTIFICATION_TYPE.PURCHASE_REQUEST_ACCEPTED,
+            title: "Yêu cầu mua được chấp nhận",
+            message: "Vui lòng xác nhận hoàn tất giao dịch.",
+            link: "/transactions",
+          },
+          {
+            userId: adminUserId,
+            type: NOTIFICATION_TYPE.REPORT_RESOLVED,
+            title: "Đã xử lý báo cáo",
+            message: "Báo cáo mẫu đã được giải quyết.",
+            link: "/admin",
+          },
+        ],
+        tx,
+      );
+
+      await recordAdminAudit(
+        {
+          adminId: adminUserId,
+          action: AUDIT_ACTION.APPROVE_LISTING,
+          targetType: AUDIT_TARGET_TYPE.LISTING,
+          targetId: "lst-iphone15pm",
+          reason: "  Thông tin hợp lệ  ",
+          metadata: { previousStatus: LISTING_STATUS.PENDING },
+        },
+        tx,
+      );
+    });
+
+    const batchNotif = await prisma.notification.findFirst({
+      where: { userId: normalUserId, type: NOTIFICATION_TYPE.PURCHASE_REQUEST_ACCEPTED },
+      select: { link: true },
+    });
+    expect(batchNotif?.link).toBe("/transactions");
+
+    const auditLog = await prisma.adminAuditLog.findFirst({
+      where: { adminId: adminUserId, targetId: "lst-iphone15pm" },
+      select: { action: true, targetType: true, reason: true, metadataJson: true },
+    });
+    expect(auditLog).not.toBeNull();
+    expect(auditLog?.action).toBe(AUDIT_ACTION.APPROVE_LISTING);
+    expect(auditLog?.targetType).toBe(AUDIT_TARGET_TYPE.LISTING);
+    expect(auditLog?.reason).toBe("Thông tin hợp lệ");
+    expect(auditLog?.metadataJson).toBe(
+      JSON.stringify({ previousStatus: LISTING_STATUS.PENDING }),
+    );
+  });
+
+  it("TC-F02-05-01-02-1 [AC-F02-05-01-02]: type guard, LISTING_UPLOAD_CONFIG, sanitizeNotificationLink và createNotifications([]) hoạt động đúng", async () => {
+    expect(isNotificationType(NOTIFICATION_TYPE.EXCHANGE_OFFER_RECEIVED)).toBe(true);
+    expect(isNotificationType("INVALID_TYPE")).toBe(false);
+    expect(isAuditAction(AUDIT_ACTION.VERIFY_SHOP)).toBe(true);
+    expect(isAuditAction("DROP_DATABASE")).toBe(false);
+    expect(isAuditTargetType(AUDIT_TARGET_TYPE.SHOP)).toBe(true);
+    expect(isAuditTargetType("UNKNOWN")).toBe(false);
+
+    expect(LISTING_UPLOAD_CONFIG.MAX_FILES).toBe(5);
+    expect(LISTING_UPLOAD_CONFIG.MAX_FILE_SIZE_BYTES).toBe(5 * 1024 * 1024);
+    expect(LISTING_UPLOAD_CONFIG.ALLOWED_IMAGE_MIMES).toContain("image/webp");
+
+    expect(sanitizeNotificationLink("//evil.com")).toBe("/");
+    expect(sanitizeNotificationLink("   ")).toBe("/");
+    expect(sanitizeNotificationLink("/exchanges\nLocation: evil")).toBe("/");
+    expect(sanitizeNotificationLink("  /buyer/requests?status=PENDING  ")).toBe(
+      "/buyer/requests?status=PENDING",
+    );
+
+    const beforeCount = await prisma.notification.count({
+      where: { userId: adminUserId },
+    });
+    await createNotifications([]);
+    const afterCount = await prisma.notification.count({
+      where: { userId: adminUserId },
+    });
+    expect(afterCount).toBe(beforeCount);
+  });
+
+  it("TC-F02-05-02-01-1 [AC-F02-05-02-01]: getCategoryBySlug và getBrandBySlug đếm chính xác và phản hồi dưới 200ms", async () => {
+    const start = performance.now();
+    const [category, brand] = await Promise.all([
+      getCategoryBySlug("dien-thoai"),
+      getBrandBySlug("apple"),
+    ]);
+    const elapsedMs = performance.now() - start;
+
+    expect(category).not.toBeNull();
+    expect(brand).not.toBeNull();
+    expect(elapsedMs).toBeLessThan(200);
+
+    if (category) {
+      const [expectedTotal, expectedActive] = await Promise.all([
+        prisma.listing.count({ where: { categoryId: category.id } }),
+        prisma.listing.count({
+          where: { categoryId: category.id, status: LISTING_STATUS.ACTIVE },
+        }),
+      ]);
+      expect(category.listingCount).toBe(expectedTotal);
+      expect(category.activeListingCount).toBe(expectedActive);
+    }
+
+    if (brand) {
+      const [expectedTotal, expectedActive] = await Promise.all([
+        prisma.listing.count({ where: { brandId: brand.id } }),
+        prisma.listing.count({
+          where: { brandId: brand.id, status: LISTING_STATUS.ACTIVE },
+        }),
+      ]);
+      expect(brand.listingCount).toBe(expectedTotal);
+      expect(brand.activeListingCount).toBe(expectedActive);
+    }
   });
 });

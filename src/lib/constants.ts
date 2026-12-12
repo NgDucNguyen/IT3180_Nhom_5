@@ -136,6 +136,71 @@ export const REPORT_STATUS = {
 export type ReportStatus = (typeof REPORT_STATUS)[keyof typeof REPORT_STATUS];
 export const REPORT_STATUS_VALUES = Object.values(REPORT_STATUS);
 
+/* ---------------------------- NOTIFICATION ------------------------------- */
+
+export const NOTIFICATION_TYPE = {
+  PURCHASE_REQUEST_RECEIVED: "PURCHASE_REQUEST_RECEIVED",
+  PURCHASE_REQUEST_ACCEPTED: "PURCHASE_REQUEST_ACCEPTED",
+  PURCHASE_REQUEST_REJECTED: "PURCHASE_REQUEST_REJECTED",
+  PURCHASE_REQUEST_CANCELLED: "PURCHASE_REQUEST_CANCELLED",
+  EXCHANGE_OFFER_RECEIVED: "EXCHANGE_OFFER_RECEIVED",
+  EXCHANGE_OFFER_ACCEPTED: "EXCHANGE_OFFER_ACCEPTED",
+  EXCHANGE_OFFER_REJECTED: "EXCHANGE_OFFER_REJECTED",
+  EXCHANGE_OFFER_CANCELLED: "EXCHANGE_OFFER_CANCELLED",
+  TRANSACTION_CONFIRMED_BY_PARTNER: "TRANSACTION_CONFIRMED_BY_PARTNER",
+  TRANSACTION_COMPLETED: "TRANSACTION_COMPLETED",
+  TRANSACTION_CANCELLED: "TRANSACTION_CANCELLED",
+  LISTING_APPROVED: "LISTING_APPROVED",
+  LISTING_REJECTED: "LISTING_REJECTED",
+  REPORT_RESOLVED: "REPORT_RESOLVED",
+  ACCOUNT_STATUS_CHANGED: "ACCOUNT_STATUS_CHANGED",
+  SHOP_VERIFICATION_CHANGED: "SHOP_VERIFICATION_CHANGED",
+} as const;
+export type NotificationType =
+  (typeof NOTIFICATION_TYPE)[keyof typeof NOTIFICATION_TYPE];
+export const NOTIFICATION_TYPE_VALUES = Object.values(NOTIFICATION_TYPE);
+
+/* --------------------------- ADMIN AUDIT LOG ----------------------------- */
+
+export const AUDIT_ACTION = {
+  APPROVE_LISTING: "APPROVE_LISTING",
+  REJECT_LISTING: "REJECT_LISTING",
+  RESOLVE_REPORT: "RESOLVE_REPORT",
+  DISMISS_REPORT: "DISMISS_REPORT",
+  LOCK_USER: "LOCK_USER",
+  UNLOCK_USER: "UNLOCK_USER",
+  VERIFY_SHOP: "VERIFY_SHOP",
+  UNVERIFY_SHOP: "UNVERIFY_SHOP",
+  CREATE_CATEGORY: "CREATE_CATEGORY",
+  UPDATE_CATEGORY: "UPDATE_CATEGORY",
+  CREATE_BRAND: "CREATE_BRAND",
+  UPDATE_BRAND: "UPDATE_BRAND",
+} as const;
+export type AuditAction = (typeof AUDIT_ACTION)[keyof typeof AUDIT_ACTION];
+export const AUDIT_ACTION_VALUES = Object.values(AUDIT_ACTION);
+
+export const AUDIT_TARGET_TYPE = {
+  LISTING: "LISTING",
+  REPORT: "REPORT",
+  USER: "USER",
+  SHOP: "SHOP",
+  CATEGORY: "CATEGORY",
+  BRAND: "BRAND",
+} as const;
+export type AuditTargetType =
+  (typeof AUDIT_TARGET_TYPE)[keyof typeof AUDIT_TARGET_TYPE];
+export const AUDIT_TARGET_TYPE_VALUES = Object.values(AUDIT_TARGET_TYPE);
+
+/* --------------------------- LISTING UPLOAD ------------------------------ */
+
+export const LISTING_UPLOAD_CONFIG = {
+  MAX_FILES: 5,
+  MAX_FILE_SIZE_BYTES: 5 * 1024 * 1024,
+  ALLOWED_IMAGE_MIMES: ["image/jpeg", "image/png", "image/webp"] as const,
+  PUBLIC_DIR_RELATIVE: "public/uploads/listings",
+  PUBLIC_URL_PREFIX: "/uploads/listings/",
+} as const;
+
 /* ---------------------------- TYPE GUARDS -------------------------------- */
 
 export function isRole(value: string): value is Role {
@@ -176,4 +241,16 @@ export function isTransactionStatus(value: string): value is TransactionStatus {
 
 export function isReportStatus(value: string): value is ReportStatus {
   return (REPORT_STATUS_VALUES as string[]).includes(value);
+}
+
+export function isNotificationType(value: string): value is NotificationType {
+  return (NOTIFICATION_TYPE_VALUES as string[]).includes(value);
+}
+
+export function isAuditAction(value: string): value is AuditAction {
+  return (AUDIT_ACTION_VALUES as string[]).includes(value);
+}
+
+export function isAuditTargetType(value: string): value is AuditTargetType {
+  return (AUDIT_TARGET_TYPE_VALUES as string[]).includes(value);
 }
