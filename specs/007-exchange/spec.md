@@ -96,6 +96,49 @@ Cho phép người đề nghị B chọn thiết bị Y của mình để đề 
 
 ---
 
+### UC-F07-04: Thông báo tự động trong vòng đời đề nghị trao đổi
+
+- **Actor**: Người đề nghị B, người nhận A và người gửi các yêu cầu cạnh tranh.
+- **Luồng chính**: Sau khi xác thực quyền và điều kiện nghiệp vụ, cập nhật đề nghị/giao dịch và tạo thông báo bằng helper dùng chung trong cùng `prisma.$transaction`.
+- **Luồng ngoại lệ**: Sai quyền, dữ liệu sai, trạng thái đã kết thúc hoặc lỗi tạo thông báo làm thao tác thất bại. Các thay đổi trong transaction được rollback.
+
+#### US-F07-04-01: Nhận thông báo theo hành động trao đổi (Priority: P1)
+
+> Là người tham gia trao đổi, tôi muốn nhận thông báo đúng lúc đề nghị được gửi, chấp nhận, từ chối hoặc hủy để theo dõi hành động của đối phương.
+
+- **AC-F07-04-01-01**: **Given** B gửi đề nghị hợp lệ cho A, **When** tạo đề nghị thành công, **Then** A nhận đúng một `EXCHANGE_OFFER_RECEIVED`, chưa đọc, link `/exchanges`; danh tính người nhận lấy từ chủ X.
+- **AC-F07-04-01-02**: **Given** đề nghị hợp lệ đang PENDING, **When** A chấp nhận, **Then** B nhận đúng một `EXCHANGE_OFFER_ACCEPTED`, chưa đọc, link `/transactions`.
+- **AC-F07-04-01-03**: **Given** đề nghị đang PENDING, **When** A từ chối, **Then** B nhận đúng một `EXCHANGE_OFFER_REJECTED`, link `/exchanges`.
+- **AC-F07-04-01-04**: **Given** đề nghị đang PENDING, **When** B hủy, **Then** A nhận đúng một `EXCHANGE_OFFER_CANCELLED`, link `/exchanges`.
+
+| TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
+|---|---|---|---|---|---|---|
+| `TC-F07-04-01-01-1` | `AC-F07-04-01-01` | Integration | Gửi đề nghị và giả mạo receiver trong payload | Một thông báo đúng chủ X, chưa đọc, đúng loại và link | `tests/exchange.test.ts` | Pass |
+| `TC-F07-04-01-02-1` | `AC-F07-04-01-02` | Integration | Người nhận chấp nhận đề nghị | Một thông báo chấp nhận cho B tới giao dịch | `tests/exchange.test.ts` | Pass |
+| `TC-F07-04-01-03-1` | `AC-F07-04-01-03` | Integration | Người nhận từ chối đề nghị | Một thông báo từ chối cho B | `tests/exchange.test.ts` | Pass |
+| `TC-F07-04-01-04-1` | `AC-F07-04-01-04` | Integration | Người gửi hủy đề nghị | Một thông báo hủy cho A | `tests/exchange.test.ts` | Pass |
+
+#### US-F07-04-02: Đồng bộ thông báo cạnh tranh với kết quả transaction (Priority: P1)
+
+> Là người đã gửi đề nghị hoặc yêu cầu mua, tôi muốn được biết khi yêu cầu bị từ chối tự động và thông báo phải nhất quán với trạng thái đã lưu.
+
+- **AC-F07-04-02-01**: **Given** các ExchangeOffer PENDING khác có X hoặc Y ở một trong hai phía, **When** A chấp nhận một đề nghị, **Then** mỗi đề nghị cạnh tranh chuyển REJECTED và gửi một `EXCHANGE_OFFER_REJECTED` tới proposer tương ứng với link `/exchanges`; đề nghị không liên quan và trạng thái cuối giữ nguyên, không phát thông báo mới cho chúng.
+- **AC-F07-04-02-02**: **Given** các PurchaseRequest PENDING cho X hoặc Y, **When** chấp nhận trao đổi, **Then** mỗi yêu cầu bị từ chối tự động gửi một `PURCHASE_REQUEST_REJECTED` cho buyer tương ứng, link `/buyer/requests`.
+- **AC-F07-04-02-03**: **Given** xảy ra lỗi tạo thông báo hoặc một tin không còn ACTIVE, **When** thực hiện nghiệp vụ, **Then** rollback trạng thái, giao dịch và mọi thông báo mới trong transaction; giữ nguyên các thông báo đã tồn tại trước thao tác.
+- **AC-F07-04-02-04**: **Given** thiếu phiên, sai quyền, dữ liệu sai hoặc không tìm thấy đối tượng, **When** gọi API, **Then** trả lỗi theo hợp đồng hiện có và không thêm thông báo.
+- **AC-F07-04-02-05**: **Given** đề nghị đã được xử lý hoặc đã có đề nghị PENDING cùng cặp, **When** gửi lại thao tác, **Then** trả 409 và giữ nguyên số thông báo.
+
+| TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
+|---|---|---|---|---|---|---|
+| `TC-F07-04-02-01-1` | `AC-F07-04-02-01` | Integration | Auto-reject đề nghị ở cả bốn vị trí X/Y, có đề nghị không liên quan và trạng thái cuối | Đúng người, đúng số thông báo theo đề nghị thực sự bị từ chối | `tests/exchange.test.ts` | Pass |
+| `TC-F07-04-02-02-1` | `AC-F07-04-02-02` | Integration | Auto-reject yêu cầu mua trên X và Y | Buyer đúng nhận thông báo, các yêu cầu khác giữ nguyên | `tests/exchange.test.ts` | Pass |
+| `TC-F07-04-02-03-1` | `AC-F07-04-02-03` | Regression | Gây lỗi helper thông báo ở gửi, chấp nhận, từ chối và hủy | Trạng thái/giao dịch/thông báo cùng rollback | `tests/exchange.test.ts` | Pass |
+| `TC-F07-04-02-03-2` | `AC-F07-04-02-03` | Regression | Chấp nhận khi Y đã khóa | Không thêm thông báo và không khóa lẻ X | `tests/exchange.test.ts` | Pass |
+| `TC-F07-04-02-04-1` | `AC-F07-04-02-04` | Security | Thiếu phiên, sai quyền, dữ liệu sai, ID không tồn tại | Không phát thông báo từ thao tác lỗi | `tests/exchange.test.ts` | Pass |
+| `TC-F07-04-02-05-1` | `AC-F07-04-02-05` | Regression | Gửi trùng và lặp accept/reject/cancel | 409, không nhân đôi thông báo | `tests/exchange.test.ts` | Pass |
+
+Thông báo dùng `NOTIFICATION_TYPE` từ `src/lib/constants.ts`, `createNotification` và `createNotifications` từ `src/lib/notifications.ts`. Mọi lời gọi đều truyền `tx` hiện tại. API đọc/đánh dấu thông báo thuộc TV5, giao diện chuông thuộc TV4.
+
 ## 3. Ràng buộc dữ liệu, Trạng thái & Hợp đồng API
 
 ### UC-F07-03: Quản lý đề nghị trên giao diện
@@ -147,9 +190,21 @@ Cho phép người đề nghị B chọn thiết bị Y của mình để đề 
 - Modal nhận targetListing qua props, sẵn sàng để TV4 import vào Action Slot;
   giữ nguyên slot đang hoạt động của TV4, không sửa file sở hữu TV4.
 
-## 6. Xác minh lại trong Sprint 3
+## 6. Xác minh hồ sơ trước Wave 0
 
 - `npm.cmd run check` với bản sao SQLite cục bộ. TypeScript đạt, 12/12 file test và 277/277 lượt test đạt.
 - `npm.cmd run test -- tests/exchange.test.ts`. 39/39 lượt test F07 đạt, bao gồm 29 lượt validation và 10 lượt kiểm thử API hoặc render dùng SQLite.
 - `node scripts/trace-specs.mjs --feature F07`. Đủ 14/14 mã TC có liên kết tới Vitest. Các ca tham số hóa dùng chung mã TC nên số lượt chạy lớn hơn số mã TC.
 - [Kiểm thử hộp trắng và hộp đen](../../docs/testing/whitebox-blackbox-exchange.md) và [10 ca kiểm thử UI](../../docs/testing/ui-exchange.md) là hồ sơ bổ sung. Các ca UI thủ công trong hồ sơ chưa được chạy lại trong đợt xác minh này.
+
+
+## 7. Sprint 3 Wave 1 — Kết quả xác minh UC-F07-04
+
+- **Nhánh**: `feat/tv7-sprint3-exchange-notify`, tách từ main Wave 0 `1ea2207`.
+- **Môi trường**: SQLite local đã db push, generate và seed theo Wave 0; JWT_SECRET local dài tối thiểu 32 byte.
+- `npm.cmd run check` đạt TypeScript và 309/309 lượt test trong 12 file.
+- `npm.cmd run test -- tests/exchange.test.ts` đạt 54/54 lượt, trong đó 15 lượt mới bao phủ 10 mã TC thông báo của UC-F07-04.
+- `npm.cmd run build` đạt production build mặc định bằng Turbopack.
+- Đã kết xuất đủ 10 sơ đồ Mermaid, kiểm tra UTF-8 và liên kết nội bộ.
+- Test rollback cố tình gây lỗi helper ở bốn hành động; các thông báo đã tạo trong transaction cũng rollback cùng trạng thái/giao dịch. Log lỗi 500 của các ca này là lỗi được test chủ động tạo ra.
+- Phần API đọc thông báo/chuông và upload/Lightbox trên SD-09/SD-10 là hợp đồng liên phân hệ đang chờ TV3/TV4/TV5 tích hợp. Đợt này xác minh thông báo qua API trao đổi và SQLite, chưa nghiệm thu chuông trên trình duyệt.

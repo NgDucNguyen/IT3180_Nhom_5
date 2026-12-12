@@ -1,9 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
+import * as notificationHelpers from "@/lib/notifications";
 import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
 import { POST as createOffer, GET as listOffers } from "@/app/api/exchange-offers/route";
 import { POST as acceptOffer } from "@/app/api/exchange-offers/[id]/accept/route";
@@ -16,7 +17,7 @@ import {
   LISTING_STATUS,
   LISTING_STATUS_VALUES,
   EXCHANGE_OFFER_STATUS, PURCHASE_REQUEST_STATUS, TRANSACTION_TYPE,
-  TRANSACTION_STATUS, CONDITION, ROLES, USER_STATUS,
+  TRANSACTION_STATUS, CONDITION, ROLES, USER_STATUS, NOTIFICATION_TYPE,
 } from "@/lib/constants";
 import {
   validateCreateExchangeOffer,
@@ -256,6 +257,12 @@ describe.sequential("F07 — API trao đổi với database local", () => {
     else process.env.JWT_SECRET = previousSecret;
   });
 
+  const notifications = (excludeIds: string[] = []) => prisma.notification.findMany({
+    where: { userId: { in: userIds }, id: { notIn: excludeIds } },
+    select: { id: true, userId: true, type: true, title: true, message: true, link: true, isRead: true },
+    orderBy: { id: "asc" },
+  });
+
   it("TC-F07-01-02-01-1 [AC-F07-01-02-01]: tạo 201, suy ra danh tính và chặn gửi trùng", async () => {
     const x = await listing(owner);
     const y = await listing(proposer);
@@ -446,4 +453,223 @@ describe.sequential("F07 — API trao đổi với database local", () => {
     expect(html).toContain("Tiền bạn bù thêm");
     expect(html).toContain("Đang tải thiết bị của bạn");
   });
+
+  it("TC-F07-04-01-01-1 [AC-F07-04-01-01]: gửi thông báo chưa đọc cho đúng chủ X và bỏ qua receiver giả", async () => {
+    const x = await listing(owner);
+    const y = await listing(proposer);
+    const previousIds = (await notifications()).map((item) => item.id);
+    const response = await createOffer(request(proposer, {
+      targetListingId: x, offeredListingId: y, receiverId: outsider,
+    }));
+    expect(response.status).toBe(201);
+    const created = await notifications(previousIds);
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({
+      userId: owner, type: NOTIFICATION_TYPE.EXCHANGE_OFFER_RECEIVED,
+      link: "/exchanges", isRead: false,
+    });
+    expect(created[0].title.trim()).not.toBe("");
+    expect(created[0].message.trim()).not.toBe("");
+  });
+
+  it("TC-F07-04-01-02-1 [AC-F07-04-01-02]: chấp nhận báo người gửi tới trang giao dịch", async () => {
+    const { id } = await pair();
+    const previousIds = (await notifications()).map((item) => item.id);
+    expect((await acceptOffer(request(owner, {}), context(id))).status).toBe(200);
+    const created = await notifications(previousIds);
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({
+      userId: proposer, type: NOTIFICATION_TYPE.EXCHANGE_OFFER_ACCEPTED,
+      link: "/transactions", isRead: false,
+    });
+  });
+
+  it("TC-F07-04-01-03-1 [AC-F07-04-01-03]: từ chối báo đúng người đề nghị", async () => {
+    const { id } = await pair();
+    const previousIds = (await notifications()).map((item) => item.id);
+    expect((await rejectOffer(request(owner, {}), context(id))).status).toBe(200);
+    const created = await notifications(previousIds);
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({
+      userId: proposer, type: NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED,
+      link: "/exchanges", isRead: false,
+    });
+  });
+
+  it("TC-F07-04-01-04-1 [AC-F07-04-01-04]: hủy đề nghị báo đúng người nhận", async () => {
+    const { id } = await pair();
+    const previousIds = (await notifications()).map((item) => item.id);
+    expect((await cancelOffer(request(proposer, {}), context(id))).status).toBe(200);
+    const created = await notifications(previousIds);
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({
+      userId: owner, type: NOTIFICATION_TYPE.EXCHANGE_OFFER_CANCELLED,
+      link: "/exchanges", isRead: false,
+    });
+  });
+
+  it("TC-F07-04-02-01-1 [AC-F07-04-02-01]: báo auto-reject ở cả bốn vị trí X/Y, bỏ qua unrelated và terminal", async () => {
+    const { x, y, id } = await pair();
+    const z = await listing(outsider);
+    const unrelated = await listing(owner);
+    const competitors: { id: string; proposerId: string }[] = [];
+    for (const [targetListingId, offeredListingId, proposerId, receiverId] of [
+      [x, z, outsider, owner], [y, z, outsider, proposer],
+      [z, x, owner, outsider], [z, y, proposer, outsider],
+    ]) {
+      competitors.push(await prisma.exchangeOffer.create({
+        data: { targetListingId, offeredListingId, proposerId, receiverId,
+          status: EXCHANGE_OFFER_STATUS.PENDING },
+        select: { id: true, proposerId: true },
+      }));
+    }
+    const untouched = await prisma.exchangeOffer.create({
+      data: { targetListingId: unrelated, offeredListingId: z,
+        proposerId: outsider, receiverId: owner }, select: { id: true },
+    });
+    const terminal = await prisma.exchangeOffer.create({
+      data: { targetListingId: x, offeredListingId: z, proposerId: outsider,
+        receiverId: owner, status: EXCHANGE_OFFER_STATUS.CANCELLED }, select: { id: true },
+    });
+    const previousIds = (await notifications()).map((item) => item.id);
+    expect((await acceptOffer(request(owner, {}), context(id))).status).toBe(200);
+    const created = await notifications(previousIds);
+    expect(created).toHaveLength(5);
+    for (const competitor of competitors) {
+      expect(await offerStatus(competitor.id)).toBe(EXCHANGE_OFFER_STATUS.REJECTED);
+      const matching = created.filter((item) => item.message.includes(competitor.id));
+      expect(matching).toHaveLength(1);
+      expect(matching[0]).toMatchObject({ userId: competitor.proposerId,
+        type: NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED, link: "/exchanges", isRead: false });
+    }
+    expect(await offerStatus(untouched.id)).toBe(EXCHANGE_OFFER_STATUS.PENDING);
+    expect(await offerStatus(terminal.id)).toBe(EXCHANGE_OFFER_STATUS.CANCELLED);
+    expect(created.some((item) => item.message.includes(untouched.id) || item.message.includes(terminal.id))).toBe(false);
+  });
+
+  it("TC-F07-04-02-02-1 [AC-F07-04-02-02]: báo buyer của yêu cầu mua PENDING trên cả X và Y", async () => {
+    const { x, y, id } = await pair();
+    const unrelated = await listing(owner);
+    const requests: { id: string; buyerId: string; listingId: string }[] = [];
+    for (const [listingId, buyerId] of [[x, outsider], [y, owner], [unrelated, outsider]]) {
+      requests.push(await prisma.purchaseRequest.create({
+        data: { listingId, buyerId, offeredPrice: 0, status: PURCHASE_REQUEST_STATUS.PENDING },
+        select: { id: true, buyerId: true, listingId: true },
+      }));
+    }
+    const terminal = await prisma.purchaseRequest.create({
+      data: { listingId: x, buyerId: outsider, offeredPrice: 0,
+        status: PURCHASE_REQUEST_STATUS.CANCELLED }, select: { id: true },
+    });
+    const previousIds = (await notifications()).map((item) => item.id);
+    expect((await acceptOffer(request(owner, {}), context(id))).status).toBe(200);
+    const created = await notifications(previousIds);
+    expect(created).toHaveLength(3);
+    for (const purchase of requests.filter((item) => item.listingId !== unrelated)) {
+      const matching = created.filter((item) => item.message.includes(purchase.id));
+      expect(matching).toHaveLength(1);
+      expect(matching[0]).toMatchObject({ userId: purchase.buyerId,
+        type: NOTIFICATION_TYPE.PURCHASE_REQUEST_REJECTED, link: "/buyer/requests", isRead: false });
+    }
+    expect(created.some((item) => item.message.includes(requests[2].id) || item.message.includes(terminal.id))).toBe(false);
+    expect((await prisma.purchaseRequest.findUniqueOrThrow({ where: { id: requests[2].id },
+      select: { status: true } })).status).toBe(PURCHASE_REQUEST_STATUS.PENDING);
+  });
+
+  it.each(["create", "accept", "reject", "cancel"] as const)(
+    "TC-F07-04-02-03-1 [AC-F07-04-02-03]: rollback nghiệp vụ và thông báo khi helper lỗi ở %s",
+    async (action) => {
+      const x = await listing(owner);
+      const y = await listing(proposer);
+      let id = "";
+      let competitorId = "";
+      let purchaseId = "";
+      if (action !== "create") {
+        const response = await createOffer(request(proposer, { targetListingId: x, offeredListingId: y }));
+        id = (await response.json()).data.id;
+      }
+      if (action === "accept") {
+        const z = await listing(outsider);
+        competitorId = (await prisma.exchangeOffer.create({
+          data: { targetListingId: x, offeredListingId: z, proposerId: outsider, receiverId: owner },
+          select: { id: true },
+        })).id;
+        purchaseId = (await prisma.purchaseRequest.create({
+          data: { listingId: y, buyerId: outsider, offeredPrice: 0 }, select: { id: true },
+        })).id;
+      }
+      const before = await notifications();
+      // Lỗi batch ở accept xảy ra sau thông báo ACCEPTED để kiểm tra rollback cả bản ghi đã tạo.
+      const spy = vi.spyOn(notificationHelpers, action === "accept" ? "createNotifications" : "createNotification")
+        .mockRejectedValueOnce(new Error("TV7 notification failure"));
+      try {
+        let response: Response;
+        if (action === "create") {
+          response = await createOffer(request(proposer, { targetListingId: x, offeredListingId: y }));
+        } else {
+          const handler = action === "accept" ? acceptOffer : action === "reject" ? rejectOffer : cancelOffer;
+          response = await handler(request(action === "cancel" ? proposer : owner, {}), context(id));
+        }
+        expect(response.status).toBe(500);
+        expect(spy).toHaveBeenCalledOnce();
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await notifications()).toEqual(before);
+      expect(await listingStatus(x)).toBe(LISTING_STATUS.ACTIVE);
+      expect(await listingStatus(y)).toBe(LISTING_STATUS.ACTIVE);
+      if (action === "create") {
+        expect(await prisma.exchangeOffer.count({ where: { targetListingId: x, offeredListingId: y } })).toBe(0);
+      } else {
+        expect(await offerStatus(id)).toBe(EXCHANGE_OFFER_STATUS.PENDING);
+        expect(await prisma.transaction.count({ where: { exchangeOfferId: id } })).toBe(0);
+      }
+      if (action === "accept") {
+        expect(await offerStatus(competitorId)).toBe(EXCHANGE_OFFER_STATUS.PENDING);
+        expect((await prisma.purchaseRequest.findUniqueOrThrow({ where: { id: purchaseId },
+          select: { status: true } })).status).toBe(PURCHASE_REQUEST_STATUS.PENDING);
+      }
+    },
+  );
+
+  it("TC-F07-04-02-03-2 [AC-F07-04-02-03]: Y đã khóa thì không phát thông báo và không khóa lẻ X", async () => {
+    const { x, y, id } = await pair();
+    const before = await notifications();
+    await prisma.listing.update({ where: { id: y }, data: { status: LISTING_STATUS.IN_TRANSACTION }, select: { id: true } });
+    expect((await acceptOffer(request(owner, {}), context(id))).status).toBe(409);
+    expect(await notifications()).toEqual(before);
+    expect(await listingStatus(x)).toBe(LISTING_STATUS.ACTIVE);
+    expect(await offerStatus(id)).toBe(EXCHANGE_OFFER_STATUS.PENDING);
+  });
+
+  it("TC-F07-04-02-04-1 [AC-F07-04-02-04]: không phát thông báo cho request thiếu phiên, sai quyền, dữ liệu hoặc ID", async () => {
+    const { x, y, id } = await pair();
+    const before = await notifications();
+    expect((await createOffer(request(undefined, {}))).status).toBe(401);
+    expect((await createOffer(request(proposer, { targetListingId: x, offeredListingId: y, cashTopUp: -1 }))).status).toBe(400);
+    expect((await createOffer(request(outsider, { targetListingId: x, offeredListingId: y }))).status).toBe(403);
+    for (const handler of [acceptOffer, rejectOffer, cancelOffer]) {
+      expect((await handler(request(undefined, {}), context(id))).status).toBe(401);
+      expect((await handler(request(outsider, {}), context(id))).status).toBe(403);
+      expect((await handler(request(owner, {}), context("missing-notification-offer"))).status).toBe(404);
+    }
+    expect(await notifications()).toEqual(before);
+  });
+
+  it.each(["accept", "reject", "cancel"] as const)(
+    "TC-F07-04-02-05-1 [AC-F07-04-02-05]: gửi trùng và lặp %s không nhân đôi thông báo",
+    async (action) => {
+      const { x, y, id } = await pair();
+      const beforeDuplicate = await notifications();
+      expect((await createOffer(request(proposer, { targetListingId: x, offeredListingId: y }))).status).toBe(409);
+      expect(await notifications()).toEqual(beforeDuplicate);
+      const handler = action === "accept" ? acceptOffer : action === "reject" ? rejectOffer : cancelOffer;
+      const actor = action === "cancel" ? proposer : owner;
+      expect((await handler(request(actor, {}), context(id))).status).toBe(200);
+      const beforeRepeat = await notifications();
+      expect((await handler(request(actor, {}), context(id))).status).toBe(409);
+      expect(await notifications()).toEqual(beforeRepeat);
+    },
+  );
+
 });

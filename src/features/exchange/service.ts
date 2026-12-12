@@ -4,6 +4,7 @@ import { fail, getPagination, handleApiError, type ApiErrorCode } from "@/lib/ap
 import {
   EXCHANGE_OFFER_STATUS,
   LISTING_STATUS,
+  NOTIFICATION_TYPE,
   PURCHASE_REQUEST_STATUS,
   TRANSACTION_STATUS,
   TRANSACTION_TYPE,
@@ -14,6 +15,7 @@ import {
   assertExchangeOfferTransition,
   assertListingTransition,
 } from "@/lib/listing-state";
+import { createNotification, createNotifications } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { validateCreateExchangeOffer } from "./validation";
 
@@ -155,7 +157,7 @@ export async function createExchangeOffer(
     const [target, offered, existingPending] = await Promise.all([
       tx.listing.findUnique({
         where: { id: input.targetListingId },
-        select: { id: true, sellerId: true, status: true, allowExchange: true },
+        select: { id: true, title: true, sellerId: true, status: true, allowExchange: true },
       }),
       tx.listing.findUnique({
         where: { id: input.offeredListingId },
@@ -203,7 +205,7 @@ export async function createExchangeOffer(
       throw new ExchangeError(check.code, check.message, status);
     }
 
-    return tx.exchangeOffer.create({
+    const offer = await tx.exchangeOffer.create({
       data: {
         targetListingId: target.id,
         offeredListingId: offered.id,
@@ -215,6 +217,15 @@ export async function createExchangeOffer(
       },
       select: EXCHANGE_OFFER_SELECT,
     });
+
+    await createNotification({
+      userId: target.sellerId,
+      type: NOTIFICATION_TYPE.EXCHANGE_OFFER_RECEIVED,
+      title: "Có đề nghị trao đổi mới",
+      message: `Bạn nhận được đề nghị trao đổi cho thiết bị ${target.title}.`,
+      link: "/exchanges",
+    }, tx);
+    return offer;
   });
 }
 
@@ -266,7 +277,7 @@ export async function acceptExchangeOffer(receiverId: string, offerId: string) {
         status: true,
         targetListingId: true,
         offeredListingId: true,
-        targetListing: { select: { status: true, sellerId: true, allowExchange: true } },
+        targetListing: { select: { title: true, status: true, sellerId: true, allowExchange: true } },
         offeredListing: { select: { status: true, sellerId: true } },
         transaction: { select: { id: true } },
       },
@@ -337,28 +348,49 @@ export async function acceptExchangeOffer(receiverId: string, offerId: string) {
       throw new ExchangeError("CONFLICT", "Đề nghị vừa được xử lý.", 409);
     }
 
-    await tx.exchangeOffer.updateMany({
+    // Đọc chính xác người gửi các yêu cầu cạnh tranh trước khi đổi trạng thái.
+    const competingOfferWhere: Prisma.ExchangeOfferWhereInput = {
+      id: { not: offer.id },
+      status: EXCHANGE_OFFER_STATUS.PENDING,
+      OR: [
+        { targetListingId: offer.targetListingId },
+        { offeredListingId: offer.targetListingId },
+        { targetListingId: offer.offeredListingId },
+        { offeredListingId: offer.offeredListingId },
+      ],
+    };
+    const competingPurchaseWhere: Prisma.PurchaseRequestWhereInput = {
+      listingId: { in: [offer.targetListingId, offer.offeredListingId] },
+      status: PURCHASE_REQUEST_STATUS.PENDING,
+    };
+    const competingOffers = await tx.exchangeOffer.findMany({
+      where: competingOfferWhere,
+      select: { id: true, proposerId: true },
+    });
+    const competingPurchases = await tx.purchaseRequest.findMany({
+      where: competingPurchaseWhere,
+      select: { id: true, buyerId: true },
+    });
+    const rejectedOffers = await tx.exchangeOffer.updateMany({
       where: {
-        id: { not: offer.id },
+        id: { in: competingOffers.map((item) => item.id) },
         status: EXCHANGE_OFFER_STATUS.PENDING,
-        OR: [
-          { targetListingId: offer.targetListingId },
-          { offeredListingId: offer.targetListingId },
-          { targetListingId: offer.offeredListingId },
-          { offeredListingId: offer.offeredListingId },
-        ],
       },
       data: { status: EXCHANGE_OFFER_STATUS.REJECTED },
     });
-
-    // Từ chối yêu cầu mua đang chờ ở cả X và Y trong cùng transaction khóa tin.
-    await tx.purchaseRequest.updateMany({
-      where: { listingId: { in: [offer.targetListingId, offer.offeredListingId] },
-        status: PURCHASE_REQUEST_STATUS.PENDING },
+    const rejectedPurchases = await tx.purchaseRequest.updateMany({
+      where: {
+        id: { in: competingPurchases.map((item) => item.id) },
+        status: PURCHASE_REQUEST_STATUS.PENDING,
+      },
       data: { status: PURCHASE_REQUEST_STATUS.REJECTED },
     });
+    if (rejectedOffers.count !== competingOffers.length ||
+        rejectedPurchases.count !== competingPurchases.length) {
+      throw new ExchangeError("CONFLICT", "Yêu cầu cạnh tranh vừa thay đổi. Vui lòng tải lại.", 409);
+    }
 
-    return tx.transaction.create({
+    const transaction = await tx.transaction.create({
       data: {
         type: TRANSACTION_TYPE.EXCHANGE,
         listingId: offer.targetListingId,
@@ -371,6 +403,32 @@ export async function acceptExchangeOffer(receiverId: string, offerId: string) {
       select: { id: true, status: true, type: true, listingId: true, secondaryListingId: true,
         exchangeOfferId: true, buyerId: true, sellerId: true },
     });
+
+    await createNotification({
+      userId: offer.proposerId,
+      type: NOTIFICATION_TYPE.EXCHANGE_OFFER_ACCEPTED,
+      title: "Đề nghị trao đổi đã được chấp nhận",
+      message: `Đề nghị trao đổi thiết bị ${offer.targetListing.title} đã tạo giao dịch.`,
+      link: "/transactions",
+    }, tx);
+    // Một thông báo cho mỗi yêu cầu thực sự bị từ chối, cùng transaction khóa hai tin.
+    await createNotifications([
+      ...competingOffers.map((item) => ({
+        userId: item.proposerId,
+        type: NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED,
+        title: "Đề nghị trao đổi bị từ chối tự động",
+        message: `Đề nghị ${item.id} bị từ chối vì một thiết bị đã tham gia giao dịch khác.`,
+        link: "/exchanges",
+      })),
+      ...competingPurchases.map((item) => ({
+        userId: item.buyerId,
+        type: NOTIFICATION_TYPE.PURCHASE_REQUEST_REJECTED,
+        title: "Yêu cầu mua bị từ chối tự động",
+        message: `Yêu cầu ${item.id} bị từ chối vì thiết bị đã tham gia giao dịch trao đổi.`,
+        link: "/buyer/requests",
+      })),
+    ], tx);
+    return transaction;
   });
 }
 
@@ -427,6 +485,17 @@ export async function updateExchangeOfferStatus(
       data: { status: nextStatus },
     });
     if (updated.count !== 1) throw new ExchangeError("CONFLICT", "Đề nghị vừa được xử lý.", 409);
+    await createNotification({
+      userId: action === "reject" ? offer.proposerId : offer.receiverId,
+      type: action === "reject"
+        ? NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED
+        : NOTIFICATION_TYPE.EXCHANGE_OFFER_CANCELLED,
+      title: action === "reject" ? "Đề nghị trao đổi đã bị từ chối" : "Đề nghị trao đổi đã bị hủy",
+      message: action === "reject"
+        ? `Người nhận đã từ chối đề nghị ${offer.id} của bạn.`
+        : `Người gửi đã hủy đề nghị ${offer.id}.`,
+      link: "/exchanges",
+    }, tx);
     return tx.exchangeOffer.findUniqueOrThrow({ where: { id: offer.id }, select: EXCHANGE_OFFER_SELECT });
   });
 }

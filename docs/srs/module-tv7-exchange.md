@@ -314,7 +314,7 @@ Sơ đồ mô tả thao tác ghi khi gửi và chấp nhận đề nghị, cùng
 - [x] Chặn đề nghị PENDING trùng cặp.
 - [x] Chặn tiền âm, số lẻ, NaN, Infinity và vượt miền Prisma Int.
 - [x] Không thay đổi dữ liệu đầu vào.
-- [ ] Xác nhận lại kết quả npm run check trên nhánh giao nộp.
+- [x] npm run check đạt trên nhánh Sprint 3 Wave 1, xem kết quả tại mục 10.
 
 - [x] API phân trang đúng hộp đã gửi hoặc đã nhận và giới hạn dữ liệu theo người dùng.
 - [x] Chấp nhận khóa cả hai tin, tạo đúng một giao dịch và tự từ chối các yêu cầu cạnh tranh.
@@ -335,3 +335,20 @@ Sơ đồ mô tả thao tác ghi khi gửi và chấp nhận đề nghị, cùng
 | FR-7.07 | src/features/exchange/validation.ts | Tiền bù hợp lệ và không hợp lệ |
 
 Xem [đặc tả F07](../../specs/007-exchange/spec.md) để đối chiếu mã AC và TC. [Test F07](../../tests/exchange.test.ts) gồm kiểm thử validation, API, khóa hai tin trong DB và giao diện.
+
+## 10. Sprint 3 Wave 1 — Thông báo vòng đời trao đổi
+
+UC-F07-04 trong [spec F07](../../specs/007-exchange/spec.md) bổ sung thông báo theo hợp đồng chung của Sprint 3.
+
+| Sự kiện | Người nhận | Loại thông báo | Link nội bộ |
+|---|---|---|---|
+| B gửi đề nghị | A, chủ X | EXCHANGE_OFFER_RECEIVED | /exchanges |
+| A chấp nhận | B, người gửi | EXCHANGE_OFFER_ACCEPTED | /transactions |
+| A từ chối | B, người gửi | EXCHANGE_OFFER_REJECTED | /exchanges |
+| B hủy | A, người nhận | EXCHANGE_OFFER_CANCELLED | /exchanges |
+| Auto-reject đề nghị PENDING cạnh tranh trên X/Y | Proposer của từng đề nghị bị từ chối | EXCHANGE_OFFER_REJECTED | /exchanges |
+| Auto-reject yêu cầu mua PENDING trên X/Y | Buyer của từng yêu cầu bị từ chối | PURCHASE_REQUEST_REJECTED | /buyer/requests |
+
+Helper thông báo nhận `tx` hiện tại để ghi cùng trạng thái và giao dịch. Lỗi helper làm rollback cả thao tác. Mỗi yêu cầu bị từ chối có một thông báo riêng; đề nghị không liên quan, trạng thái cuối và thao tác thất bại giữ nguyên thông báo.
+
+SD-07 đã bổ sung bước ghi thông báo. SD-09 và SD-10 trong [bộ Sequence Diagram](../diagrams/sequence-diagram.md) mô tả thêm phát/đọc thông báo và upload/gallery theo hợp đồng TV3/TV4/TV5. Kết quả mới đạt 54 lượt test F07 và 309 lượt test toàn repo; phần chuông thông báo chờ tích hợp Wave 2.
