@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Button,
   Card,
@@ -10,9 +10,11 @@ import {
   StatusBadge,
 } from "@/components/ui";
 import {
+  AUDIT_ACTION,
   LISTING_STATUS,
   REPORT_STATUS,
   ROLES,
+  TRANSACTION_STATUS,
   USER_STATUS,
 } from "@/lib/constants";
 import type {
@@ -25,10 +27,53 @@ export type AdminListingItem = Awaited<ReturnType<typeof listAdminListings>>[num
 export type AdminReportItem = Awaited<ReturnType<typeof listAdminReports>>[number];
 export type AdminUserItem = Awaited<ReturnType<typeof listAdminUsers>>[number];
 
+interface AdminStatsPayload {
+  listingsByStatus: Record<string, number>;
+  transactionsByStatus: Record<string, number>;
+  reportsByStatus: Record<string, number>;
+  usersByStatus: Record<string, number>;
+  shops: {
+    total: number;
+    verified: number;
+  };
+}
+
+interface AdminAuditLogItem {
+  id: string;
+  adminId: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  reason: string | null;
+  metadataJson: string | null;
+  createdAt: string;
+  admin: {
+    id: string;
+    email: string;
+    fullName: string;
+  };
+}
+
 export interface AdminDashboardProps {
   initialListings: AdminListingItem[];
   initialReports: AdminReportItem[];
   initialUsers: AdminUserItem[];
+}
+
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  [AUDIT_ACTION.APPROVE_LISTING]: "Duyệt tin đăng",
+  [AUDIT_ACTION.REJECT_LISTING]: "Từ chối / Gỡ tin",
+  [AUDIT_ACTION.RESOLVE_REPORT]: "Xử lý báo cáo",
+  [AUDIT_ACTION.DISMISS_REPORT]: "Bỏ qua báo cáo",
+  [AUDIT_ACTION.LOCK_USER]: "Khóa tài khoản",
+  [AUDIT_ACTION.UNLOCK_USER]: "Mở khóa tài khoản",
+  [AUDIT_ACTION.VERIFY_SHOP]: "Xác minh Shop",
+  [AUDIT_ACTION.UNVERIFY_SHOP]: "Gỡ xác minh Shop",
+};
+
+function calcPercent(value: number, total: number): number {
+  if (total <= 0) return 0;
+  return Math.round((value / total) * 100);
 }
 
 export function AdminDashboard({
@@ -36,7 +81,9 @@ export function AdminDashboard({
   initialReports,
   initialUsers,
 }: AdminDashboardProps) {
-  const [tab, setTab] = useState<"listings" | "reports" | "users">("listings");
+  const [tab, setTab] = useState<"listings" | "reports" | "users" | "audit">(
+    "listings",
+  );
   const [listings, setListings] = useState<AdminListingItem[]>(initialListings);
   const [reports, setReports] = useState<AdminReportItem[]>(initialReports);
   const [users, setUsers] = useState<AdminUserItem[]>(initialUsers);
@@ -49,9 +96,77 @@ export function AdminDashboard({
     Record<string, boolean>
   >({});
 
+  const [stats, setStats] = useState<AdminStatsPayload | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AdminAuditLogItem[]>([]);
+  const [auditActionFilter, setAuditActionFilter] = useState<string>("ALL");
+  const [auditPage, setAuditPage] = useState<number>(1);
+  const [auditTotal, setAuditTotal] = useState<number>(0);
+  const [auditLoading, setAuditLoading] = useState<boolean>(false);
+  const auditLimit = 10;
+
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  const loadStats = useCallback(async () => {
+    try {
+      const response = await fetch("/api/admin/stats", {
+        credentials: "same-origin",
+      });
+      if (!response.ok) return;
+      const body = (await response.json()) as { data?: AdminStatsPayload };
+      if (body.data) {
+        setStats(body.data);
+      }
+    } catch {
+      // Giữ số liệu fallback từ props nếu mạng tạm gián đoạn
+    }
+  }, []);
+
+  const loadAuditLogs = useCallback(async (page: number, action: string) => {
+    setAuditLoading(true);
+    try {
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: String(auditLimit),
+      });
+      if (action !== "ALL") {
+        params.set("action", action);
+      }
+      const response = await fetch(`/api/admin/audit-logs?${params.toString()}`, {
+        credentials: "same-origin",
+      });
+      const body = (await response.json()) as {
+        data?: {
+          items: AdminAuditLogItem[];
+          page: number;
+          limit: number;
+          total: number;
+        };
+        error?: { message?: string };
+      };
+      if (!response.ok || !body.data) {
+        setError(body.error?.message ?? "Không thể tải nhật ký kiểm duyệt.");
+        return;
+      }
+      setAuditLogs(body.data.items);
+      setAuditTotal(body.data.total);
+    } catch {
+      setError("Không thể kết nối máy chủ khi tải nhật ký kiểm duyệt.");
+    } finally {
+      setAuditLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadStats();
+  }, [loadStats]);
+
+  useEffect(() => {
+    if (tab === "audit") {
+      void loadAuditLogs(auditPage, auditActionFilter);
+    }
+  }, [tab, auditPage, auditActionFilter, loadAuditLogs]);
 
   const pendingListingCount = listings.filter(
     (l) => l.status === LISTING_STATUS.PENDING,
@@ -61,6 +176,50 @@ export function AdminDashboard({
   ).length;
   const verifiedShopCount = users.filter((u) => u.shop?.isVerified).length;
   const totalShopCount = users.filter((u) => u.shop !== null).length;
+
+  const listingStatusCounts = stats?.listingsByStatus ?? {
+    [LISTING_STATUS.PENDING]: pendingListingCount,
+    [LISTING_STATUS.ACTIVE]: listings.filter(
+      (l) => l.status === LISTING_STATUS.ACTIVE,
+    ).length,
+    [LISTING_STATUS.HIDDEN]: listings.filter(
+      (l) => l.status === LISTING_STATUS.HIDDEN,
+    ).length,
+    [LISTING_STATUS.IN_TRANSACTION]: listings.filter(
+      (l) => l.status === LISTING_STATUS.IN_TRANSACTION,
+    ).length,
+    [LISTING_STATUS.SOLD]: listings.filter(
+      (l) => l.status === LISTING_STATUS.SOLD,
+    ).length,
+    [LISTING_STATUS.EXCHANGED]: listings.filter(
+      (l) => l.status === LISTING_STATUS.EXCHANGED,
+    ).length,
+    [LISTING_STATUS.REJECTED]: listings.filter(
+      (l) => l.status === LISTING_STATUS.REJECTED,
+    ).length,
+  };
+  const totalListingsForChart = Object.values(listingStatusCounts).reduce(
+    (sum, n) => sum + n,
+    0,
+  );
+
+  const txnCompleted =
+    stats?.transactionsByStatus[TRANSACTION_STATUS.COMPLETED] ?? 0;
+  const txnInProgress =
+    stats?.transactionsByStatus[TRANSACTION_STATUS.IN_PROGRESS] ?? 0;
+  const txnCancelled =
+    stats?.transactionsByStatus[TRANSACTION_STATUS.CANCELLED] ?? 0;
+  const totalTxnsForChart = txnCompleted + txnInProgress + txnCancelled;
+
+  const reportPending =
+    stats?.reportsByStatus[REPORT_STATUS.PENDING] ?? pendingReportCount;
+  const reportResolved =
+    stats?.reportsByStatus[REPORT_STATUS.RESOLVED] ??
+    reports.filter((r) => r.status === REPORT_STATUS.RESOLVED).length;
+  const reportDismissed =
+    stats?.reportsByStatus[REPORT_STATUS.DISMISSED] ??
+    reports.filter((r) => r.status === REPORT_STATUS.DISMISSED).length;
+  const totalReportsForChart = reportPending + reportResolved + reportDismissed;
 
   async function handleModerateListing(
     listingId: string,
@@ -93,6 +252,7 @@ export function AdminDashboard({
           ? `Đã duyệt tin "${body.data.title}" lên sàn (ACTIVE).`
           : `Đã từ chối / gỡ tin "${body.data.title}" (REJECTED).`,
       );
+      void loadStats();
     } catch {
       setError("Không thể kết nối máy chủ.");
     } finally {
@@ -166,6 +326,7 @@ export function AdminDashboard({
             : "Đã đánh dấu báo cáo là đã xử lý (RESOLVED)."
           : "Đã bỏ qua báo cáo (DISMISSED).",
       );
+      void loadStats();
     } catch {
       setError("Không thể kết nối máy chủ.");
     } finally {
@@ -208,6 +369,7 @@ export function AdminDashboard({
           ? `Đã khóa tài khoản ${userItem.fullName}.`
           : `Đã mở khóa tài khoản ${userItem.fullName}.`,
       );
+      void loadStats();
     } catch {
       setError("Không thể kết nối máy chủ.");
     } finally {
@@ -253,6 +415,7 @@ export function AdminDashboard({
           ? `Đã gắn huy hiệu Shop Uy Tín cho ${shopName}.`
           : `Đã gỡ huy hiệu Shop Uy Tín khỏi ${shopName}.`,
       );
+      void loadStats();
     } catch {
       setError("Không thể kết nối máy chủ.");
     } finally {
@@ -268,19 +431,20 @@ export function AdminDashboard({
     reportFilter === "ALL"
       ? reports
       : reports.filter((r) => r.status === reportFilter);
+  const totalAuditPages = Math.max(1, Math.ceil(auditTotal / auditLimit));
 
   return (
     <div className="space-y-6">
-      {/* Thống kê tổng quan */}
-      <div className="grid gap-4 sm:grid-cols-3">
+      {/* Thống kê tổng quan KPI */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="rounded-2xl border-amber-200/80 bg-amber-50/50 p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
             Tin chờ kiểm duyệt
           </p>
           <p className="mt-1 text-2xl font-extrabold text-slate-900">
-            {pendingListingCount}
+            {listingStatusCounts[LISTING_STATUS.PENDING] ?? pendingListingCount}
             <span className="ml-1.5 text-xs font-medium text-slate-500">
-              / {listings.length} tin
+              / {totalListingsForChart} tin
             </span>
           </p>
         </Card>
@@ -290,9 +454,21 @@ export function AdminDashboard({
             Báo cáo vi phạm chờ xử lý
           </p>
           <p className="mt-1 text-2xl font-extrabold text-slate-900">
-            {pendingReportCount}
+            {reportPending}
             <span className="ml-1.5 text-xs font-medium text-slate-500">
-              / {reports.length} báo cáo
+              / {totalReportsForChart} báo cáo
+            </span>
+          </p>
+        </Card>
+
+        <Card className="rounded-2xl border-emerald-200/80 bg-emerald-50/50 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+            Giao dịch hoàn tất
+          </p>
+          <p className="mt-1 text-2xl font-extrabold text-slate-900">
+            {txnCompleted}
+            <span className="ml-1.5 text-xs font-medium text-slate-500">
+              / {totalTxnsForChart} giao dịch
             </span>
           </p>
         </Card>
@@ -304,9 +480,144 @@ export function AdminDashboard({
           <p className="mt-1 text-2xl font-extrabold text-slate-900">
             {users.length} tài khoản
             <span className="ml-1.5 text-xs font-medium text-slate-500">
-              ({totalShopCount} Shop · {verifiedShopCount} Uy tín)
+              ({stats?.shops.total ?? totalShopCount} Shop ·{" "}
+              {stats?.shops.verified ?? verifiedShopCount} Uy tín)
             </span>
           </p>
+        </Card>
+      </div>
+
+      {/* Biểu đồ thanh ngang tỷ lệ trạng thái (Tailwind CSS thuần) */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card className="space-y-2.5 rounded-2xl border-slate-200 p-4">
+          <p className="text-xs font-bold uppercase tracking-wide text-slate-700">
+            Tin đăng theo trạng thái
+          </p>
+          {[
+            {
+              label: "Chờ duyệt (PENDING)",
+              count: listingStatusCounts[LISTING_STATUS.PENDING] ?? 0,
+              barClass: "bg-amber-400",
+            },
+            {
+              label: "Đang bán (ACTIVE)",
+              count: listingStatusCounts[LISTING_STATUS.ACTIVE] ?? 0,
+              barClass: "bg-emerald-500",
+            },
+            {
+              label: "Đang ẩn (HIDDEN)",
+              count: listingStatusCounts[LISTING_STATUS.HIDDEN] ?? 0,
+              barClass: "bg-slate-400",
+            },
+            {
+              label: "Đang giao dịch (IN_TRANSACTION)",
+              count: listingStatusCounts[LISTING_STATUS.IN_TRANSACTION] ?? 0,
+              barClass: "bg-sky-500",
+            },
+            {
+              label: "Đã bán / Đã đổi",
+              count:
+                (listingStatusCounts[LISTING_STATUS.SOLD] ?? 0) +
+                (listingStatusCounts[LISTING_STATUS.EXCHANGED] ?? 0),
+              barClass: "bg-indigo-500",
+            },
+            {
+              label: "Từ chối (REJECTED)",
+              count: listingStatusCounts[LISTING_STATUS.REJECTED] ?? 0,
+              barClass: "bg-rose-500",
+            },
+          ].map((row) => (
+            <div key={row.label} className="space-y-1">
+              <div className="flex justify-between text-xs text-slate-600">
+                <span>{row.label}</span>
+                <span className="font-semibold text-slate-900">{row.count}</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className={`h-full rounded-full ${row.barClass}`}
+                  style={{
+                    width: `${calcPercent(row.count, totalListingsForChart)}%`,
+                  }}
+                />
+              </div>
+            </div>
+          ))}
+        </Card>
+
+        <Card className="space-y-2.5 rounded-2xl border-slate-200 p-4">
+          <p className="text-xs font-bold uppercase tracking-wide text-slate-700">
+            Giao dịch toàn sàn
+          </p>
+          {[
+            {
+              label: "Hoàn tất (COMPLETED)",
+              count: txnCompleted,
+              barClass: "bg-emerald-500",
+            },
+            {
+              label: "Đang xử lý (IN_PROGRESS)",
+              count: txnInProgress,
+              barClass: "bg-indigo-500",
+            },
+            {
+              label: "Đã hủy (CANCELLED)",
+              count: txnCancelled,
+              barClass: "bg-slate-400",
+            },
+          ].map((row) => (
+            <div key={row.label} className="space-y-1">
+              <div className="flex justify-between text-xs text-slate-600">
+                <span>{row.label}</span>
+                <span className="font-semibold text-slate-900">{row.count}</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className={`h-full rounded-full ${row.barClass}`}
+                  style={{
+                    width: `${calcPercent(row.count, totalTxnsForChart)}%`,
+                  }}
+                />
+              </div>
+            </div>
+          ))}
+        </Card>
+
+        <Card className="space-y-2.5 rounded-2xl border-slate-200 p-4">
+          <p className="text-xs font-bold uppercase tracking-wide text-slate-700">
+            Báo cáo vi phạm
+          </p>
+          {[
+            {
+              label: "Chờ xử lý (PENDING)",
+              count: reportPending,
+              barClass: "bg-rose-500",
+            },
+            {
+              label: "Đã xử lý (RESOLVED)",
+              count: reportResolved,
+              barClass: "bg-emerald-500",
+            },
+            {
+              label: "Bỏ qua (DISMISSED)",
+              count: reportDismissed,
+              barClass: "bg-slate-400",
+            },
+          ].map((row) => (
+            <div key={row.label} className="space-y-1">
+              <div className="flex justify-between text-xs text-slate-600">
+                <span>{row.label}</span>
+                <span className="font-semibold text-slate-900">{row.count}</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className={`h-full rounded-full ${row.barClass}`}
+                  style={{
+                    width: `${calcPercent(row.count, totalReportsForChart)}%`,
+                  }}
+                />
+              </div>
+            </div>
+          ))}
         </Card>
       </div>
 
@@ -356,6 +667,18 @@ export function AdminDashboard({
           }`}
         >
           Người dùng &amp; Shop ({users.length})
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTab("audit")}
+          className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
+            tab === "audit"
+              ? "bg-indigo-600 text-white"
+              : "text-slate-600 hover:bg-slate-50"
+          }`}
+        >
+          Nhật ký kiểm duyệt
         </button>
       </div>
 
@@ -740,6 +1063,111 @@ export function AdminDashboard({
               </Card>
             );
           })}
+        </div>
+      )}
+
+      {/* TAB 4: NHẬT KÝ KIỂM DUYỆT (ADMIN AUDIT LOG) */}
+      {tab === "audit" && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              { id: "ALL", label: "Tất cả hành động" },
+              { id: AUDIT_ACTION.APPROVE_LISTING, label: "Duyệt tin" },
+              { id: AUDIT_ACTION.REJECT_LISTING, label: "Từ chối / Gỡ tin" },
+              { id: AUDIT_ACTION.RESOLVE_REPORT, label: "Xử lý báo cáo" },
+              { id: AUDIT_ACTION.DISMISS_REPORT, label: "Bỏ qua báo cáo" },
+              { id: AUDIT_ACTION.LOCK_USER, label: "Khóa tài khoản" },
+              { id: AUDIT_ACTION.UNLOCK_USER, label: "Mở khóa" },
+              { id: AUDIT_ACTION.VERIFY_SHOP, label: "Xác minh Shop" },
+              { id: AUDIT_ACTION.UNVERIFY_SHOP, label: "Gỡ xác minh" },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setAuditActionFilter(item.id);
+                  setAuditPage(1);
+                }}
+                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                  auditActionFilter === item.id
+                    ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          {auditLoading ? (
+            <Card className="rounded-2xl border-slate-200 p-6 text-center text-xs text-slate-500">
+              Đang tải nhật ký kiểm duyệt...
+            </Card>
+          ) : auditLogs.length === 0 ? (
+            <EmptyState
+              icon="📜"
+              title="Chưa có bản ghi nhật ký kiểm duyệt nào"
+              description="Mọi thao tác duyệt tin, xử lý báo cáo, khóa tài khoản và xác minh Shop của Admin sẽ được lưu tự động tại đây."
+            />
+          ) : (
+            <div className="space-y-3">
+              {auditLogs.map((log) => (
+                <Card
+                  key={log.id}
+                  className="flex flex-col justify-between gap-2 rounded-2xl border-slate-200 p-4 sm:flex-row sm:items-center"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-md bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-700">
+                        {AUDIT_ACTION_LABELS[log.action] ?? log.action}
+                      </span>
+                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                        {log.targetType} · {log.targetId}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600">
+                      Thực hiện bởi: <strong>{log.admin.fullName}</strong> (
+                      {log.admin.email})
+                    </p>
+                    {log.reason && (
+                      <p className="text-xs text-slate-500">
+                        Ghi chú: {log.reason}
+                      </p>
+                    )}
+                  </div>
+                  <span className="shrink-0 text-xs text-slate-400">
+                    {new Date(log.createdAt).toLocaleString("vi-VN")}
+                  </span>
+                </Card>
+              ))}
+
+              <div className="flex items-center justify-between pt-2 text-xs text-slate-600">
+                <span>
+                  Trang {auditPage} / {totalAuditPages} ({auditTotal} bản ghi)
+                </span>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={auditPage <= 1}
+                    onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
+                  >
+                    Trang trước
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={auditPage >= totalAuditPages}
+                    onClick={() =>
+                      setAuditPage((p) => Math.min(totalAuditPages, p + 1))
+                    }
+                  >
+                    Trang sau
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -15,7 +15,7 @@ interface RouteContext {
 export async function PATCH(request: NextRequest, context: RouteContext) {
   try {
     assertSameOrigin(request);
-    await requireAdmin(request);
+    const admin = await requireAdmin(request);
     const { id } = await context.params;
     const body = (await request.json().catch(() => null)) as Record<
       string,
@@ -25,7 +25,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       throw new AdminReportError("VALIDATION_ERROR", "Thiếu giá trị isVerified hợp lệ.", 400);
     }
 
-    const response = ok(await setShopVerifiedByAdmin(id, body.isVerified));
+    const response = ok(
+      await setShopVerifiedByAdmin(id, body.isVerified, admin.id),
+    );
     response.headers.set("Cache-Control", "no-store");
     return response;
   } catch (error) {

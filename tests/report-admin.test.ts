@@ -4,8 +4,11 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
 import {
+  AUDIT_ACTION,
+  AUDIT_TARGET_TYPE,
   CONDITION,
   LISTING_STATUS,
+  NOTIFICATION_TYPE,
   REPORT_STATUS,
   ROLES,
   USER_STATUS,
@@ -19,11 +22,15 @@ import { PATCH as approveListing } from "@/app/api/admin/listings/[id]/approve/r
 import { PATCH as rejectListing } from "@/app/api/admin/listings/[id]/reject/route";
 import { GET as listAdminUsers } from "@/app/api/admin/users/route";
 import { PATCH as updateUserStatus } from "@/app/api/admin/users/[id]/status/route";
+import { PATCH as verifyShop } from "@/app/api/admin/shops/[id]/verify/route";
+import { GET as getAdminStats } from "@/app/api/admin/stats/route";
+import { GET as getAdminAuditLogs } from "@/app/api/admin/audit-logs/route";
 
 const suffix = randomUUID();
 const previousSecret = process.env.JWT_SECRET;
 const createdUserIds: string[] = [];
 const createdListingIds: string[] = [];
+const createdShopIds: string[] = [];
 
 let admin1Id: string;
 let admin2Id: string;
@@ -31,6 +38,7 @@ let sellerId: string;
 let reporter1Id: string;
 let reporter2Id: string;
 let lockTargetUserId: string;
+let sellerShopId: string;
 let catalogId: string;
 let brandId: string;
 
@@ -122,16 +130,39 @@ beforeAll(async () => {
 
   admin1Id = await createUser("admin1", ROLES.ADMIN);
   admin2Id = await createUser("admin2", ROLES.ADMIN);
-  sellerId = await createUser("seller", ROLES.USER);
+  sellerId = await createUser("seller", ROLES.SELLER);
   reporter1Id = await createUser("reporter1", ROLES.USER);
   reporter2Id = await createUser("reporter2", ROLES.USER);
   lockTargetUserId = await createUser("target-user", ROLES.USER);
+
+  const shop = await prisma.shop.create({
+    data: {
+      ownerId: sellerId,
+      name: `Shop F08 ${suffix.slice(0, 8)}`,
+      slug: `shop-f08-${suffix}`,
+      isVerified: false,
+    },
+    select: { id: true },
+  });
+  sellerShopId = shop.id;
+  createdShopIds.push(shop.id);
 });
 
 afterAll(async () => {
+  if (createdUserIds.length > 0) {
+    await prisma.adminAuditLog.deleteMany({
+      where: { adminId: { in: createdUserIds } },
+    });
+    await prisma.notification.deleteMany({
+      where: { userId: { in: createdUserIds } },
+    });
+  }
   if (createdListingIds.length > 0) {
     await prisma.report.deleteMany({ where: { listingId: { in: createdListingIds } } });
     await prisma.listing.deleteMany({ where: { id: { in: createdListingIds } } });
+  }
+  if (createdShopIds.length > 0) {
+    await prisma.shop.deleteMany({ where: { id: { in: createdShopIds } } });
   }
   if (createdUserIds.length > 0) {
     await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
@@ -489,5 +520,292 @@ describe("F08 - Báo cáo vi phạm & Quản trị Admin", () => {
       context(lockTargetUserId),
     );
     await expectError(userCallRes, 403, "FORBIDDEN");
+  });
+
+  // UC-F08-05: Thống kê tổng quan & Nhật ký kiểm duyệt Admin
+  it("TC-F08-05-01-01-1 [AC-F08-05-01-01]: Admin lấy thống kê tổng quan từ GET /api/admin/stats đúng cấu trúc", async () => {
+    const res = await getAdminStats(
+      makeRequest("/api/admin/stats", "GET", undefined, cookie(admin1Id)),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.listingsByStatus).toBeDefined();
+    expect(body.data.transactionsByStatus).toBeDefined();
+    expect(body.data.reportsByStatus).toBeDefined();
+    expect(body.data.usersByStatus).toBeDefined();
+    expect(typeof body.data.shops.total).toBe("number");
+    expect(typeof body.data.shops.verified).toBe("number");
+  });
+
+  it("TC-F08-05-01-02-1 [AC-F08-05-01-02]: Guest (401), USER thường (403) và tham số lọc audit-logs sai (400)", async () => {
+    await expectError(
+      await getAdminStats(makeRequest("/api/admin/stats", "GET")),
+      401,
+      "UNAUTHENTICATED",
+    );
+    await expectError(
+      await getAdminStats(
+        makeRequest("/api/admin/stats", "GET", undefined, cookie(reporter1Id)),
+      ),
+      403,
+      "FORBIDDEN",
+    );
+    await expectError(
+      await getAdminAuditLogs(makeRequest("/api/admin/audit-logs", "GET")),
+      401,
+      "UNAUTHENTICATED",
+    );
+    await expectError(
+      await getAdminAuditLogs(
+        makeRequest("/api/admin/audit-logs", "GET", undefined, cookie(reporter1Id)),
+      ),
+      403,
+      "FORBIDDEN",
+    );
+    await expectError(
+      await getAdminAuditLogs(
+        makeRequest(
+          "/api/admin/audit-logs?action=INVALID_ACTION",
+          "GET",
+          undefined,
+          cookie(admin1Id),
+        ),
+      ),
+      400,
+      "VALIDATION_ERROR",
+    );
+    await expectError(
+      await getAdminAuditLogs(
+        makeRequest(
+          "/api/admin/audit-logs?targetType=INVALID_TARGET",
+          "GET",
+          undefined,
+          cookie(admin1Id),
+        ),
+      ),
+      400,
+      "VALIDATION_ERROR",
+    );
+  });
+
+  it("TC-F08-05-02-01-1 [AC-F08-05-02-01]: Đủ thao tác Admin đều ghi AdminAuditLog và phát Notification tương ứng", async () => {
+    await prisma.notification.deleteMany({
+      where: { userId: { in: [sellerId, lockTargetUserId] } },
+    });
+
+    // 1. Duyệt tin & Từ chối tin
+    const pendingApprove = await createListingFixture(LISTING_STATUS.PENDING);
+    const pendingReject = await createListingFixture(LISTING_STATUS.PENDING);
+    expect(
+      (
+        await approveListing(
+          makeRequest(
+            `/api/admin/listings/${pendingApprove.id}/approve`,
+            "PATCH",
+            undefined,
+            cookie(admin1Id),
+          ),
+          context(pendingApprove.id),
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await rejectListing(
+          makeRequest(
+            `/api/admin/listings/${pendingReject.id}/reject`,
+            "PATCH",
+            undefined,
+            cookie(admin1Id),
+          ),
+          context(pendingReject.id),
+        )
+      ).status,
+    ).toBe(200);
+
+    // 2. Xử lý báo cáo có gỡ tin & không gỡ tin
+    const activeForReport1 = await createListingFixture(LISTING_STATUS.ACTIVE);
+    const reportWithReject = await prisma.report.create({
+      data: {
+        reporterId: reporter1Id,
+        listingId: activeForReport1.id,
+        reason: "Ảnh sai thực tế",
+        status: REPORT_STATUS.PENDING,
+      },
+    });
+    expect(
+      (
+        await resolveReport(
+          makeRequest(
+            `/api/reports/${reportWithReject.id}`,
+            "PATCH",
+            {
+              status: REPORT_STATUS.RESOLVED,
+              adminNote: "Xác nhận gỡ tin",
+              rejectListing: true,
+            },
+            cookie(admin1Id),
+          ),
+          context(reportWithReject.id),
+        )
+      ).status,
+    ).toBe(200);
+
+    const activeForReport2 = await createListingFixture(LISTING_STATUS.ACTIVE);
+    const reportWithoutReject = await prisma.report.create({
+      data: {
+        reporterId: reporter2Id,
+        listingId: activeForReport2.id,
+        reason: "Báo cáo nhầm không gỡ tin",
+        status: REPORT_STATUS.PENDING,
+      },
+    });
+    expect(
+      (
+        await resolveReport(
+          makeRequest(
+            `/api/reports/${reportWithoutReject.id}`,
+            "PATCH",
+            {
+              status: REPORT_STATUS.RESOLVED,
+              adminNote: "Chỉ nhắc nhở",
+              rejectListing: false,
+            },
+            cookie(admin1Id),
+          ),
+          context(reportWithoutReject.id),
+        )
+      ).status,
+    ).toBe(200);
+
+    // 3. Khóa & mở khóa tài khoản
+    expect(
+      (
+        await updateUserStatus(
+          makeRequest(
+            `/api/admin/users/${lockTargetUserId}`,
+            "PATCH",
+            { status: USER_STATUS.LOCKED },
+            cookie(admin1Id),
+          ),
+          context(lockTargetUserId),
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await updateUserStatus(
+          makeRequest(
+            `/api/admin/users/${lockTargetUserId}`,
+            "PATCH",
+            { status: USER_STATUS.ACTIVE },
+            cookie(admin1Id),
+          ),
+          context(lockTargetUserId),
+        )
+      ).status,
+    ).toBe(200);
+
+    // 4. Xác minh & gỡ xác minh Shop
+    expect(
+      (
+        await verifyShop(
+          makeRequest(
+            `/api/admin/shops/${sellerShopId}/verify`,
+            "PATCH",
+            { isVerified: true },
+            cookie(admin1Id),
+          ),
+          context(sellerShopId),
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await verifyShop(
+          makeRequest(
+            `/api/admin/shops/${sellerShopId}/verify`,
+            "PATCH",
+            { isVerified: false },
+            cookie(admin1Id),
+          ),
+          context(sellerShopId),
+        )
+      ).status,
+    ).toBe(200);
+
+    // Kiểm chứng AdminAuditLog qua API (không lộ passwordHash)
+    const logRes = await getAdminAuditLogs(
+      makeRequest(
+        `/api/admin/audit-logs?page=1&limit=20&targetType=${AUDIT_TARGET_TYPE.LISTING}`,
+        "GET",
+        undefined,
+        cookie(admin1Id),
+      ),
+    );
+    expect(logRes.status).toBe(200);
+    const logBody = await logRes.json();
+    const approveEntry = logBody.data.items.find(
+      (item: { action: string; targetId: string }) =>
+        item.action === AUDIT_ACTION.APPROVE_LISTING &&
+        item.targetId === pendingApprove.id,
+    );
+    expect(approveEntry).toBeDefined();
+    expect("passwordHash" in approveEntry.admin).toBe(false);
+
+    const dbAudits = await prisma.adminAuditLog.findMany({
+      where: {
+        adminId: admin1Id,
+        targetId: {
+          in: [
+            pendingApprove.id,
+            pendingReject.id,
+            reportWithReject.id,
+            reportWithoutReject.id,
+            lockTargetUserId,
+            sellerShopId,
+          ],
+        },
+      },
+      select: { action: true, targetId: true },
+    });
+    expect(dbAudits.map((a) => a.action)).toEqual(
+      expect.arrayContaining([
+        AUDIT_ACTION.APPROVE_LISTING,
+        AUDIT_ACTION.REJECT_LISTING,
+        AUDIT_ACTION.RESOLVE_REPORT,
+        AUDIT_ACTION.LOCK_USER,
+        AUDIT_ACTION.UNLOCK_USER,
+        AUDIT_ACTION.VERIFY_SHOP,
+        AUDIT_ACTION.UNVERIFY_SHOP,
+      ]),
+    );
+
+    const sellerNotifs = await prisma.notification.findMany({
+      where: { userId: sellerId },
+      select: { type: true },
+    });
+    expect(sellerNotifs.map((n) => n.type)).toEqual(
+      expect.arrayContaining([
+        NOTIFICATION_TYPE.LISTING_APPROVED,
+        NOTIFICATION_TYPE.LISTING_REJECTED,
+        NOTIFICATION_TYPE.SHOP_VERIFICATION_CHANGED,
+      ]),
+    );
+    // Chỉ có 2 thông báo LISTING_REJECTED (rejectListing + reportWithReject), không phát thêm khi rejectListing=false
+    expect(
+      sellerNotifs.filter((n) => n.type === NOTIFICATION_TYPE.LISTING_REJECTED)
+        .length,
+    ).toBe(2);
+
+    const targetUserNotifs = await prisma.notification.findMany({
+      where: { userId: lockTargetUserId },
+      select: { type: true },
+    });
+    expect(
+      targetUserNotifs.filter(
+        (n) => n.type === NOTIFICATION_TYPE.ACCOUNT_STATUS_CHANGED,
+      ).length,
+    ).toBe(2);
   });
 });

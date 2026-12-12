@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PATCH as approveListing } from "@/app/api/admin/listings/[id]/approve/route";
 import { PATCH as verifyShop } from "@/app/api/admin/shops/[id]/verify/route";
+import { PATCH as updateUserStatus } from "@/app/api/admin/users/[id]/status/route";
 import { POST as addToCartRoute } from "@/app/api/cart/route";
 import { POST as createListing } from "@/app/api/listings/route";
 import { POST as acceptPurchase } from "@/app/api/purchase-requests/[id]/accept/route";
@@ -15,8 +16,10 @@ import { PATCH as confirmTransaction } from "@/app/api/transactions/[id]/confirm
 import { getShopStorefront } from "@/features/shop/service";
 import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
 import {
+  AUDIT_ACTION,
   CONDITION,
   LISTING_STATUS,
+  NOTIFICATION_TYPE,
   PURCHASE_REQUEST_STATUS,
   REPORT_STATUS,
   ROLES,
@@ -127,6 +130,12 @@ beforeAll(async () => {
 afterAll(async () => {
   try {
     const userIds = [buyerAId, buyerBId, adminId].filter(Boolean);
+    await prisma.adminAuditLog.deleteMany({
+      where: { adminId: { in: userIds } },
+    });
+    await prisma.notification.deleteMany({
+      where: { userId: { in: userIds } },
+    });
     await prisma.transaction.deleteMany({
       where: {
         OR: [{ buyerId: { in: userIds } }, { sellerId: { in: userIds } }],
@@ -451,5 +460,337 @@ describe("Luồng 3 Actor: Người mua -> Mở Shop -> Đăng & Admin duyệt -
       data: { avatarUrl: string | null };
     };
     expect(clearBody.data.avatarUrl).toBeNull();
+  });
+});
+
+describe("UC-F08-06 - Kịch bản E2E-01..E2E-04 (bao gồm Notification & AdminAuditLog)", () => {
+  const tag = randomUUID();
+  const e2eUserIds: string[] = [];
+  let e2eAdminId = "";
+  let e2eSellerId = "";
+  let e2eBuyerId = "";
+  let e2eShopId = "";
+
+  beforeAll(async () => {
+    const [e2eAdmin, e2eSeller, e2eBuyer] = await Promise.all([
+      prisma.user.create({
+        data: {
+          email: `e2e-admin-${tag}@example.test`,
+          fullName: "Admin E2E",
+          passwordHash: "fixture-hash",
+          role: ROLES.ADMIN,
+          status: USER_STATUS.ACTIVE,
+        },
+        select: { id: true },
+      }),
+      prisma.user.create({
+        data: {
+          email: `e2e-seller-${tag}@example.test`,
+          fullName: "Seller E2E",
+          passwordHash: "fixture-hash",
+          role: ROLES.SELLER,
+          status: USER_STATUS.ACTIVE,
+        },
+        select: { id: true },
+      }),
+      prisma.user.create({
+        data: {
+          email: `e2e-buyer-${tag}@example.test`,
+          fullName: "Buyer E2E",
+          passwordHash: "fixture-hash",
+          role: ROLES.USER,
+          status: USER_STATUS.ACTIVE,
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    e2eAdminId = e2eAdmin.id;
+    e2eSellerId = e2eSeller.id;
+    e2eBuyerId = e2eBuyer.id;
+    e2eUserIds.push(e2eAdminId, e2eSellerId, e2eBuyerId);
+
+    const shop = await prisma.shop.create({
+      data: {
+        ownerId: e2eSellerId,
+        name: `Shop E2E ${tag.slice(0, 6)}`,
+        slug: `shop-e2e-${tag}`,
+      },
+      select: { id: true },
+    });
+    e2eShopId = shop.id;
+  });
+
+  afterAll(async () => {
+    await prisma.adminAuditLog.deleteMany({
+      where: { adminId: { in: e2eUserIds } },
+    });
+    await prisma.notification.deleteMany({
+      where: { userId: { in: e2eUserIds } },
+    });
+    await prisma.transaction.deleteMany({
+      where: {
+        OR: [{ buyerId: { in: e2eUserIds } }, { sellerId: { in: e2eUserIds } }],
+      },
+    });
+    await prisma.report.deleteMany({
+      where: { reporterId: { in: e2eUserIds } },
+    });
+    await prisma.purchaseRequest.deleteMany({
+      where: { buyerId: { in: e2eUserIds } },
+    });
+    await prisma.listing.deleteMany({
+      where: { sellerId: { in: e2eUserIds } },
+    });
+    if (e2eShopId) {
+      await prisma.shop.deleteMany({ where: { id: e2eShopId } });
+    }
+    await prisma.user.deleteMany({
+      where: { id: { in: e2eUserIds } },
+    });
+  });
+
+  it("TC-F08-06-01-01-1 [AC-F08-06-01-01]: E2E-01 Seller đăng tin PENDING, Admin duyệt ACTIVE kèm Notification & AdminAuditLog", async () => {
+    const createRes = await createListing(
+      makeRequest("/api/listings", "POST", e2eSellerId, {
+        title: `Laptop E2E-01 ${tag.slice(0, 6)}`,
+        description: "Kiểm thử luồng duyệt tin E2E-01 đầy đủ.",
+        price: 15_000_000,
+        condition: CONDITION.LIKE_NEW,
+        categoryId,
+        brandId,
+      }),
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as {
+      data: { id: string; status: string };
+    };
+    expect(created.data.status).toBe(LISTING_STATUS.PENDING);
+
+    const approveRes = await approveListing(
+      makeRequest(
+        `/api/admin/listings/${created.data.id}/approve`,
+        "PATCH",
+        e2eAdminId,
+      ),
+      ctx(created.data.id),
+    );
+    expect(approveRes.status).toBe(200);
+    const approved = (await approveRes.json()) as { data: { status: string } };
+    expect(approved.data.status).toBe(LISTING_STATUS.ACTIVE);
+
+    const audit = await prisma.adminAuditLog.findFirst({
+      where: {
+        adminId: e2eAdminId,
+        targetId: created.data.id,
+        action: AUDIT_ACTION.APPROVE_LISTING,
+      },
+    });
+    expect(audit).not.toBeNull();
+
+    const notif = await prisma.notification.findFirst({
+      where: {
+        userId: e2eSellerId,
+        type: NOTIFICATION_TYPE.LISTING_APPROVED,
+      },
+    });
+    expect(notif).not.toBeNull();
+  });
+
+  it("TC-F08-06-01-01-2 [AC-F08-06-01-01]: E2E-02 Xác minh Shop và giao dịch COMPLETED kèm Notification & AdminAuditLog", async () => {
+    const verifyRes = await verifyShop(
+      makeRequest(
+        `/api/admin/shops/${e2eShopId}/verify`,
+        "PATCH",
+        e2eAdminId,
+        { isVerified: true },
+      ),
+      ctx(e2eShopId),
+    );
+    expect(verifyRes.status).toBe(200);
+
+    const audit = await prisma.adminAuditLog.findFirst({
+      where: {
+        adminId: e2eAdminId,
+        targetId: e2eShopId,
+        action: AUDIT_ACTION.VERIFY_SHOP,
+      },
+    });
+    expect(audit).not.toBeNull();
+
+    const notif = await prisma.notification.findFirst({
+      where: {
+        userId: e2eSellerId,
+        type: NOTIFICATION_TYPE.SHOP_VERIFICATION_CHANGED,
+      },
+    });
+    expect(notif).not.toBeNull();
+
+    const listing = await prisma.listing.create({
+      data: {
+        sellerId: e2eSellerId,
+        categoryId,
+        brandId,
+        title: `Phone E2E-02 ${tag.slice(0, 6)}`,
+        description: "Kiểm thử giao dịch COMPLETED E2E-02.",
+        price: 12_000_000,
+        condition: CONDITION.LIKE_NEW,
+        status: LISTING_STATUS.ACTIVE,
+      },
+      select: { id: true },
+    });
+
+    const prRes = await createPurchaseRequest(
+      makeRequest("/api/purchase-requests", "POST", e2eBuyerId, {
+        listingId: listing.id,
+        offeredPrice: 12_000_000,
+        message: "Đặt mua E2E-02",
+      }),
+    );
+    expect(prRes.status).toBe(201);
+    const pr = (await prRes.json()) as { data: { id: string } };
+
+    const acceptRes = await acceptPurchase(
+      makeRequest(
+        `/api/purchase-requests/${pr.data.id}/accept`,
+        "POST",
+        e2eSellerId,
+      ),
+      ctx(pr.data.id),
+    );
+    expect(acceptRes.status).toBe(201);
+    const txn = (await acceptRes.json()) as { data: { id: string } };
+
+    expect(
+      (
+        await confirmTransaction(
+          makeRequest(
+            `/api/transactions/${txn.data.id}/confirm`,
+            "PATCH",
+            e2eBuyerId,
+          ),
+          ctx(txn.data.id),
+        )
+      ).status,
+    ).toBe(200);
+
+    const sellerConfirm = await confirmTransaction(
+      makeRequest(
+        `/api/transactions/${txn.data.id}/confirm`,
+        "PATCH",
+        e2eSellerId,
+      ),
+      ctx(txn.data.id),
+    );
+    expect(sellerConfirm.status).toBe(200);
+    const completed = (await sellerConfirm.json()) as {
+      data: { status: string };
+    };
+    expect(completed.data.status).toBe(TRANSACTION_STATUS.COMPLETED);
+  });
+
+  it("TC-F08-06-01-01-3 [AC-F08-06-01-01]: E2E-03 Buyer báo cáo tin vi phạm, Admin RESOLVED + gỡ tin kèm Audit & Notification", async () => {
+    const listing = await prisma.listing.create({
+      data: {
+        sellerId: e2eSellerId,
+        categoryId,
+        brandId,
+        title: `Device E2E-03 ${tag.slice(0, 6)}`,
+        description: "Tin bị báo cáo E2E-03.",
+        price: 8_000_000,
+        condition: CONDITION.LIKE_NEW,
+        status: LISTING_STATUS.ACTIVE,
+      },
+      select: { id: true },
+    });
+
+    const reportRes = await createReport(
+      makeRequest("/api/reports", "POST", e2eBuyerId, {
+        listingId: listing.id,
+        reason: "Nghi vấn hàng giả",
+        description: "Kiểm thử E2E-03",
+      }),
+    );
+    expect(reportRes.status).toBe(201);
+    const report = (await reportRes.json()) as { data: { id: string } };
+
+    const resolveRes = await resolveReport(
+      makeRequest(`/api/reports/${report.data.id}`, "PATCH", e2eAdminId, {
+        status: REPORT_STATUS.RESOLVED,
+        adminNote: "Gỡ tin E2E-03",
+        rejectListing: true,
+      }),
+      ctx(report.data.id),
+    );
+    expect(resolveRes.status).toBe(200);
+
+    const refreshed = await prisma.listing.findUnique({
+      where: { id: listing.id },
+      select: { status: true },
+    });
+    expect(refreshed?.status).toBe(LISTING_STATUS.REJECTED);
+
+    const audit = await prisma.adminAuditLog.findFirst({
+      where: {
+        adminId: e2eAdminId,
+        targetId: report.data.id,
+        action: AUDIT_ACTION.RESOLVE_REPORT,
+      },
+    });
+    expect(audit).not.toBeNull();
+
+    const notif = await prisma.notification.findFirst({
+      where: {
+        userId: e2eSellerId,
+        type: NOTIFICATION_TYPE.LISTING_REJECTED,
+      },
+    });
+    expect(notif).not.toBeNull();
+  });
+
+  it("TC-F08-06-01-01-4 [AC-F08-06-01-01]: E2E-04 Admin khóa rồi mở khóa Buyer kèm AdminAuditLog & Notification", async () => {
+    expect(
+      (
+        await updateUserStatus(
+          makeRequest(
+            `/api/admin/users/${e2eBuyerId}/status`,
+            "PATCH",
+            e2eAdminId,
+            { status: USER_STATUS.LOCKED },
+          ),
+          ctx(e2eBuyerId),
+        )
+      ).status,
+    ).toBe(200);
+
+    expect(
+      (
+        await updateUserStatus(
+          makeRequest(
+            `/api/admin/users/${e2eBuyerId}/status`,
+            "PATCH",
+            e2eAdminId,
+            { status: USER_STATUS.ACTIVE },
+          ),
+          ctx(e2eBuyerId),
+        )
+      ).status,
+    ).toBe(200);
+
+    const audits = await prisma.adminAuditLog.findMany({
+      where: { adminId: e2eAdminId, targetId: e2eBuyerId },
+      select: { action: true },
+    });
+    expect(audits.map((a) => a.action)).toEqual(
+      expect.arrayContaining([AUDIT_ACTION.LOCK_USER, AUDIT_ACTION.UNLOCK_USER]),
+    );
+
+    const notifs = await prisma.notification.findMany({
+      where: {
+        userId: e2eBuyerId,
+        type: NOTIFICATION_TYPE.ACCOUNT_STATUS_CHANGED,
+      },
+    });
+    expect(notifs.length).toBe(2);
   });
 });

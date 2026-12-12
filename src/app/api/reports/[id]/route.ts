@@ -16,7 +16,7 @@ interface RouteContext {
 export async function PATCH(request: NextRequest, context: RouteContext) {
   try {
     assertSameOrigin(request);
-    await requireAdmin(request);
+    const admin = await requireAdmin(request);
     const { id } = await context.params;
     const body = (await request.json().catch(() => null)) as Record<
       string,
@@ -34,7 +34,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const rejectListing = body.rejectListing === true;
 
     const response = ok(
-      await resolveReportByAdmin(id, { status, adminNote, rejectListing }),
+      await resolveReportByAdmin(
+        id,
+        { status, adminNote, rejectListing },
+        admin.id,
+      ),
     );
     response.headers.set("Cache-Control", "no-store");
     return response;

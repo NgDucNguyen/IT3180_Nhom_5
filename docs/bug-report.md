@@ -22,4 +22,5 @@
 
 1. **`BUG-F08-01` & `BUG-F08-02`**: Được kiểm chứng tự động qua `TC-F08-01-01-02-2` và `TC-F08-03-01-02-1` trong `tests/report-admin.test.ts` — xác nhận trả đúng mã `409 CONFLICT` và không làm sai lệch trạng thái tin đã giao dịch (`SOLD`, `IN_TRANSACTION`, `EXCHANGED`).
 2. **`BUG-F03-01`**: Được kiểm chứng tự động qua `TC-F03-03-01-01-2` trong `tests/listing.test.ts` — xác nhận sửa tin `HIDDEN` tự động đặt lại `status = "PENDING"`.
-3. **Kiểm tra toàn cục**: Chạy `npx vitest run`, `npm run check` và `npm run build` đều đạt trạng thái thành công không có lỗi biên dịch hay lỗi runtime.
+3. **Gia cố Sprint 3 (`UC-F08-05` & `UC-F08-06`)**: Kiểm chứng lọc `action` / `targetType` không hợp lệ tại `GET /api/admin/audit-logs` trả `400 VALIDATION_ERROR` (`TC-F08-05-01-02-1`), đối chiếu đầy đủ `AdminAuditLog` và `Notification` cho mọi thao tác quản trị (`TC-F08-05-02-01-1`, `TC-F08-06-01-01-1`..`TC-F08-06-01-01-4`), hiển thị nhãn `HIDDEN` và `IN_TRANSACTION` trong `src/features/admin/components/AdminDashboard.tsx`, và dọn bản ghi `adminAuditLog` / `notification` trong `afterAll` của `tests/three-actors.test.ts` trước khi xóa `User`.
+4. **Kiểm tra toàn cục**: Chạy `npx vitest run`, `npm run check`, `npm run build` và `node scripts/trace-specs.mjs` để xác nhận không có lỗi biên dịch, lỗi runtime hay lệch ma trận truy vết.
