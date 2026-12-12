@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Container } from "@/components/layout";
 import { Card, StatusBadge } from "@/components/ui";
+import { ChangePasswordForm } from "@/features/auth/components/ChangePasswordForm";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { ProfileForm } from "@/features/auth/components/ProfileForm";
 import { AuthError } from "@/features/auth/errors";
@@ -166,6 +167,12 @@ export default async function ProfilePage() {
             <h2 className="text-lg font-extrabold text-slate-900">Chỉnh sửa hồ sơ</h2>
             <p className="mt-2 text-sm text-slate-600">Cập nhật thông tin cá nhân. Email và vai trò tài khoản được giữ nguyên.</p>
             <ProfileForm fullName={user.fullName} phone={user.phone} avatarUrl={user.avatarUrl} />
+          </Card>
+
+          <Card className="rounded-3xl p-6 shadow-sm sm:p-8">
+            <h2 className="text-lg font-extrabold text-slate-900">Đổi mật khẩu</h2>
+            <p className="mt-2 text-sm text-slate-600">Sau khi đổi mật khẩu, bạn sẽ đăng nhập lại.</p>
+            <ChangePasswordForm />
           </Card>
 
           <Card className="rounded-3xl p-6 shadow-sm sm:p-8">

@@ -146,9 +146,35 @@ Cung cấp cơ chế xác thực bằng JWT lưu trong `httpOnly` cookie cho Ele
 
 ---
 
+### UC-F01-05: Đổi mật khẩu tài khoản (Sprint 3)
+
+- **Actor**: Người dùng có phiên hợp lệ và tài khoản `ACTIVE`.
+- **Luồng chính**: Mở `/profile` → nhập mật khẩu hiện tại, mật khẩu mới và xác nhận → gửi `PATCH /api/auth/password` → kiểm tra mật khẩu hiện tại, lưu mật khẩu mới dạng bcrypt cost 10 và xóa cookie phiên → chuyển về `/login` với thông báo thành công.
+- **Luồng ngoại lệ**: Dữ liệu lỗi trả `400`; thiếu phiên hoặc sai mật khẩu hiện tại trả `401`; nguồn khác origin hoặc tài khoản khóa trả `403`; thay đổi đồng thời khiến điều kiện ghi không còn đúng trả `409`.
+
+#### US-F01-05-01: Đổi mật khẩu từ hồ sơ (Priority: P1)
+
+> Là người dùng đã đăng nhập, tôi muốn đổi mật khẩu của mình sau khi xác nhận mật khẩu hiện tại để bảo vệ tài khoản.
+
+- **AC-F01-05-01-01**: **Given** phiên đang hoạt động, yêu cầu cùng origin và ba trường hợp lệ, **When** đổi mật khẩu, **Then** lưu bcrypt cost 10 và trả `200 { "data": { "reloginRequired": true } }`, `Cache-Control: no-store`, xóa cookie trong trình duyệt gửi yêu cầu, không trả thông tin mật khẩu. Mật khẩu mới đăng nhập được, mật khẩu cũ không còn đăng nhập được.
+- **AC-F01-05-01-02**: **Given** thiếu phiên hợp lệ hoặc mật khẩu hiện tại không đúng, **When** gửi yêu cầu đổi mật khẩu, **Then** trả `401 UNAUTHENTICATED` và giữ nguyên mật khẩu.
+- **AC-F01-05-01-03**: **Given** JSON hoặc trường đầu vào không hợp lệ, mật khẩu mới dưới 8 ký tự, trên 72 byte UTF-8, trùng mật khẩu hiện tại hoặc xác nhận không khớp, **When** gửi yêu cầu, **Then** trả `400 VALIDATION_ERROR` và giữ nguyên mật khẩu.
+- **AC-F01-05-01-04**: **Given** yêu cầu khác origin hoặc tài khoản `LOCKED`, **When** gửi yêu cầu, **Then** trả `403 FORBIDDEN` và giữ nguyên mật khẩu.
+- **AC-F01-05-01-05**: **Given** hai yêu cầu hợp lệ cùng kiểm tra một mật khẩu hiện tại, **When** ghi đồng thời, **Then** chỉ yêu cầu ghi đầu tiên thành công. Yêu cầu còn lại trả `409 CONFLICT` nếu đã xác minh giá trị cũ trước khi cập nhật, hoặc `401` nếu mật khẩu đã đổi trước lúc xác minh.
+
+| TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
+|---|---|---|---|---|---|---|
+| `TC-F01-05-01-01-1` | `AC-F01-05-01-01` | Happy | Đổi mật khẩu với phiên và dữ liệu hợp lệ | Trả 200, xóa cookie, lưu bcrypt cost 10 và chỉ đăng nhập được với mật khẩu mới | `tests/auth.test.ts` | Pass |
+| `TC-F01-05-01-02-1` | `AC-F01-05-01-02` | Security | Thiếu phiên hoặc sai mật khẩu hiện tại | Trả 401, giữ nguyên mật khẩu | `tests/auth.test.ts` | Pass |
+| `TC-F01-05-01-03-1` | `AC-F01-05-01-03` | Validation | Gửi dữ liệu sai định dạng, mật khẩu mới yếu, quá dài, trùng hoặc xác nhận sai | Trả 400, giữ nguyên mật khẩu | `tests/auth.test.ts` | Pass |
+| `TC-F01-05-01-04-1` | `AC-F01-05-01-04` | Security | Gửi từ origin khác hoặc tài khoản đã khóa | Trả 403, giữ nguyên mật khẩu | `tests/auth.test.ts` | Pass |
+| `TC-F01-05-01-05-1` | `AC-F01-05-01-05` | Concurrency | Gửi hai lần đổi từ cùng mật khẩu hiện tại | Chỉ một yêu cầu thành công, mật khẩu của lần thành công được lưu | `tests/auth.test.ts` | Pass |
+
+---
+
 ## 3. Ràng buộc dữ liệu, Trạng thái & Hợp đồng API
 
-- **API Endpoints**: `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `PATCH /api/auth/me`.
+- **API Endpoints**: `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `PATCH /api/auth/me`, `PATCH /api/auth/password`.
 - **UI Routes**: `/login`, `/register`, `/profile`.
 - **Security**: JWT HS256, `timingSafeEqual`, `httpOnly` cookie `electroswap_session`, `Cache-Control: no-store`, kiểm tra same-origin cho mọi `POST` và `PATCH` của module. Trang `/profile` kiểm tra phiên phía server.
 
@@ -171,3 +197,8 @@ Cung cấp cơ chế xác thực bằng JWT lưu trong `httpOnly` cookie cho Ele
 | `F01` | `UC-F01-04` | `US-F01-04-01` | `AC-F01-04-01-03` | `TC-F01-04-01-03-1` | `src/lib/auth.ts` | `tests/auth.test.ts` |
 | `F01` | `UC-F01-04` | `US-F01-04-02` | `AC-F01-04-02-01` | `TC-F01-04-02-01-1` | `src/app/api/auth/me/route.ts`, `src/app/profile/page.tsx` | `tests/auth.test.ts` |
 | `F01` | `UC-F01-04` | `US-F01-04-02` | `AC-F01-04-02-02` | `TC-F01-04-02-02-1` | `src/app/api/auth/me/route.ts`, `src/features/auth/profile-validation.ts` | `tests/auth.test.ts` |
+| `F01` | `UC-F01-05` | `US-F01-05-01` | `AC-F01-05-01-01` | `TC-F01-05-01-01-1` | `src/app/api/auth/password/route.ts` | `tests/auth.test.ts` |
+| `F01` | `UC-F01-05` | `US-F01-05-01` | `AC-F01-05-01-02` | `TC-F01-05-01-02-1` | `src/app/api/auth/password/route.ts` | `tests/auth.test.ts` |
+| `F01` | `UC-F01-05` | `US-F01-05-01` | `AC-F01-05-01-03` | `TC-F01-05-01-03-1` | `src/app/api/auth/password/route.ts` | `tests/auth.test.ts` |
+| `F01` | `UC-F01-05` | `US-F01-05-01` | `AC-F01-05-01-04` | `TC-F01-05-01-04-1` | `src/app/api/auth/password/route.ts` | `tests/auth.test.ts` |
+| `F01` | `UC-F01-05` | `US-F01-05-01` | `AC-F01-05-01-05` | `TC-F01-05-01-05-1` | `src/app/api/auth/password/route.ts` | `tests/auth.test.ts` |
