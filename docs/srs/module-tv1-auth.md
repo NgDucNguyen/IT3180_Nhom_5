@@ -1,6 +1,6 @@
 # SRS — Module Auth & Hồ sơ cá nhân (TV1)
 
-Phiên bản 1.1 · Sprint 1–2 · TV1: PM / Scrum Master, Auth Owner.
+Phiên bản 1.2 · Bàn giao Auth Sprint 1–2 · TV1: PM / Scrum Master, Auth Owner.
 
 ## 1. Mục tiêu
 
@@ -27,73 +27,272 @@ rating, đấu giá hoặc AI gợi ý; không deploy và CI/CD.
 
 ## 3. Use Case
 
-### UC-AUTH-01: Đăng ký
+### UC-AUTH-01 — Đăng ký
 
-- Actor: Guest.
-- Tiền điều kiện: DB được khởi tạo; JWT_SECRET có ít nhất 32 byte.
-- Luồng chính: nhập email, mật khẩu, họ tên, phone tùy chọn → POST register →
-  chuẩn hóa email (trim/lowercase), kiểm tra đầu vào → hash bcrypt cost 10 →
-  tạo User USER/ACTIVE → cấp cookie → trả 201 và user an toàn → chuyển /listings.
-- Ngoại lệ: email trùng 409 CONFLICT; JSON/đầu vào sai 400 VALIDATION_ERROR;
-  origin khác 403 FORBIDDEN; DB/cấu hình lỗi 500 INTERNAL_ERROR.
-- Hậu điều kiện: tài khoản và phiên được tạo; không nhận role/status từ client.
+| Mục | Nội dung |
+|---|---|
+| Tác nhân chính | Khách vãng lai |
+| Tác nhân phụ | Không có |
+| Mô tả ngắn | Tạo tài khoản và bắt đầu phiên đăng nhập. |
+| Tiền điều kiện | SQLite đã khởi tạo và `JWT_SECRET` có ít nhất 32 byte. |
+| Hậu điều kiện thành công | Tạo tài khoản `USER/ACTIVE` và cấp cookie phiên. |
+| Hậu điều kiện thất bại | Không tạo tài khoản hoặc cấp cookie khi bị từ chối trước bước ghi. |
 
-### UC-AUTH-02: Đăng nhập
+| STT | Thực hiện bởi | Hành động |
+|---|---|---|
+| 1 | Khách | Nhập email, mật khẩu, họ tên và số điện thoại tùy chọn tại `/register`. |
+| 2 | Hệ thống | Gửi `POST /api/auth/register`, kiểm tra origin và dữ liệu, chuẩn hóa email. |
+| 3 | Hệ thống | Hash mật khẩu bằng bcrypt cost 10 và tạo tài khoản `USER/ACTIVE`. |
+| 4 | Hệ thống | Trả `201` với hồ sơ an toàn, cấp cookie httpOnly và chuyển đến `/listings`. |
 
-- Actor: Guest.
-- Tiền điều kiện: tài khoản tồn tại.
-- Luồng chính: nhập email/password → POST login → bcrypt.compare → kiểm tra ACTIVE →
-  cấp cookie và trả user → chuyển /listings.
-- Ngoại lệ: email không tồn tại hoặc password sai cùng trả 401 UNAUTHENTICATED;
-  password đúng nhưng tài khoản LOCKED trả 403 FORBIDDEN; đầu vào sai trả 400.
-- Hậu điều kiện: cookie mới thay cookie cũ. Cho phép mật khẩu demo 123456 khi đăng nhập;
-  quy tắc tối thiểu 8 ký tự áp dụng cho đăng ký mới.
+| STT | Thực hiện bởi | Hành động thay thế / ngoại lệ |
+|---|---|---|
+| 2a | Hệ thống | Origin khác trả `403 FORBIDDEN`. JSON lỗi, trường cấm hoặc dữ liệu sai trả `400 VALIDATION_ERROR`. |
+| 3a | Hệ thống | Email đã tồn tại trả `409 CONFLICT`. |
+| 3b | Hệ thống | Lỗi DB hoặc cấu hình trả `500 INTERNAL_ERROR`. |
 
-### UC-AUTH-03: Đăng xuất
+### UC-AUTH-02 — Đăng nhập
 
-- Actor: User hoặc Guest.
-- Tiền điều kiện: không bắt buộc có phiên.
-- Luồng chính: POST logout → cookie rỗng, Max-Age=0, Expires ở quá khứ, cùng Path=/ → 200.
-- Ngoại lệ: origin khác trả 403.
-- Hậu điều kiện: trình duyệt bỏ cookie; gọi lại vẫn thành công.
-- Giới hạn: JWT stateless; bản sao token cũ vẫn hợp lệ đến hết hạn. Chưa có kho thu hồi
-  token hoặc đăng xuất toàn bộ thiết bị trong phạm vi Sprint 1.
+| Mục | Nội dung |
+|---|---|
+| Tác nhân chính | Khách vãng lai |
+| Tác nhân phụ | Không có |
+| Mô tả ngắn | Xác minh thông tin và trạng thái tài khoản để mở phiên. |
+| Tiền điều kiện | Người dùng có tài khoản để hoàn tất luồng thành công. |
+| Hậu điều kiện thành công | Cookie phiên mới thay cookie cũ. |
+| Hậu điều kiện thất bại | Không cấp cookie phiên mới. |
 
-### UC-AUTH-04: Xem & cập nhật hồ sơ
+| STT | Thực hiện bởi | Hành động |
+|---|---|---|
+| 1 | Khách | Nhập hoặc điền nhanh email và mật khẩu tại `/login`, sau đó gửi biểu mẫu. |
+| 2 | Hệ thống | Kiểm tra origin và dữ liệu của `POST /api/auth/login`. |
+| 3 | Hệ thống | Tra tài khoản theo email và đối chiếu mật khẩu bằng `bcrypt.compare`. |
+| 4 | Hệ thống | Kiểm tra tài khoản đang `ACTIVE`. |
+| 5 | Hệ thống | Trả `200` với hồ sơ an toàn, cấp cookie httpOnly và chuyển đến `/listings`. |
 
-- Actor: User/Admin ACTIVE.
-- Tiền điều kiện: có JWT hợp lệ.
-- Luồng xem: GET me → xác minh JWT → đọc lại user từ DB → trả user an toàn;
-  trang /profile hiển thị thông tin, vai trò USER/SELLER/ADMIN và nút đăng xuất.
-- Luồng sửa Sprint 2: nhập fullName, phone, avatarUrl → PATCH /api/auth/me →
-  kiểm tra origin/phiên/ACTIVE → chỉ cập nhật user.id lấy từ phiên → trả hồ sơ an toàn →
-  phát notifyAuthChanged và refresh trang; tên mới được cập nhật trên Navbar.
-- Ngoại lệ: thiếu cookie, JWT sai/hết hạn, user không tồn tại trả 401; LOCKED trả 403.
-- Ngoại lệ khi sửa: body rỗng/JSON hỏng, trường ngoài danh sách cho phép, phone/URL sai → 400;
-  origin khác → 403. Dữ liệu không hợp lệ không được ghi một phần.
-- Hậu điều kiện khi sửa: chỉ fullName/phone/avatarUrl của chính user được đổi.
-  Email, passwordHash, role, status, ID và Shop không được sửa qua endpoint này.
-- PATCH /api/profile là đường dẫn trong kế hoạch cũ, không có API tại đường dẫn đó.
-  Bản này dùng PATCH /api/auth/me trong vùng sở hữu TV1; không tạo route ngoài phân vùng.
+| STT | Thực hiện bởi | Hành động thay thế / ngoại lệ |
+|---|---|---|
+| 2a | Hệ thống | Origin khác trả `403 FORBIDDEN`. Đầu vào sai trả `400 VALIDATION_ERROR`. |
+| 3a | Hệ thống | Không có tài khoản hoặc mật khẩu sai trả `401 UNAUTHENTICATED`. |
+| 4a | Hệ thống | Tài khoản `LOCKED` với mật khẩu đúng trả `403 FORBIDDEN`. |
+
+Đăng nhập chấp nhận mật khẩu demo 6 ký tự. Giới hạn tối thiểu 8 ký tự áp dụng khi đăng ký mới.
+
+### UC-AUTH-03 — Đăng xuất
+
+| Mục | Nội dung |
+|---|---|
+| Tác nhân chính | Người dùng |
+| Tác nhân phụ | Không có |
+| Mô tả ngắn | Kết thúc phiên trên trình duyệt hiện tại. |
+| Tiền điều kiện | Yêu cầu hợp lệ về origin. Endpoint chấp nhận cả phiên đã hết hạn hoặc vắng cookie. |
+| Hậu điều kiện thành công | Cookie hết hạn và trình duyệt quay lại `/login`. |
+| Hậu điều kiện thất bại | Origin khác bị từ chối và cookie không bị xóa bởi yêu cầu đó. |
+
+| STT | Thực hiện bởi | Hành động |
+|---|---|---|
+| 1 | Người dùng | Chọn Đăng xuất. |
+| 2 | Hệ thống | Gửi `POST /api/auth/logout` và kiểm tra origin. |
+| 3 | Hệ thống | Trả `200` với cookie rỗng, `Max-Age=0`, `Expires` trong quá khứ và `Path=/`. |
+| 4 | Hệ thống | Làm mới trạng thái phiên trên giao diện và chuyển đến `/login`. |
+
+| STT | Thực hiện bởi | Hành động thay thế / ngoại lệ |
+|---|---|---|
+| 2a | Hệ thống | Origin khác trả `403 FORBIDDEN`. |
+| 3a | Hệ thống | Khi không có cookie, API vẫn trả `200` và gửi chỉ thị xóa cookie. |
+
+Phiên dùng JWT stateless. Một bản sao token còn hạn có thể tiếp tục hợp lệ nếu tài khoản vẫn hoạt động.
+
+### UC-AUTH-04 — Xem và cập nhật hồ sơ
+
+| Mục | Nội dung |
+|---|---|
+| Tác nhân chính | Tài khoản `USER`, `SELLER` hoặc `ADMIN` đang `ACTIVE` |
+| Tác nhân phụ | Không có |
+| Mô tả ngắn | Xem và chỉnh sửa thông tin cá nhân của chính tài khoản trong phiên. |
+| Tiền điều kiện | Có cookie phiên và JWT hợp lệ. |
+| Hậu điều kiện thành công | Hồ sơ đọc được hoặc cập nhật theo yêu cầu. Khi sửa, chỉ `fullName`, `phone` và `avatarUrl` có thể thay đổi. |
+| Hậu điều kiện thất bại | Dữ liệu không hợp lệ hoặc người dùng không có quyền thì hồ sơ không bị ghi một phần. |
+
+| STT | Thực hiện bởi | Hành động |
+|---|---|---|
+| 1 | Người dùng | Mở `/profile`. |
+| 2 | Hệ thống | Xác minh JWT, đọc trạng thái và vai trò hiện tại từ DB rồi hiển thị hồ sơ. `GET /api/auth/me` trả cùng thông tin hồ sơ an toàn. |
+| 3 | Người dùng | Nếu cần chỉnh sửa, nhập họ tên, điện thoại hoặc URL ảnh đại diện và bấm Lưu thay đổi. |
+| 4 | Hệ thống | Nhận `PATCH /api/auth/me`, kiểm tra origin, phiên, dữ liệu được phép và trạng thái `ACTIVE` tại thời điểm ghi. |
+| 5 | Hệ thống | Lưu hồ sơ của ID lấy từ phiên và trả `200`. Form thông báo thành công, làm mới trang và đồng bộ tên trên Navbar. |
+
+| STT | Thực hiện bởi | Hành động thay thế / ngoại lệ |
+|---|---|---|
+| 2a | Hệ thống | Thiếu phiên, JWT sai/hết hạn hoặc user không tồn tại thì API trả `401`. Khách mở `/profile` được chuyển tới `/login`. |
+| 2b | Hệ thống | API từ chối tài khoản `LOCKED` với `403`. Trang hồ sơ hiển thị thông báo tài khoản bị khóa. |
+| 3a | Người dùng | Nếu chỉ xem hồ sơ, Use Case kết thúc sau bước 2. |
+| 4a | Hệ thống | JSON hỏng, payload rỗng, trường cấm hoặc thuộc tính sai trả `400`. |
+| 4b | Hệ thống | Origin khác hoặc tài khoản bị khóa trả `403`. |
+
+### Hình F01.1 — Activity Diagram đăng nhập và kiểm tra khóa tài khoản
+
+```mermaid
+flowchart LR
+    subgraph Guest["Khách vãng lai"]
+        Start(("Bắt đầu")) --> Enter["Nhập hoặc điền nhanh email và mật khẩu rồi gửi"]
+        Feedback["Xem phản hồi trên biểu mẫu hoặc danh sách tin"] --> Finish(("Kết thúc"))
+    end
+    subgraph System["Hệ thống"]
+        Validate{"Origin và dữ liệu hợp lệ?"}
+        Credentials{"Tài khoản và mật khẩu khớp?"}
+        Account{"Tài khoản ACTIVE?"}
+        OriginError["Trả 403 FORBIDDEN hoặc 400 VALIDATION_ERROR"]
+        InvalidCredentials["Trả 401 UNAUTHENTICATED"]
+        Locked["Trả 403 FORBIDDEN và thông báo tài khoản bị khóa"]
+        Session["Cấp cookie httpOnly, trả 200 và chuyển đến /listings"]
+        Result{"Hợp nhánh phản hồi"}
+    end
+    Enter --> Validate
+    Validate -->|"[Không hợp lệ]"| OriginError --> Result
+    Validate -->|"[Hợp lệ]"| Credentials
+    Credentials -->|"[Không khớp]"| InvalidCredentials --> Result
+    Credentials -->|"[Khớp]"| Account
+    Account -->|"[LOCKED]"| Locked --> Result
+    Account -->|"[ACTIVE]"| Session --> Result
+    Result --> Feedback
+```
+
+Hai làn thể hiện người khởi phát và hệ thống xử lý. Trạng thái tài khoản được kiểm tra sau khi mật khẩu khớp, trước khi cấp cookie.
+
+### Hình F01.2 — Sequence Diagram đăng nhập
 
 ```mermaid
 sequenceDiagram
-    actor U as Người dùng
-    participant UI as Form
-    participant API as Auth Route
-    participant DB as Prisma / SQLite
-    U->>UI: Email + mật khẩu
-    UI->>API: POST /api/auth/login
-    API->>DB: Select user + passwordHash
-    DB-->>API: Account
-    API->>API: bcrypt.compare + kiểm tra ACTIVE
-    API-->>UI: User an toàn + Set-Cookie httpOnly
-    UI-->>U: Chuyển /listings
-    UI->>API: GET /api/auth/me (cookie)
-    API->>API: Xác minh HS256 + exp + issuer + audience
-    API->>DB: Đọc lại status/role
-    API-->>UI: User hoặc 401/403
+    actor Guest as Khách vãng lai
+    participant Form as ":AuthForm"
+    participant Login as ":POST /api/auth/login"
+    participant DB as ":Prisma Client"
+
+    Guest->>+Form: Gửi email và mật khẩu
+    Form->>+Login: POST /api/auth/login
+    Login->>Login: assertSameOrigin, readAuthInput
+    alt [Yêu cầu hợp lệ]
+        Login->>+DB: user.findUnique theo email
+        DB-->>-Login: Tài khoản và passwordHash nếu có
+        Login->>Login: Đối chiếu mật khẩu và trạng thái
+        alt [Sai thông tin]
+            Login-->>Form: 401 UNAUTHENTICATED
+        else [Tài khoản LOCKED]
+            Login-->>Form: 403 FORBIDDEN
+        else [Tài khoản ACTIVE]
+            Login->>Login: createSessionToken, setSessionCookie
+            Login-->>Form: 200, hồ sơ an toàn và cookie httpOnly
+        end
+    else [Origin hoặc dữ liệu sai]
+        Login-->>Form: 403 hoặc 400
+    end
+    deactivate Login
+    Form-->>-Guest: Hiện lỗi hoặc chuyển tới /listings
 ```
+
+Route chỉ cấp phiên sau khi kiểm tra mật khẩu và trạng thái hiện tại của tài khoản.
+
+### Hình F01.3 — Sequence Diagram đăng ký
+
+```mermaid
+sequenceDiagram
+    actor Guest as Khách vãng lai
+    participant Form as ":AuthForm"
+    participant Register as ":POST /api/auth/register"
+    participant DB as ":Prisma Client"
+
+    Guest->>+Form: Gửi biểu mẫu đăng ký
+    Form->>+Register: POST /api/auth/register
+    Register->>Register: assertSameOrigin, readAuthInput
+    alt [Yêu cầu hợp lệ]
+        Register->>+DB: user.findUnique theo email
+        DB-->>-Register: Kết quả kiểm tra email
+        alt [Email đã tồn tại]
+            Register-->>Form: 409 CONFLICT
+        else [Email chưa sử dụng]
+            Register->>Register: assertAuthConfigured, hash mật khẩu
+            Register->>+DB: user.create với USER và ACTIVE
+            DB-->>-Register: Hồ sơ an toàn
+            Register->>Register: createSessionToken, setSessionCookie
+            Register-->>Form: 201 và cookie httpOnly
+        end
+    else [Origin hoặc dữ liệu sai]
+        Register-->>Form: 403 hoặc 400
+    end
+    deactivate Register
+    Form-->>-Guest: Hiện lỗi hoặc chuyển tới /listings
+```
+
+Đăng ký kiểm tra cấu hình ký trước khi ghi tài khoản và dùng ràng buộc email duy nhất của DB.
+
+### Hình F01.4 — Sequence Diagram đăng xuất
+
+```mermaid
+sequenceDiagram
+    actor User as Người dùng
+    participant Button as ":LogoutButton"
+    participant Logout as ":POST /api/auth/logout"
+
+    User->>+Button: Chọn Đăng xuất
+    Button->>+Logout: POST /api/auth/logout
+    Logout->>Logout: assertSameOrigin
+    alt [Origin hợp lệ]
+        Logout->>Logout: clearSessionCookie
+        Logout-->>Button: 200 và chỉ thị xóa cookie
+        Button-->>User: Chuyển tới /login
+    else [Origin khác]
+        Logout-->>Button: 403 FORBIDDEN
+        Button-->>User: Hiện lỗi đăng xuất
+    end
+    deactivate Logout
+    deactivate Button
+```
+
+Endpoint xóa cookie trên trình duyệt và chấp nhận gọi lại khi cookie đã vắng mặt.
+
+### Hình F01.5 — Sequence Diagram xem và sửa hồ sơ
+
+```mermaid
+sequenceDiagram
+    actor User as Người dùng
+    participant Page as ":ProfilePage"
+    participant Form as ":ProfileForm"
+    participant Auth as ":lib/auth"
+    participant Me as ":PATCH /api/auth/me"
+    participant DB as ":Prisma Client"
+
+    User->>+Page: Mở /profile
+    Page->>+Auth: getCurrentUser
+    Auth->>+DB: Đọc tài khoản từ ID trong phiên hợp lệ
+    DB-->>-Auth: Vai trò và trạng thái hiện tại
+    Auth-->>-Page: Hồ sơ, thiếu phiên hoặc AuthError
+    Page-->>-User: Hồ sơ, chuyển /login hoặc thông báo LOCKED
+    opt [Có hồ sơ và muốn cập nhật]
+        User->>+Form: Nhập thay đổi rồi bấm Lưu
+        Form->>+Me: PATCH /api/auth/me
+        Me->>Me: assertSameOrigin
+        Me->>+Auth: requireUser
+        Auth-->>-Me: Tài khoản đang hoạt động hoặc lỗi phiên
+        Me->>Me: readProfileUpdate
+        alt [Origin, phiên hoặc dữ liệu sai]
+            Me-->>Form: 400, 401 hoặc 403
+        else [Dữ liệu hợp lệ]
+            Me->>+DB: user.update theo ID từ phiên và trạng thái ACTIVE
+            DB-->>-Me: Hồ sơ đã lưu hoặc bản ghi không còn khớp
+            alt [Đã lưu]
+                Me-->>Form: 200 và hồ sơ an toàn
+                Form->>Form: notifyAuthChanged và làm mới trang
+            else [Tài khoản vừa mất trạng thái ACTIVE]
+                Me-->>Form: 403 FORBIDDEN
+            end
+        end
+        deactivate Me
+        Form-->>-User: Hiện kết quả lưu
+    end
+```
+
+Phiên cung cấp ID người dùng. Điều kiện ghi kiểm tra lại trạng thái tài khoản để xử lý trường hợp bị khóa giữa lúc đọc phiên và cập nhật.
 
 ## 4. Yêu cầu chức năng (FR)
 
@@ -169,7 +368,7 @@ Không trả passwordHash hoặc JWT trong JSON.
 | FR-1.05–06 | src/features/auth/components/AuthForm.tsx, app/(auth) | Chạy thử /login, /register |
 | FR-1.07 | src/app/profile/page.tsx | Chạy thử /profile và logout |
 | FR-1.08 | src/app/api/auth/me/route.ts, profile-validation.ts | tests/auth.test.ts: Profile API |
-| FR-1.09 | src/features/auth/components/ProfileForm.tsx | tests/auth-browser.mjs: lưu hồ sơ, Navbar và reload |
+| FR-1.09 | src/features/auth/components/ProfileForm.tsx | [Bộ ca kiểm thử UI F01](../testing/ui-auth-profile.md), lưu hồ sơ, Navbar và reload |
 
 ## 9. Điểm cần phối hợp
 

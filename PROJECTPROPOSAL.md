@@ -113,11 +113,12 @@ Trong phiên bản đầu, việc thanh toán, vận chuyển hoặc gặp mặt
 
 ### **2\. Registered User \- Người dùng đã đăng nhập**
 
-Một tài khoản có thể thực hiện cả vai trò người mua và người bán.
+Tài khoản mới có vai trò `USER` (người mua). Sau khi mở Shop, tài khoản có vai trò `SELLER` và vẫn thực hiện được các thao tác mua hàng.
 
 **Với vai trò người mua:**
 
 * Tìm kiếm và xem chi tiết sản phẩm.  
+* Lưu hoặc bỏ lưu tin trong giỏ quan tâm.
 * Gửi yêu cầu mua sản phẩm.  
 * Theo dõi trạng thái yêu cầu mua.  
 * Xem lịch sử giao dịch.
@@ -146,7 +147,18 @@ Một tài khoản có thể thực hiện cả vai trò người mua và ngư�
 
 ### **Các thực thể dữ liệu chính**
 
-User, Listing, Category, Brand, PurchaseRequest, ExchangeOffer, Transaction, Report.
+| Thực thể | Vai trò trong hệ thống |
+|---|---|
+| `User` | Tài khoản, hồ sơ, vai trò và trạng thái truy cập |
+| `Shop` | Gian hàng của người bán và trạng thái xác minh |
+| `Category` | Danh mục thiết bị |
+| `Brand` | Thương hiệu thiết bị |
+| `Listing` | Tin đăng, giá, tình trạng và khả năng trao đổi |
+| `CartItem` | Tin được một người dùng lưu vào giỏ quan tâm |
+| `PurchaseRequest` | Yêu cầu mua theo giá niêm yết hoặc giá thương lượng |
+| `ExchangeOffer` | Đề nghị đổi hai thiết bị, có thể kèm tiền bù |
+| `Transaction` | Giao dịch mua hoặc trao đổi và xác nhận của hai bên |
+| `Report` | Báo cáo vi phạm và kết quả xử lý |
 
 # **5\. QUY TRÌNH NGHIỆP VỤ** 
 
@@ -170,8 +182,8 @@ Người mua tìm kiếm sản phẩm
 → Gửi yêu cầu mua  
 → Người bán xác nhận hoặc từ chối  
 → Hai bên thỏa thuận thanh toán và bàn giao  
-→ Người mua xác nhận đã nhận hàng  
-→ Giao dịch hoàn tất.
+→ Cả người mua và người bán xác nhận hoàn tất\
+→ Giao dịch chuyển sang `COMPLETED`, tin đăng chuyển sang `SOLD`.
 
 Hệ thống cần ngăn chặn việc xác nhận nhiều giao dịch đồng thời cho cùng một thiết bị.
 
@@ -207,10 +219,13 @@ Người dùng A đăng bán thiết bị X, cho phép trao đổi
 
 ### **Rủi ro và phương án xử lý**
 
-* **Phạm vi quá lớn:** Ưu tiên chức năng cốt lõi, không tích hợp thanh toán và vận chuyển thực tế.  
-* **Logic giao dịch phức tạp:** Thiết kế trạng thái giao dịch và quy tắc chuyển trạng thái trước khi lập trình.  
-* **Rủi ro dữ liệu không nhất quán:** Kiểm soát giao dịch trong database và bổ sung test case ngoại lệ.  
-* **Thiếu thời gian:** Hoàn thiện chức năng mua bán trước; giới hạn trao đổi ở hình thức đề nghị và xác nhận cơ bản.
+| Nhóm rủi ro | Rủi ro | Xác suất | Tác động | Chiến lược | Biện pháp và người theo dõi |
+|---|---|---|---|---|---|
+| Phạm vi | Tích hợp thanh toán hoặc vận chuyển vượt nguồn lực học phần | Trung bình | Cao | Tránh | TV1 giữ phạm vi MVP và rà soát thay đổi tại Sprint Review. |
+| Kỹ thuật | Hai yêu cầu đồng thời giữ cùng một tin hoặc chỉ khóa một thiết bị khi trao đổi | Trung bình | Cao | Giảm | TV2, TV6 và TV7 kiểm tra trạng thái, cập nhật trong giao dịch DB và kiểm thử xung đột. |
+| Chất lượng | Hành vi trên giao diện, tài liệu và API lệch nhau | Trung bình | Cao | Giảm | Owner cập nhật đặc tả và kết quả kiểm thử cùng PR. TV8 rà soát truy vết và regression. |
+| Tiến độ | PR hoặc bằng chứng của thành viên chưa được tích hợp khi chốt hồ sơ | Trung bình | Cao | Giảm | TV1 theo dõi mục chờ review, chốt mốc tích hợp và chỉ ghi nhận đầu ra có bằng chứng. |
+| Môi trường | Máy demo thiếu dữ liệu hoặc sai phiên bản Node.js | Trung bình | Trung bình | Giảm | TV2 xác nhận môi trường, seed dữ liệu mẫu và chạy thử trên máy demo trước buổi nộp. |
 
 ### **Kết luận**
 
