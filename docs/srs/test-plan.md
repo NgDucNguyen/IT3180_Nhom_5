@@ -30,6 +30,7 @@ flowchart LR
     SRS -. "Đối chiếu" .-> SYS
     ARCH -. "Đối chiếu" .-> INT
     CODE -. "Đối chiếu" .-> UNIT
+```
 
 ---
 
