@@ -1,4 +1,4 @@
-# Feature: Đăng tin & Quản lý tin bán — TV3 Sprint 2
+# Feature: Đăng tin & Quản lý tin bán — TV3
 
 **Mũ 1:** BA Lead. Đặc tả và truy vết:
 [module-tv3-listing.md](../../../docs/srs/module-tv3-listing.md).
@@ -6,18 +6,20 @@
 ## Chức năng đã triển khai
 
 - `/listings/create`: Form tạo tin, danh mục/hãng từ API TV2, giá VND, tình trạng,
-  năm thông số kỹ thuật, đường dẫn ảnh, tùy chọn nhận trao đổi và ghi chú.
+  năm thông số kỹ thuật, gallery ảnh, tùy chọn nhận trao đổi và ghi chú.
 - `/seller/listings`: Tin cá nhân đủ bảy trạng thái, lọc, phân trang, modal sửa và
   xác nhận ẩn/bỏ ẩn. `/my-listings` sử dụng alias có sẵn của trang này.
 - Trang là Server Components; xác thực và truy vấn ở server. Client Components
   chỉ xử lý form/modal và gọi API, không gọi Prisma.
-- Ảnh dùng URL http/https hoặc đường dẫn nội bộ; không có upload mới.
+- Người bán tải JPG, PNG hoặc WebP trực tiếp trong form tạo/sửa tin. Gallery có tối
+  đa 5 ảnh, mỗi ảnh tối đa 5 MB. Ảnh đầu tiên là ảnh bìa.
 
 ## API và tích hợp
 
 | Method | Route | Kết quả |
 |---|---|---|
 | POST | `/api/listings` | 201, tin mới PENDING thuộc user từ phiên |
+| POST | `/api/listings/upload` | 201 với `data.urls`, multipart `file` hoặc `files`, quyền SELLER |
 | GET | `/api/listings?mine=true` | `{ items, page, limit, total }` |
 | PATCH | `/api/listings/[id]` | Cập nhật từng phần nội dung của chủ tin |
 | PATCH | `/api/listings/[id]/hide` | ACTIVE ↔ HIDDEN, không cần body |
@@ -29,7 +31,13 @@ same-origin bằng helper TV1. UI quản lý gọi cùng service phía server v�
 
 `validation.ts` chuẩn hóa và whitelist trường nội dung trước khi gọi `service.ts`.
 Category/Brand được kiểm tra tồn tại; specs là chuỗi JSON object giá trị đơn;
-images là chuỗi JSON mảng URL. Client không được gán sellerId, status hoặc id.
+gallery tạo mới hoặc chỉnh sửa chỉ nhận đường dẫn `/uploads/listings/` hoặc
+`/images/`. Tin cũ vẫn sửa được thông tin khác khi giữ nguyên ảnh. Gỡ ảnh khỏi
+gallery chỉ bỏ URL khỏi tin. Dữ liệu ảnh upload nằm trong `public/uploads/listings/`.
+Client không được gán sellerId, status hoặc id.
+
+Kiểm thử upload local với `npm run dev`. Với `npm start`, Next.js lập danh sách
+file trong `public/` khi khởi động và trả 404 cho ảnh mới tải trong cùng phiên chạy.
 
 ## Quy tắc trạng thái
 

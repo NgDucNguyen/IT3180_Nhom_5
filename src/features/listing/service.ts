@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { LISTING_STATUS, isCondition, isListingStatus, type ListingStatus } from "@/lib/constants";
 import { assertListingTransition, isListingEditable } from "@/lib/listing-state";
 import { ListingError } from "./errors";
-import { getSellerListingFilters } from "./validation";
+import { getSellerListingFilters, validateListingImages } from "./validation";
 import type { ListingInput, SellerListing, SellerListingsResult } from "./types";
 
 const SELLER_LISTING_SELECT = {
@@ -45,10 +45,11 @@ async function getOwnedListing(tx: Prisma.TransactionClient, id: string, sellerI
 }
 
 export async function createListing(sellerId: string, input: ListingInput): Promise<SellerListing> {
+  const imagesJson = validateListingImages(input.imagesJson);
   return prisma.$transaction(async (tx) => {
     await assertCatalogReferences(tx, input);
     const row = await tx.listing.create({
-      data: { ...input, sellerId, status: LISTING_STATUS.PENDING },
+      data: { ...input, imagesJson, sellerId, status: LISTING_STATUS.PENDING },
       select: SELLER_LISTING_SELECT,
     });
     return serializeListing(row);
@@ -83,6 +84,10 @@ export async function editListing(sellerId: string, id: string, input: Partial<L
     if (!isListingEditable(status)) throw new ListingError("CONFLICT", "Không thể sửa tin đang giao dịch, đã bán hoặc đã trao đổi.", 409);
     await assertCatalogReferences(tx, input);
     const updates = { ...input };
+    // Giữ dữ liệu ảnh cũ khi người bán chỉ sửa thông tin khác của tin.
+    if (updates.imagesJson !== undefined && updates.imagesJson !== row.imagesJson) {
+      updates.imagesJson = validateListingImages(updates.imagesJson);
+    }
     if (!(input.allowExchange ?? row.allowExchange)) updates.exchangePreference = null;
     const changed = (Object.keys(updates) as (keyof ListingInput)[]).some((key) => updates[key] !== row[key]);
     let nextStatus = status;

@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, Input, Select, Textarea } from "@/components/ui";
-import { CONDITION, CONDITION_LABEL_VI, CONDITION_VALUES, LISTING_STATUS } from "@/lib/constants";
+import { CONDITION, CONDITION_LABEL_VI, CONDITION_VALUES, LISTING_STATUS, LISTING_UPLOAD_CONFIG } from "@/lib/constants";
 import { parseSpecsJson } from "@/features/discovery/utils";
 import { listingApi } from "../api";
 import type { ListingCatalogOption, SellerListing } from "../types";
@@ -23,6 +23,8 @@ const SPEC_FIELDS = [
   ["storage", "Bộ nhớ / Lưu trữ", "256 GB / SSD 512 GB"],
   ["battery", "Pin", "Còn 90% / 5 giờ sử dụng"],
 ] as const;
+
+const { ALLOWED_IMAGE_MIMES, MAX_FILES, MAX_FILE_SIZE_BYTES } = LISTING_UPLOAD_CONFIG;
 
 function readFormJson(value: string | null | undefined): unknown {
   try {
@@ -43,11 +45,16 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
   const [categoryId, setCategoryId] = useState(listing?.categoryId ?? "");
   const [brandId, setBrandId] = useState(listing?.brandId ?? "");
   const [pending, setPending] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+  const [uploadError, setUploadError] = useState("");
   const initialSpecs = parseSpecsJson(listing?.specsJson);
   const parsedImages = readFormJson(listing?.imagesJson);
   const initialImages = Array.isArray(parsedImages)
-    ? parsedImages.filter((value: unknown): value is string => typeof value === "string").join("\n") : "";
+    ? parsedImages.filter((value: unknown): value is string => typeof value === "string" && Boolean(value.trim()))
+    : [];
+  const [images, setImages] = useState(initialImages);
+  const busy = pending || uploading;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -68,9 +75,37 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
     return () => controller.abort();
   }, [catalogAttempt]);
 
+  async function handleUpload(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.currentTarget.files ?? []);
+    event.currentTarget.value = "";
+    if (busy || !files.length) return;
+    setUploadError("");
+    if (images.length + files.length > MAX_FILES) {
+      setUploadError(`Mỗi tin đăng có tối đa ${MAX_FILES} ảnh. Hãy chọn ít ảnh hơn hoặc gỡ ảnh đã có.`);
+      return;
+    }
+    if (files.some((file) => file.size === 0 || file.size > MAX_FILE_SIZE_BYTES)) {
+      setUploadError(`Mỗi ảnh phải có dung lượng lớn hơn 0 và tối đa ${MAX_FILE_SIZE_BYTES / 1024 ** 2} MB.`);
+      return;
+    }
+    const form = new FormData();
+    for (const file of files) form.append("files", file);
+    setUploading(true);
+    onBusyChange?.(true);
+    try {
+      const { urls } = await listingApi<{ urls: string[] }>("/api/listings/upload", { method: "POST", body: form });
+      setImages((current) => [...current, ...urls]);
+    } catch (failure) {
+      setUploadError(failure instanceof Error ? failure.message : "Không thể tải ảnh. Vui lòng thử lại.");
+    } finally {
+      setUploading(false);
+      onBusyChange?.(false);
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (busy) return;
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim();
     // Giữ thông số ngoài năm ô chuẩn khi sửa tin do module khác hoặc seed tạo.
@@ -82,13 +117,13 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
       if (!value) delete specs[key];
       else if (value !== initialSpecs[key]) specs[key] = value;
     }
-    const images = text("images").split(/\r?\n/).map((image) => image.trim()).filter(Boolean);
+    const imagesChanged = images.length !== initialImages.length || images.some((url, index) => url !== initialImages[index]);
     const input = {
       title: text("title"), description: text("description"), price: Number(text("price")),
       categoryId: text("categoryId"), brandId: text("brandId") || null,
       condition: text("condition"),
       specsJson: Object.keys(specs).length || listing?.specsJson ? JSON.stringify(specs) : null,
-      imagesJson: images.length || listing?.imagesJson ? JSON.stringify(images) : null,
+      ...(!listing || imagesChanged ? { imagesJson: images.length ? JSON.stringify(images) : null } : {}),
       allowExchange, exchangePreference: allowExchange ? text("exchangePreference") || null : null,
     };
     setError("");
@@ -114,7 +149,7 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6" aria-busy={pending}>
+    <form onSubmit={handleSubmit} className="space-y-6" aria-busy={busy}>
       {listing?.status === LISTING_STATUS.ACTIVE && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           Thay đổi nội dung tin đang bán sẽ gửi tin về chờ duyệt lại.
@@ -138,7 +173,7 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
         </div>
       )}
       {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
-      <fieldset disabled={pending} className="min-w-0 space-y-6">
+      <fieldset disabled={busy} className="min-w-0 space-y-6">
         <Card className="space-y-5 sm:p-6">
           <div>
             <h2 className="text-base font-bold text-slate-900">Thông tin thiết bị</h2>
@@ -172,9 +207,35 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
               <Input key={key} name={`spec-${key}`} label={label} placeholder={placeholder} defaultValue={initialSpecs[key]} />
             ))}
           </div>
-          <Textarea name="images" label="Đường dẫn hình ảnh" rows={3} defaultValue={initialImages}
-            placeholder={"https://example.com/thiet-bi.jpg\n/images/placeholder-device.svg"}
-            helperText="Mỗi dòng một URL http/https hoặc đường dẫn ảnh có sẵn trong ứng dụng. Có thể để trống." />
+          <div className="space-y-3">
+            <Input id="listing-image-files" type="file" label="Tải ảnh thiết bị" multiple
+              accept={ALLOWED_IMAGE_MIMES.join(",")} onChange={handleUpload} error={uploadError}
+              disabled={images.length >= MAX_FILES}
+              className="file:mr-3 file:rounded-md file:border-0 file:bg-indigo-50 file:px-3 file:py-1 file:font-semibold file:text-indigo-700"
+              helperText={`JPG, PNG hoặc WebP. Tối đa ${MAX_FILE_SIZE_BYTES / 1024 ** 2} MB mỗi ảnh · ${images.length}/${MAX_FILES} ảnh.`} />
+            {uploading && <p role="status" className="text-sm text-slate-600">Đang tải ảnh...</p>}
+            {images.length > 0 && (
+              <ul aria-label="Ảnh thiết bị" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {images.map((image, index) => (
+                  <li key={`${image}-${index}`} className="overflow-hidden rounded-xl border border-slate-200">
+                    <img src={image} alt={`Ảnh thiết bị ${index + 1}`} referrerPolicy="no-referrer"
+                      className="aspect-[4/3] w-full bg-slate-100 object-contain" />
+                    <div className="flex flex-wrap items-center gap-1 p-2">
+                      {index === 0 ? <span className="px-2 text-xs font-semibold text-indigo-700">Ảnh bìa</span>
+                        : <Button size="sm" variant="outline" aria-label={`Đặt ảnh ${index + 1} làm ảnh bìa`}
+                          onClick={() => setImages((current) => [image, ...current.filter((_, i) => i !== index)])}>
+                          Đặt làm ảnh bìa
+                        </Button>}
+                      <Button size="sm" variant="ghost" aria-label={`Gỡ ảnh ${index + 1}`} onClick={() => {
+                        setImages((current) => current.filter((_, i) => i !== index));
+                        setUploadError("");
+                      }}>Gỡ ảnh</Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </Card>
         <Card className="space-y-4 border-violet-200 bg-violet-50/30 sm:p-6">
           <label className="flex cursor-pointer items-start gap-3">

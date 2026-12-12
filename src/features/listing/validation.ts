@@ -1,4 +1,4 @@
-import { isCondition, isListingStatus } from "@/lib/constants";
+import { isCondition, isListingStatus, LISTING_UPLOAD_CONFIG } from "@/lib/constants";
 import { getPagination } from "@/lib/api-response";
 import { ListingError } from "./errors";
 import type { ListingInput } from "./types";
@@ -22,37 +22,51 @@ function optionalString(value: unknown, label: string): string | null {
   return value.trim() || null;
 }
 
-function readJson(value: unknown, field: "specsJson" | "imagesJson"): string | null {
+function readJsonInput(value: unknown, field: "specsJson" | "imagesJson"): string | null {
   if (value === null || value === undefined) return null;
   if (typeof value !== "string") invalid(`${field} phải là chuỗi JSON hoặc null.`);
-  let parsed: unknown;
+  return value;
+}
+
+function parseJson(value: string, field: "specsJson" | "imagesJson"): unknown {
   try {
-    parsed = JSON.parse(value);
+    return JSON.parse(value);
   } catch {
     invalid(`${field} không phải chuỗi JSON hợp lệ.`);
   }
-  if (field === "specsJson") {
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)
-      || Object.values(parsed).some((item: unknown) =>
-        !["string", "number", "boolean"].includes(typeof item))) {
-      invalid("Thông số phải là object JSON với giá trị chuỗi, số hoặc boolean.");
-    }
-  } else if (!Array.isArray(parsed) || parsed.some((item: unknown) => !isImagePath(item))) {
-    invalid("Ảnh phải là mảng JSON các đường dẫn nội bộ hoặc URL http/https hợp lệ.");
+}
+
+function readSpecs(value: unknown): string | null {
+  const input = readJsonInput(value, "specsJson");
+  if (input === null) return null;
+  const parsed = parseJson(input, "specsJson");
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)
+    || Object.values(parsed).some((item: unknown) =>
+      !["string", "number", "boolean"].includes(typeof item))) {
+    invalid("Thông số phải là object JSON với giá trị chuỗi, số hoặc boolean.");
   }
   return JSON.stringify(parsed);
 }
 
-function isImagePath(value: unknown): value is string {
-  if (typeof value !== "string" || !value.trim() || value !== value.trim()
-    || /[\s\\\u0000-\u001f]/.test(value)) return false;
-  if (value.startsWith("/") && !value.startsWith("//")) return true;
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
+function isImagePath(value: unknown): boolean {
+  if (typeof value !== "string" || /\s/.test(value)) return false;
+  const { PUBLIC_URL_PREFIX } = LISTING_UPLOAD_CONFIG;
+  if (value.startsWith(PUBLIC_URL_PREFIX)) {
+    return /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.(?:jpg|png|webp)$/.test(value.slice(PUBLIC_URL_PREFIX.length));
   }
+  return /^\/images\/(?:[a-z0-9_-][a-z0-9_.-]*\/)*[a-z0-9_-][a-z0-9_.-]*$/i.test(value);
+}
+
+export function validateListingImages(value: string | null): string | null {
+  if (value === null) return null;
+  const parsed = parseJson(value, "imagesJson");
+  if (!Array.isArray(parsed) || parsed.some((item: unknown) => !isImagePath(item))) {
+    invalid("Ảnh phải là mảng đường dẫn hợp lệ trong /uploads/listings/ hoặc /images/.");
+  }
+  if (parsed.length > LISTING_UPLOAD_CONFIG.MAX_FILES) {
+    invalid(`Mỗi tin đăng có tối đa ${LISTING_UPLOAD_CONFIG.MAX_FILES} ảnh.`);
+  }
+  return JSON.stringify(parsed);
 }
 
 export function validateListingInput(body: unknown, partial: true): Partial<ListingInput>;
@@ -76,8 +90,8 @@ export function validateListingInput(body: unknown, partial = false): Partial<Li
   }
   if (!partial || "categoryId" in input) result.categoryId = readString(input.categoryId, "Danh mục");
   if (!partial || "brandId" in input) result.brandId = optionalString(input.brandId, "Thương hiệu");
-  if (!partial || "specsJson" in input) result.specsJson = readJson(input.specsJson, "specsJson");
-  if (!partial || "imagesJson" in input) result.imagesJson = readJson(input.imagesJson, "imagesJson");
+  if (!partial || "specsJson" in input) result.specsJson = readSpecs(input.specsJson);
+  if (!partial || "imagesJson" in input) result.imagesJson = readJsonInput(input.imagesJson, "imagesJson");
   if (!partial || "allowExchange" in input) {
     if (input.allowExchange !== undefined && typeof input.allowExchange !== "boolean") invalid("Nhận trao đổi phải là boolean.");
     result.allowExchange = input.allowExchange ?? false;

@@ -56,3 +56,18 @@ diagram do người dùng cung cấp. T001–T005 giữ nguyên kết quả Spri
 - `npm run build`: Pass. `node scripts/trace-specs.mjs`: Pass, 77 AC/116 TC, 116/116 TC gắn Vitest; không AC thiếu TC.
 - SVG, 6 ảnh UI và JSON kết quả giữ local tại `src/features/listing/evidence/final-report/`, được ignore.
 - Không sửa schema, dependency, code/test hoặc diagram thuộc owner khác. Người dùng tự tạo PR; không tạo PR hay release tag từ checklist.
+
+## Sprint 3 — Upload ảnh và gallery (`feat/tv3-sprint3-image-upload`)
+
+- [X] **T012** `[US-F03-05-01]` Đặc tả upload, giới hạn gallery, quyền bán và quy tắc duyệt lại.
+- [X] **T013** `[AC-F03-05-01-01]`–`[AC-F03-05-01-03]` Thêm test có mã TC/AC, triển khai Route Handler multipart và lưu ảnh vào thư mục dùng chung Wave 0.
+- [X] **T014** `[AC-F03-05-01-04]`–`[AC-F03-05-01-05]` Kiểm tra gallery khi tạo/sửa tin, giữ ảnh cũ khi gallery không đổi và tích hợp tải ảnh/xem trước/chọn bìa/gỡ ảnh trong form.
+- [X] **T015** `[UC-F03-05]` Chạy typecheck, Vitest, build, truy vết và kiểm chứng luồng UI trên dev server.
+
+### Kiểm chứng Sprint 3 — 2026-12-12
+
+- `npm run check` đạt 309/309 test trong 12 tệp. F03 đạt 96/96 test.
+- `npm run build -- --webpack` đạt. Turbopack báo lỗi quyền mở cổng nội bộ khi xử lý CSS trong môi trường kiểm thử.
+- `node scripts/trace-specs.mjs` liên kết toàn bộ mã TC và không có AC thiếu TC. Bộ lọc `--uc UC-F03-05` truy xuất đủ 7 TC.
+- Chrome desktop 1280 px và mobile 390 px trên dev server xác nhận upload, xem trước, lỗi định dạng, chọn bìa, gỡ ảnh và gửi duyệt lại. Trang chi tiết hiện đúng ảnh bìa và chuyển được sang ảnh tiếp theo.
+- Với `npm start`, ảnh vừa upload chỉ được phục vụ sau khi khởi động lại server. Dùng `npm run dev` cho luồng upload local. Phục vụ ảnh mới ngay trên production cần phối hợp với TV2.

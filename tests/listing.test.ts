@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto";
+import { readFile, readdir, unlink } from "node:fs/promises";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
-import { CONDITION, LISTING_STATUS, LISTING_STATUS_VALUES, ROLES, USER_STATUS, type ListingStatus } from "@/lib/constants";
+import { CONDITION, LISTING_STATUS, LISTING_STATUS_VALUES, LISTING_UPLOAD_CONFIG, ROLES, USER_STATUS, type ListingStatus } from "@/lib/constants";
 import { POST as create, GET as list } from "@/app/api/listings/route";
 import { PATCH as edit } from "@/app/api/listings/[id]/route";
 import { PATCH as hide } from "@/app/api/listings/[id]/hide/route";
+import { POST as upload } from "@/app/api/listings/upload/route";
 import type { ListingInput, SellerListing, SellerListingsResult } from "@/features/listing/types";
 
 const suffix = randomUUID();
@@ -17,7 +20,10 @@ let otherId: string;
 let catalogId: string;
 let brandId: string;
 let listOwnerId: string;
+let buyerId: string;
 let input: ListingInput;
+const uploadPaths: string[] = [];
+const uploadDirectory = join(process.cwd(), LISTING_UPLOAD_CONFIG.PUBLIC_DIR_RELATIVE);
 
 function cookie(userId: string) {
   return `${AUTH_COOKIE_NAME}=${createSessionToken(userId)}`;
@@ -52,15 +58,16 @@ async function expectError(response: Response, status: number, code: string) {
 
 beforeAll(async () => {
   process.env.JWT_SECRET = randomUUID() + randomUUID();
-  for (const label of ["owner", "other", "list-owner"]) {
+  for (const label of ["owner", "other", "list-owner", "buyer"]) {
     const user = await prisma.user.create({
       data: { email: `tv3-${label}-${suffix}@example.test`, fullName: `TV3 ${label}`,
-        passwordHash: "fixture-not-used-for-login", role: ROLES.SELLER, status: USER_STATUS.ACTIVE },
+        passwordHash: "fixture-not-used-for-login", role: label === "buyer" ? ROLES.USER : ROLES.SELLER,
+        status: USER_STATUS.ACTIVE },
       select: { id: true },
     });
     userIds.push(user.id);
   }
-  [ownerId, otherId, listOwnerId] = userIds;
+  [ownerId, otherId, listOwnerId, buyerId] = userIds;
   catalogId = (await prisma.category.create({
     data: { name: "Danh mục kiểm thử TV3", slug: `tv3-category-${suffix}` }, select: { id: true },
   })).id;
@@ -71,7 +78,7 @@ beforeAll(async () => {
     title: "Laptop kiểm thử TV3", description: "Thiết bị hoạt động tốt, đầy đủ phụ kiện.",
     price: 8_500_000, condition: CONDITION.GOOD, categoryId: catalogId, brandId,
     specsJson: JSON.stringify({ cpu: "Intel i5", ram: "16 GB", warranty: "6 tháng" }),
-    imagesJson: JSON.stringify(["/images/placeholder-device.svg", "https://example.test/device.jpg"]),
+    imagesJson: JSON.stringify(["/images/placeholder-device.svg", "/images/other-device.jpg"]),
     allowExchange: true, exchangePreference: "Muốn đổi máy tính bảng",
   };
   for (const [index, status] of LISTING_STATUS_VALUES.entries()) {
@@ -83,6 +90,7 @@ beforeAll(async () => {
 }, 20_000);
 
 afterAll(async () => {
+  await Promise.all(uploadPaths.map((path) => unlink(path)));
   // Chỉ dọn fixture TV3; không đụng dữ liệu seed hoặc dữ liệu thành viên khác.
   await prisma.listing.deleteMany({ where: { sellerId: { in: userIds } } });
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
@@ -90,6 +98,128 @@ afterAll(async () => {
   if (brandId) await prisma.brand.delete({ where: { id: brandId }, select: { id: true } });
   if (previousSecret === undefined) delete process.env.JWT_SECRET;
   else process.env.JWT_SECRET = previousSecret;
+});
+
+const imageSamples = [
+  { mime: "image/jpeg", extension: "jpg", bytes: Uint8Array.of(0xff, 0xd8, 0xff, 0xd9) },
+  { mime: "image/png", extension: "png", bytes: Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a) },
+  { mime: "image/webp", extension: "webp", bytes: new TextEncoder().encode("RIFF\x04\x00\x00\x00WEBP") },
+];
+
+function uploadRequest(
+  files: { mime: string; bytes: Uint8Array<ArrayBuffer> }[],
+  userId?: string,
+  headers?: Record<string, string>,
+) {
+  const form = new FormData();
+  files.forEach(({ mime, bytes }, index) => form.append(index ? "files" : "file",
+    new Blob([bytes], { type: mime }), "local-name.bin"));
+  return new NextRequest("http://localhost:3000/api/listings/upload", {
+    method: "POST",
+    body: form,
+    headers: { ...(userId ? { Cookie: cookie(userId) } : {}), ...headers },
+  });
+}
+
+async function uploadSamples() {
+  const response = await upload(uploadRequest(imageSamples, ownerId));
+  expect(response.status).toBe(201);
+  const { data }: { data: { urls: string[] } } = await response.json();
+  for (const url of data.urls) {
+    expect(url).toMatch(/^\/uploads\/listings\/[\da-f-]{36}\.(jpg|png|webp)$/);
+    uploadPaths.push(join(process.cwd(), "public", url.slice(1)));
+  }
+  return data.urls;
+}
+
+describe.sequential("F03 / UC-F03-05 — Upload ảnh và gallery", () => {
+  it("TC-F03-05-01-01-1 [AC-F03-05-01-01]: lưu JPEG, PNG, WebP bằng UUID theo thứ tự multipart", async () => {
+    const urls = await uploadSamples();
+    expect(urls).toHaveLength(imageSamples.length);
+    for (const [index, { bytes, extension }] of imageSamples.entries()) {
+      expect(urls[index]).toMatch(new RegExp(`\\.${extension}$`));
+      expect(new Uint8Array(await readFile(join(process.cwd(), "public", urls[index].slice(1))))).toEqual(bytes);
+    }
+  });
+
+  it("TC-F03-05-01-02-1 [AC-F03-05-01-02]: chặn multipart sai hoặc ảnh giả mà không ghi cả lô", async () => {
+    const before = await readdir(uploadDirectory);
+    const [jpeg, png] = imageSamples;
+    for (const files of [[], [jpeg, { ...png, bytes: jpeg.bytes }], [{ ...png, mime: "text/plain" }],
+      [{ ...png, bytes: png.bytes.slice(0, 4) }]]) {
+      await expectError(await upload(uploadRequest(files, ownerId)), 400, "VALIDATION_ERROR");
+    }
+    const broken = new NextRequest("http://localhost:3000/api/listings/upload", {
+      method: "POST", headers: { Cookie: cookie(ownerId), "Content-Type": "multipart/form-data" }, body: "broken",
+    });
+    await expectError(await upload(broken), 400, "VALIDATION_ERROR");
+    expect((await readdir(uploadDirectory)).sort()).toEqual(before.sort());
+  });
+
+  it("TC-F03-05-01-02-2 [AC-F03-05-01-02]: chặn vượt giới hạn số ảnh hoặc kích thước", async () => {
+    const before = await readdir(uploadDirectory);
+    const [jpeg] = imageSamples;
+    const oversized = new Uint8Array(LISTING_UPLOAD_CONFIG.MAX_FILE_SIZE_BYTES + 1);
+    oversized.set(jpeg.bytes);
+    await expectError(await upload(uploadRequest([{ ...jpeg, bytes: oversized }], ownerId)), 400, "VALIDATION_ERROR");
+    await expectError(await upload(uploadRequest(Array.from(
+      { length: LISTING_UPLOAD_CONFIG.MAX_FILES + 1 }, () => jpeg,
+    ), ownerId)), 400, "VALIDATION_ERROR");
+    expect((await readdir(uploadDirectory)).sort()).toEqual(before.sort());
+  });
+
+  it("TC-F03-05-01-03-1 [AC-F03-05-01-03]: chặn khách, USER và nguồn khác", async () => {
+    await expectError(await upload(uploadRequest(imageSamples)), 401, "UNAUTHENTICATED");
+    await expectError(await upload(uploadRequest(imageSamples, buyerId)), 403, "FORBIDDEN");
+    await expectError(await upload(uploadRequest(imageSamples, ownerId, { Origin: "https://other.test" })), 403, "FORBIDDEN");
+  });
+
+  it.each([
+    ["https://example.test/device.jpg"],
+    ["/api/auth/me"],
+    ["/images/../device.jpg"],
+    ["/images/%2e%2e/device.jpg"],
+    ["/uploads/listings/../device.jpg"],
+    ["/images/photo.jpg?ref=1"],
+    ["/uploads/listings/chosen-name.jpg"],
+    Array.from({ length: LISTING_UPLOAD_CONFIG.MAX_FILES + 1 }, (_, index) => `/images/device-${index}.png`),
+  ].map((images) => [images]))("TC-F03-05-01-04-1 [AC-F03-05-01-04]: từ chối gallery sai khi POST/PATCH %j", async (images) => {
+    const listing = await fixture();
+    const imagesJson = JSON.stringify(images);
+    await expectError(await create(request("", "POST", { ...input, imagesJson }, cookie(ownerId))), 400, "VALIDATION_ERROR");
+    await expectError(await edit(request(`/${listing.id}`, "PATCH", { imagesJson }, cookie(ownerId)), context(listing.id)),
+      400, "VALIDATION_ERROR");
+  });
+
+  it("TC-F03-05-01-04-2 [AC-F03-05-01-04]: vẫn sửa được nội dung tin cũ với ảnh ngoài giữ nguyên", async () => {
+    const listing = await fixture();
+    const imagesJson = '["https://example.test/legacy.jpg"]';
+    await prisma.listing.update({ where: { id: listing.id }, data: { imagesJson }, select: { id: true } });
+    const title = "Tiêu đề mới cho tin cũ";
+    const result = await edit(request(`/${listing.id}`, "PATCH", { title, imagesJson }, cookie(ownerId)), context(listing.id));
+    expect(result.status).toBe(200);
+    expect((await result.json()).data).toMatchObject({ title, imagesJson });
+  });
+
+  it.each([LISTING_STATUS.ACTIVE, LISTING_STATUS.HIDDEN])(
+    "TC-F03-05-01-05-1 [AC-F03-05-01-05]: tạo tin nhiều ảnh, đổi ảnh bìa và gỡ ảnh của tin %s",
+    async (status) => {
+      const urls = await uploadSamples();
+      const created = await create(request("", "POST", { ...input, imagesJson: JSON.stringify(urls) }, cookie(ownerId)));
+      expect(created.status).toBe(201);
+      const { data }: { data: SellerListing } = await created.json();
+      expect(JSON.parse(data.imagesJson ?? "null")).toEqual(urls);
+      await prisma.listing.update({ where: { id: data.id }, data: { status }, select: { id: true } });
+
+      const imagesJson = JSON.stringify([urls[2], urls[0]]);
+      const updated = await edit(request(`/${data.id}`, "PATCH", { imagesJson }, cookie(ownerId)), context(data.id));
+      expect(updated.status).toBe(200);
+      const stored = await prisma.listing.findUniqueOrThrow({
+        where: { id: data.id }, select: { imagesJson: true, status: true },
+      });
+      expect(stored).toEqual({ imagesJson, status: LISTING_STATUS.PENDING });
+    },
+  );
 });
 
 describe.sequential("F03 / UC-F03-01 — Tạo tin đăng", () => {
