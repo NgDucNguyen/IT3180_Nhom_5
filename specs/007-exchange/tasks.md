@@ -34,3 +34,13 @@
 - [x] Hoàn tất [CFG, phân lớp tương đương và giá trị biên](../../docs/testing/whitebox-blackbox-exchange.md).
 - [x] Viết [10 ca kiểm thử UI](../../docs/testing/ui-exchange.md) và liên kết hai ảnh sẵn có.
 - [x] Đối chiếu `spec.md` và `plan.md`. Xác nhận 14/14 mã TC F07 liên kết với Vitest, 39/39 lượt test F07 và 277/277 lượt test toàn repo đạt trên bản sao SQLite cục bộ.
+
+## Sprint 3 Wave 1 — UC-F07-04
+
+- **Nhánh**: `feat/tv7-sprint3-exchange-notify`.
+- [x] **T009** `[UC-F07-04]` Đặc tả hai User Stories, chín AC và mười mã TC cho thông báo vòng đời, auto-reject và rollback.
+- [x] **T010** `[US-F07-04-01]` Tích hợp helper thông báo đúng loại, đúng người, đúng link trong transaction gửi/chấp nhận/từ chối/hủy.
+- [x] **T011** `[US-F07-04-02]` Thông báo cho proposer/buyer của các đề nghị và yêu cầu mua PENDING cạnh tranh trên X/Y thực sự bị từ chối tự động.
+- [x] **T012** `[UC-F07-04]` Bổ sung test API/SQLite cho thông báo, chống lặp, phân quyền và rollback khi helper lỗi.
+- [x] **T013** `[UC-F07-04]` Thêm SD-09 phát/đọc thông báo và SD-10 upload/lưu gallery theo contract Sprint 3. Ghi rõ phần đang chờ TV3/TV4/TV5 tích hợp.
+- [x] **T014** `[UC-F07-04]` Chạy check, build và trace; chỉ chuyển các TC mới sang Pass khi đã kiểm chứng.

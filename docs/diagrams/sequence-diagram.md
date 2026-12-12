@@ -1,6 +1,6 @@
 # Bộ biểu đồ tuần tự ElectroSwap C2C
 
-Tám biểu đồ mức thiết kế mô tả các luồng đại diện của F01–F08 theo mã nguồn hiện tại. Thanh thực thi đánh dấu thời gian xử lý. Prisma Client và SQLite có hai lifeline riêng. Điều kiện rẽ nhánh nằm trong ngoặc vuông.
+SD-01–SD-08 mô tả các luồng đại diện của F01–F08. Sprint 3 bổ sung SD-09 về thông báo và SD-10 về upload ảnh theo hợp đồng liên phân hệ. Thanh thực thi đánh dấu thời gian xử lý. Prisma Client và SQLite có hai lifeline riêng. Điều kiện rẽ nhánh nằm trong ngoặc vuông.
 
 | Mã | Phân hệ | Luồng |
 |---|---|---|
@@ -12,6 +12,8 @@ Tám biểu đồ mức thiết kế mô tả các luồng đại diện của F
 | SD-06 | [F06](../../docs/srs/module-tv6-transaction.md) | Chấp nhận yêu cầu mua và xác nhận giao dịch |
 | SD-07 | [F07](../../docs/srs/module-tv7-exchange.md) | Chấp nhận trao đổi và khóa đồng thời hai thiết bị |
 | SD-08 | [F08](../../docs/srs/module-tv8-admin-report.md) | Gửi báo cáo và xử lý vi phạm |
+| SD-09 | F07 / Notification | Phát và đọc thông báo trong ứng dụng |
+| SD-10 | F03 / F04 | Upload ảnh trực tiếp và lưu gallery tin đăng |
 
 ## Hình 1 — SD-01 · Đăng nhập và kiểm tra tài khoản
 
@@ -354,6 +356,7 @@ sequenceDiagram
     participant Guard as "Guard: Auth"
     participant Exchange as "Exchange: Exchange Service"
     participant State as "State: Listing State"
+    participant Notify as "notify: Notification Helpers"
     participant DB as "Prisma: Prisma Client"
     participant SQLite as ":SQLite"
 
@@ -386,9 +389,14 @@ sequenceDiagram
                 alt [Không khóa đủ hai tin hoặc đề nghị vừa đổi trạng thái]
                     Exchange-->>API: 409 và rollback toàn bộ
                 else [Hai tin đã khóa và đề nghị đã được chấp nhận]
-                    Exchange->>DB: Từ chối ExchangeOffer PENDING khác có X hoặc Y ở một trong hai phía
+                    Exchange->>DB: Đọc ID và người gửi các offer/request cạnh tranh PENDING trên X hoặc Y
+                    Exchange->>DB: Từ chối có điều kiện ExchangeOffer đã đọc và kiểm tra số bản ghi
                     Exchange->>DB: Từ chối PurchaseRequest PENDING cho X hoặc Y
                     Exchange->>DB: Tạo EXCHANGE IN_PROGRESS gắn X, Y và đề nghị
+                    Exchange->>+Notify: createNotification ACCEPTED và createNotifications auto-reject, truyền tx
+                    Notify->>DB: notification.create và createMany trong cùng transaction
+                    DB-->>Notify: Kết quả ghi hoặc lỗi
+                    Notify-->>-Exchange: Kết quả tạo thông báo hoặc lỗi
                     alt [Lỗi khi ghi dữ liệu]
                         DB-->>Exchange: Lỗi ghi
                         Exchange-->>API: Phản hồi lỗi sau rollback
@@ -406,7 +414,7 @@ sequenceDiagram
     UI-->>-Owner: Cập nhật đề nghị hoặc hiển thị lỗi
 ```
 
-Khóa hai tin, chấp nhận đề nghị, từ chối yêu cầu cạnh tranh và tạo giao dịch phải thành công trong cùng transaction. Nếu ghi lỗi, mọi thay đổi đều rollback. [Đặc tả F07](../../docs/srs/module-tv7-exchange.md) · [Route Handler](../../src/app/api/exchange-offers/%5Bid%5D/accept/route.ts)
+Khóa hai tin, chấp nhận đề nghị, từ chối yêu cầu cạnh tranh, tạo giao dịch và tạo thông báo phải thành công trong cùng transaction. Nếu ghi lỗi, mọi thay đổi đều rollback. [Đặc tả F07](../../docs/srs/module-tv7-exchange.md) · [Route Handler](../../src/app/api/exchange-offers/%5Bid%5D/accept/route.ts)
 
 ## Hình 8 — SD-08 · Gửi báo cáo và xử lý vi phạm
 
@@ -477,3 +485,152 @@ sequenceDiagram
 ```
 
 Quản trị viên có thể cập nhật báo cáo và gỡ tin đủ điều kiện trong cùng transaction. [Đặc tả F08](../../docs/srs/module-tv8-admin-report.md) · [Route Handler](../../src/app/api/reports/route.ts)
+
+
+## Hình 9 — SD-09 · Phát và đọc thông báo trong ứng dụng [TV7]
+
+```mermaid
+sequenceDiagram
+    actor Sender as Người đề nghị B
+    actor Receiver as Người nhận A
+    participant ExchangeUI as "view: ExchangeOfferModal"
+    participant ExchangeAPI as "api: POST /api/exchange-offers"
+    participant Exchange as "exchange: Exchange Service"
+    participant Notify as "notify: Notification Helpers"
+    participant DB as "prisma: Prisma Client"
+    participant SQLite as ":SQLite"
+    participant Bell as "view: NotificationBell theo contract TV4"
+    participant NotifyAPI as "api: Notification Route Handlers theo contract TV5"
+
+    Sender->>+ExchangeUI: Gửi Y đổi X
+    ExchangeUI->>+ExchangeAPI: POST đề nghị
+    ExchangeAPI->>ExchangeAPI: assertSameOrigin và requireUser
+    ExchangeAPI->>+Exchange: createExchangeOffer với danh tính từ phiên
+    Exchange->>DB: Bắt đầu prisma.$transaction, đọc X/Y và kiểm tra điều kiện
+    DB->>+SQLite: Truy vấn dữ liệu trao đổi
+    SQLite-->>-DB: Dữ liệu hiện tại
+    DB-->>Exchange: Tin và đề nghị PENDING cùng cặp nếu có
+    alt [Đầu vào hoặc trạng thái không hợp lệ]
+        Exchange-->>ExchangeAPI: Lỗi nghiệp vụ
+    else [Đủ điều kiện gửi]
+        Exchange->>DB: exchangeOffer.create trạng thái PENDING
+        DB-->>Exchange: Đề nghị mới
+        Exchange->>+Notify: createNotification cho A, EXCHANGE_OFFER_RECEIVED, tx
+        Notify->>+DB: notification.create, isRead mặc định false
+        DB->>+SQLite: Ghi thông báo trong transaction đang mở
+        SQLite-->>-DB: Kết quả ghi
+        DB-->>-Notify: Kết quả ghi
+        Notify-->>-Exchange: Hoàn tất hoặc lỗi
+        alt [Tạo thông báo lỗi]
+            Exchange->>DB: Rollback đề nghị và thông báo
+            Exchange-->>ExchangeAPI: Phản hồi lỗi
+        else [Tất cả thao tác thành công]
+            Exchange->>DB: Commit đề nghị và thông báo
+            Exchange-->>ExchangeAPI: Đề nghị mới
+        end
+    end
+    deactivate Exchange
+    ExchangeAPI-->>-ExchangeUI: 201 hoặc phản hồi lỗi
+    ExchangeUI-->>-Sender: Hiển thị kết quả gửi
+
+    Note over Bell,NotifyAPI: Phần đọc và chuông là hợp đồng Wave 1 của TV4 và TV5
+    Receiver->>+Bell: Mở chuông thông báo
+    Bell->>+NotifyAPI: GET /api/notifications?page=1&limit=10&unreadOnly=false
+    NotifyAPI->>NotifyAPI: requireUser và getPagination
+    alt [Thiếu phiên đăng nhập]
+        NotifyAPI-->>Bell: 401 UNAUTHENTICATED
+    else [Phiên hợp lệ]
+        NotifyAPI->>+DB: Đọc thông báo theo userId và đếm tổng, chưa đọc
+        DB->>+SQLite: Truy vấn riêng của A
+        SQLite-->>-DB: Danh sách và số lượng
+        DB-->>-NotifyAPI: Kết quả truy vấn
+        NotifyAPI-->>Bell: items, unreadCount, page, limit, total
+    end
+    deactivate NotifyAPI
+    Bell-->>-Receiver: Hiển thị số chưa đọc và danh sách
+    Receiver->>Bell: Chọn một thông báo
+    Bell->>+NotifyAPI: PATCH /api/notifications/{id}/read
+    NotifyAPI->>NotifyAPI: requireUser và kiểm tra chủ thông báo
+    alt [Thông báo không tồn tại hoặc thuộc người khác]
+        NotifyAPI-->>Bell: 404 hoặc 403
+    else [Thông báo thuộc A]
+        NotifyAPI->>DB: Cập nhật isRead bằng true
+        DB-->>NotifyAPI: Kết quả cập nhật
+        NotifyAPI-->>Bell: 200 với id và isRead
+        Bell->>Bell: Điều hướng theo link nội bộ, ví dụ /exchanges
+    end
+    deactivate NotifyAPI
+    opt [A chọn đánh dấu tất cả đã đọc]
+        Bell->>+NotifyAPI: PATCH /api/notifications/read-all
+        NotifyAPI->>DB: Cập nhật thông báo chưa đọc của A
+        DB-->>NotifyAPI: Số bản ghi cập nhật
+        NotifyAPI-->>-Bell: 200 với updatedCount
+    end
+```
+
+TV7 hiện thực phần phát thông báo trao đổi, bao gồm auto-reject ở SD-07. Phần chuông, đọc và đánh dấu đã đọc trong hình là thiết kế theo hợp đồng mục 4.3, chờ TV4/TV5 tích hợp. API đọc gọi Prisma theo userId hiện tại; helper tạo thông báo chỉ dùng ở bước ghi.
+
+Nguồn đối chiếu là [phân công Sprint 3](../../SPRINT-3-ASSIGNMENT.md), [Exchange Service](../../src/features/exchange/service.ts) và [helper thông báo](../../src/lib/notifications.ts).
+
+## Hình 10 — SD-10 · Upload ảnh trực tiếp và lưu gallery tin đăng [TV7]
+
+```mermaid
+sequenceDiagram
+    actor Seller as Người bán
+    participant Form as "view: ListingForm theo contract TV3"
+    participant Upload as "api: POST /api/listings/upload theo contract TV3"
+    participant Guard as "guard: Auth và kiểm tra ảnh theo contract TV3"
+    participant Files as "storage: public/uploads/listings"
+    participant ListingAPI as "api: Route Handler tin đăng"
+    participant Listing as "listing: Listing Service"
+    participant DB as "prisma: Prisma Client"
+    participant SQLite as ":SQLite"
+    participant Detail as "view: Gallery và Lightbox theo contract TV4"
+    participant Query as "query: Discovery Queries"
+
+    Note over Form,Detail: Upload, ảnh bìa và Lightbox là thiết kế liên phân hệ theo Sprint 3 Wave 1
+    Seller->>+Form: Chọn ảnh từ máy
+    Form->>+Upload: POST multipart/form-data, field file hoặc files
+    Upload->>+Guard: assertSameOrigin, requireSeller và kiểm tra ảnh
+    Guard->>Guard: Kiểm tra tối đa 5 ảnh, 5 MB mỗi ảnh, MIME và magic bytes JPG/PNG/WebP
+    Guard-->>-Upload: Kết quả kiểm tra
+    alt [Thiếu quyền hoặc ảnh không hợp lệ]
+        Upload-->>Form: Phản hồi lỗi, không trả URL ảnh thành công
+    else [Đủ quyền và toàn bộ ảnh hợp lệ]
+        Upload->>+Files: Lưu ảnh với tên UUID và phần mở rộng hợp lệ
+        Files-->>-Upload: Đường dẫn nội bộ đã lưu
+        Upload-->>Form: 201, data.urls là mảng /uploads/listings/UUID.ext
+    end
+    deactivate Upload
+    Form-->>-Seller: Hiển thị ảnh đã tải hoặc lỗi
+
+    opt [Upload thành công và người bán lưu tin]
+        Seller->>Form: Chọn ảnh bìa, xóa hoặc sắp xếp ảnh rồi lưu
+        Form->>Form: Xếp URL ảnh bìa đầu mảng, tổng gallery tối đa 5 ảnh
+        Form->>+ListingAPI: POST /api/listings hoặc PATCH /api/listings/{id}, gửi imagesJson
+        ListingAPI->>ListingAPI: Xác thực và validate nội dung tin
+        ListingAPI->>+Listing: createListing hoặc editListing
+        Listing->>+DB: Lưu tin với imagesJson chứa mảng URL
+        DB->>+SQLite: Ghi bản ghi Listing trong transaction
+        SQLite-->>-DB: Kết quả ghi
+        DB-->>-Listing: Tin sau cập nhật
+        Listing-->>-ListingAPI: Kết quả nghiệp vụ
+        ListingAPI-->>-Form: 201 hoặc 200 khi thành công, lỗi khi điều kiện không đạt
+    end
+    opt [Tin đã được duyệt ACTIVE]
+        Seller->>Detail: Mở trang /listings/{id}
+        Detail->>+Query: getListingDetailById(id)
+        Query->>DB: Đọc tin ACTIVE và ảnh
+        DB->>+SQLite: Đọc tin ACTIVE
+        SQLite-->>-DB: Dữ liệu tin và imagesJson
+        DB-->>Query: Dữ liệu tin
+        Query-->>-Detail: Danh sách URL ảnh
+        Detail-->>Seller: Hiển thị ảnh bìa và thumbnail
+        Seller->>Detail: Chọn thumbnail hoặc mở ảnh
+        Detail->>Detail: Đổi ảnh chính hoặc mở Lightbox, hỗ trợ Esc và trước/sau
+    end
+```
+
+Hình mô tả hợp đồng mục 4.4 và phần giao tiếp TV3–TV4, chờ hiện thực upload/gallery/lightbox của hai thành viên. Ảnh upload chỉ tạo URL; người bán lưu tin sau đó mới ghi imagesJson. Trạng thái tin phải được duyệt trước khi xem công khai.
+
+Nguồn đối chiếu là [phân công Sprint 3](../../SPRINT-3-ASSIGNMENT.md), [ListingForm hiện có](../../src/features/listing/components/ListingForm.tsx), [Listing Service](../../src/features/listing/service.ts) và [Discovery Queries](../../src/features/discovery/queries.ts).

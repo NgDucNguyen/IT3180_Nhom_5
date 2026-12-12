@@ -71,3 +71,15 @@ Chỉ đánh Pass các TC đã có bằng chứng chạy thành công.
 | Kiểm thử UI thủ công | Có 10 ca và hai ảnh minh họa sẵn có. Chưa chạy lại các ca thủ công trong đợt này. |
 
 Chi tiết truy vết ở [spec.md](spec.md), trạng thái đầu việc ở [tasks.md](tasks.md).
+
+
+## Sprint 3 Wave 1 — Thông báo trao đổi
+
+- Thêm UC-F07-04 trước khi triển khai. Tái sử dụng `createNotification`, `createNotifications` và `NOTIFICATION_TYPE` từ Wave 0 của TV2.
+- `createExchangeOffer` tạo đề nghị và thông báo RECEIVED cho chủ X trong cùng transaction.
+- `acceptExchangeOffer` khóa X/Y, cập nhật đề nghị được chọn và đọc ID/người gửi của các đề nghị hoặc yêu cầu mua cạnh tranh PENDING. Chỉ cập nhật các ID đã đọc với điều kiện PENDING, kiểm tra số bản ghi và rollback khi có xung đột.
+- Tạo giao dịch EXCHANGE, báo ACCEPTED cho proposer và báo REJECTED cho từng yêu cầu thực sự bị từ chối. Các thông báo có thể có chung người nhận nếu người đó có nhiều yêu cầu, mỗi thông báo tương ứng một yêu cầu.
+- `updateExchangeOfferStatus` xử lý reject/cancel qua helper và trạng thái có điều kiện hiện có, gửi thông báo cho đối phương sau khi cập nhật thành công.
+- Tất cả helper nhận `tx` của nghiệp vụ, vì vậy lỗi ghi thông báo làm rollback cả thao tác. Xử lý lại đề nghị đã kết thúc hoặc gửi trùng không tạo thông báo mới.
+- Các ca TC-F07-04 kiểm tra chính xác người nhận, loại, link, isRead=false, auto-reject ở bốn vị trí X/Y, quyền, lặp thao tác và rollback từng hành động khi helper lỗi.
+- Kết quả: 54/54 lượt test F07, 309/309 toàn repo và production build mặc định đạt. Bộ Sequence Diagram có SD-09 về phát/đọc thông báo và SD-10 về upload/lưu gallery. API đọc/chuông/upload thuộc hợp đồng của TV3/TV4/TV5 và chờ tích hợp Wave 2.
