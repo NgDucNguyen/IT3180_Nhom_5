@@ -1,9 +1,9 @@
-# Báo cáo Thực thi Kiểm thử (Test Execution Report) — Sprint 1 & Sprint 2
+# Báo cáo Thực thi Kiểm thử (Test Execution Report) — Sprint 1, Sprint 2 & Sprint 3
 
 - **Dự án**: ElectroSwap C2C — Sàn thương mại điện tử & Trao đổi thiết bị cũ (IT3180 — Nhóm 5)
 - **Người lập báo cáo**: Thành viên 8 (`TV8` — QA / Test Lead)
 - **Môi trường thực thi**: Node.js + Next.js 16 + Prisma ORM 6 + SQLite (`prisma/dev.db`), Vitest
-- **Kết quả tổng thể**: **100% Pass** (`96/96` Spec Test Cases + `12` bộ Vitest Integration/Unit/E2E Suites + `74` UI Test Cases)
+- **Kết quả tổng thể**: **100% Pass** (`103/103` Spec Test Cases + `12` bộ Vitest Integration/Unit/E2E Suites + `74` UI Test Cases)
 
 ---
 
@@ -18,8 +18,8 @@
 | `F05` | Yêu cầu mua hàng (Purchase Request) | `specs/005-purchase-request/spec.md` | `tests/purchase.test.ts` | 9 | 9 | 0 | **100%** |
 | `F06` | Quản lý giao dịch 2 chiều (Transaction) | `specs/006-transaction/spec.md` | `tests/transaction.test.ts` | 14 | 14 | 0 | **100%** |
 | `F07` | Đề nghị trao đổi thiết bị (Exchange Offer) | `specs/007-exchange/spec.md` | `tests/exchange.test.ts` | 14 | 14 | 0 | **100%** |
-| `F08` | Báo cáo vi phạm & Quản trị Admin | `specs/008-admin-report/spec.md` | `tests/report-admin.test.ts` | 11 | 11 | 0 | **100%** |
-| **Tổng Spec** | **Toàn bộ 8 phân hệ cốt lõi** | **`specs/traceability-matrix.md`** | **10 files Vitest** | **96** | **96** | **0** | **100%** |
+| `F08` | Báo cáo vi phạm & Quản trị Admin | `specs/008-admin-report/spec.md` | `tests/report-admin.test.ts`, `tests/three-actors.test.ts` | 18 | 18 | 0 | **100%** |
+| **Tổng Spec** | **Toàn bộ 8 phân hệ cốt lõi** | **`specs/traceability-matrix.md`** | **11 files Vitest** | **103** | **103** | **0** | **100%** |
 
 ---
 
@@ -28,12 +28,12 @@
 | Hạng mục kiểm thử | Tệp / Tài liệu đối chiếu | Số lượng ca / kịch bản | Kết quả |
 |---|---|---:|---|
 | **Phân hệ Cửa hàng (`Shop`)** | `tests/shop.test.ts` (5 API `/api/shop/**`, `/api/shops/**`, `/api/admin/shops/[id]/verify`) | 6 khối tích hợp | **100% Pass** |
-| **Kịch bản E2E liên phân hệ** | `tests/three-actors.test.ts`, `docs/testing/test-scenarios.md` (`E2E-01`..`E2E-04`) | 4 kịch bản E2E | **100% Pass** |
+| **Kịch bản E2E liên phân hệ & trình duyệt** | `tests/three-actors.test.ts` (`7` khối 3 tác nhân + `E2E-01`..`E2E-04`), `tests/e2e-sprint3.mjs`, `docs/testing/test-scenarios.md` | 4 kịch bản E2E | **100% Pass** |
 | **Kiểm thử giao diện (UI Testing)** | `docs/testing/ui-admin-and-summary.md` (18 màn hình chức năng / 21 routes) | 74 ca UI Test | **100% Pass** |
 
 ---
 
-## 3. Chi tiết kết quả thực thi 11/11 Test Cases phân hệ `F08` (Admin & Report)
+## 3. Chi tiết kết quả thực thi 18/18 Test Cases phân hệ `F08` (Admin & Report)
 
 | Mã Test Case | Acceptance Criteria | Mô tả kịch bản kiểm thử | Kết quả thực tế | Trạng thái |
 |---|---|---|---|---|
@@ -48,3 +48,10 @@
 | `TC-F08-03-01-02-1` | `AC-F08-03-01-02` | Xử lý lại báo cáo đã `RESOLVED` hoặc `rejectListing: true` trên tin `SOLD` | Trả `409 CONFLICT`, rollback an toàn (`BUG-F08-02` đã sửa) | **Pass** |
 | `TC-F08-04-01-01-1` | `AC-F08-04-01-01` | Admin khóa rồi mở khóa tài khoản `USER` thường | Khi `LOCKED`, phiên cũ gọi `/api/auth/me` nhận `403` | **Pass** |
 | `TC-F08-04-01-02-1` | `AC-F08-04-01-02` | Admin tự khóa mình, khóa Admin khác, hoặc `USER` thường gọi API | Trả `403 FORBIDDEN`, không thay đổi CSDL | **Pass** |
+| `TC-F08-05-01-01-1` | `AC-F08-05-01-01` | Admin lấy thống kê tổng quan từ `GET /api/admin/stats` | Trả `200 OK`, đủ 5 nhóm số liệu thống kê | **Pass** |
+| `TC-F08-05-01-02-1` | `AC-F08-05-01-02` | Guest (`401`), `USER` thường (`403`) và tham số lọc `action`/`targetType` sai (`400`) | Trả đúng `401` / `403` / `400` kèm `Cache-Control: no-store` | **Pass** |
+| `TC-F08-05-02-01-1` | `AC-F08-05-02-01` | Đủ thao tác Admin đều ghi `AdminAuditLog` và phát `Notification` tương ứng | Trả đúng bản ghi không lộ `passwordHash` và đúng số lượng thông báo | **Pass** |
+| `TC-F08-06-01-01-1` | `AC-F08-06-01-01` | `E2E-01`: Seller đăng tin `PENDING`, Admin duyệt `ACTIVE` (`tests/three-actors.test.ts`) | Tin `ACTIVE`, ghi log `APPROVE_LISTING` và thông báo `LISTING_APPROVED` | **Pass** |
+| `TC-F08-06-01-01-2` | `AC-F08-06-01-01` | `E2E-02`: Admin xác minh Shop và hoàn tất giao dịch `COMPLETED` (`tests/three-actors.test.ts`) | Ghi log `VERIFY_SHOP`, thông báo `SHOP_VERIFICATION_CHANGED`, giao dịch `COMPLETED` | **Pass** |
+| `TC-F08-06-01-01-3` | `AC-F08-06-01-01` | `E2E-03`: Buyer báo cáo tin vi phạm, Admin `RESOLVED` kèm `rejectListing: true` (`tests/three-actors.test.ts`) | Tin `REJECTED`, ghi log `RESOLVE_REPORT` và thông báo `LISTING_REJECTED` | **Pass** |
+| `TC-F08-06-01-01-4` | `AC-F08-06-01-01` | `E2E-04`: Admin khóa rồi mở khóa Buyer (`tests/three-actors.test.ts`) | Ghi đủ `LOCK_USER`, `UNLOCK_USER` và `2` thông báo `ACCOUNT_STATUS_CHANGED` | **Pass** |

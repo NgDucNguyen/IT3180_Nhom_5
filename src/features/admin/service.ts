@@ -11,8 +11,8 @@ import {
   ROLES,
   TRANSACTION_STATUS,
   USER_STATUS,
-  type AuditAction,
-  type AuditTargetType,
+  isAuditAction,
+  isAuditTargetType,
   type ListingStatus,
   type ReportStatus,
   type UserStatus,
@@ -637,11 +637,25 @@ export async function listAdminAuditLogs(options: {
   targetType?: string;
 }) {
   const where: Prisma.AdminAuditLogWhereInput = {};
-  if (options.action) {
-    where.action = options.action as AuditAction;
+  if (options.action !== undefined && options.action !== "") {
+    if (!isAuditAction(options.action)) {
+      throw new AdminReportError(
+        "VALIDATION_ERROR",
+        "Tham số action không hợp lệ.",
+        400,
+      );
+    }
+    where.action = options.action;
   }
-  if (options.targetType) {
-    where.targetType = options.targetType as AuditTargetType;
+  if (options.targetType !== undefined && options.targetType !== "") {
+    if (!isAuditTargetType(options.targetType)) {
+      throw new AdminReportError(
+        "VALIDATION_ERROR",
+        "Tham số targetType không hợp lệ.",
+        400,
+      );
+    }
+    where.targetType = options.targetType;
   }
 
   const skip = (options.page - 1) * options.limit;

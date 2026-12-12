@@ -11,7 +11,7 @@
 - [x] **Kiểm tra kiểu tĩnh TypeScript (`npm run check`)**: Chạy `tsc --noEmit` xanh 100%, không còn lỗi biên dịch trong `src/` và `tests/`.
 - [x] **Đóng gói ứng dụng Production (`npm run build`)**: Build thành công Next.js App Router cho toàn bộ 21 route giao diện và 46 API endpoints.
 - [x] **Thực thi toàn bộ bộ test tự động (`npx vitest run`)**: Toàn bộ 12 file kiểm thử (`auth`, `api-catalog`, `listing-state`, `listing`, `discovery`, `cart`, `shop`, `purchase`, `transaction`, `exchange`, `report-admin`, `three-actors`) đạt **100% Pass**.
-- [x] **Đồng bộ ma trận truy vết (`node scripts/trace-specs.mjs`)**: Tệp `specs/traceability-matrix.md` đạt **96/96 (100%)** Test Cases liên kết tới Spec.
+- [x] **Đồng bộ ma trận truy vết (`node scripts/trace-specs.mjs`)**: Tệp `specs/traceability-matrix.md` đạt **103/103 (100%)** Test Cases liên kết tới Spec.
 - [x] **Kiểm tra cấu trúc CSDL & Seed (`npx prisma migrate status` & `npx prisma db seed`)**: Đủ 10 bảng dữ liệu, nạp thành công 5 tài khoản mẫu và 3 cửa hàng.
 
 ---
@@ -34,6 +34,9 @@
 - [x] Chấp nhận đề nghị trao đổi khóa đồng thời cả 2 thiết bị sang `IN_TRANSACTION` và chuyển `EXCHANGED` khi cả 2 bên xác nhận hoàn tất.
 - [x] Hủy giao dịch đang `IN_PROGRESS` khôi phục tin đăng về trạng thái `ACTIVE`.
 
-### 2.4. Báo cáo vi phạm & Quản trị Admin (`F08`)
+### 2.4. Báo cáo vi phạm, Thống kê, Nhật ký & E2E Admin (`F08`)
 - [x] Người dùng không thể tự báo cáo tin của mình (`403`) và không thể gửi trùng báo cáo `PENDING` trên cùng tin (`409` — `BUG-F08-01`).
 - [x] Admin xử lý báo cáo `RESOLVED` kèm tùy chọn gỡ tin vi phạm chuyển tin sang `REJECTED` nguyên tử; hệ thống chặn xử lý lại báo cáo đã đóng hoặc gỡ tin đã bán (`409` — `BUG-F08-02`).
+- [x] `GET /api/admin/stats` trả đủ 5 nhóm số liệu (bao gồm `HIDDEN` và `IN_TRANSACTION` trong `listingsByStatus`, hiển thị đúng nhãn `Đang ẩn (HIDDEN)` và `Đang giao dịch (IN_TRANSACTION)` trên `/admin`).
+- [x] `GET /api/admin/audit-logs` chặn Guest (`401`) và `USER` (`403`) kèm `Cache-Control: no-store`, trả `400 VALIDATION_ERROR` khi `action` hoặc `targetType` không hợp lệ, và không lộ `passwordHash`.
+- [x] Bộ 4 ca E2E `TC-F08-06-01-01-1`..`TC-F08-06-01-01-4` (`E2E-01`..`E2E-04`) trong `tests/three-actors.test.ts` xác nhận ghi đủ `AdminAuditLog` và phát đúng `Notification`; script `tests/e2e-sprint3.mjs` chạy bằng driver ngoài không thêm dependency vào `package.json`.

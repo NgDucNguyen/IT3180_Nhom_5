@@ -182,6 +182,9 @@ export function AdminDashboard({
     [LISTING_STATUS.ACTIVE]: listings.filter(
       (l) => l.status === LISTING_STATUS.ACTIVE,
     ).length,
+    [LISTING_STATUS.HIDDEN]: listings.filter(
+      (l) => l.status === LISTING_STATUS.HIDDEN,
+    ).length,
     [LISTING_STATUS.IN_TRANSACTION]: listings.filter(
       (l) => l.status === LISTING_STATUS.IN_TRANSACTION,
     ).length,
@@ -500,6 +503,16 @@ export function AdminDashboard({
               label: "Đang bán (ACTIVE)",
               count: listingStatusCounts[LISTING_STATUS.ACTIVE] ?? 0,
               barClass: "bg-emerald-500",
+            },
+            {
+              label: "Đang ẩn (HIDDEN)",
+              count: listingStatusCounts[LISTING_STATUS.HIDDEN] ?? 0,
+              barClass: "bg-slate-400",
+            },
+            {
+              label: "Đang giao dịch (IN_TRANSACTION)",
+              count: listingStatusCounts[LISTING_STATUS.IN_TRANSACTION] ?? 0,
+              barClass: "bg-sky-500",
             },
             {
               label: "Đã bán / Đã đổi",
