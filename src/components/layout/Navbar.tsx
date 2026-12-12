@@ -7,6 +7,7 @@ import { useAppSession } from "@/features/cart";
 import { ROLES } from "@/lib/constants";
 import { Container } from "./Container";
 import { EladeLogo } from "./EladeLogo";
+import { NotificationBell } from "./NotificationBell";
 
 export interface NavItem {
   label: string;
@@ -17,6 +18,7 @@ export interface NavItem {
 
 export const MAIN_NAV_ITEMS: NavItem[] = [
   { label: "Khám phá", href: "/listings", owner: "TV4" },
+  { label: "So sánh", href: "/compare", owner: "TV4" },
   { label: "Cửa hàng", href: "/shops", owner: "TV4" },
   { label: "Kênh Người bán", href: "/seller/listings", owner: "TV3" },
   { label: "Yêu cầu mua", href: "/buyer/requests", owner: "TV5" },
@@ -151,79 +153,87 @@ export function Navbar() {
             <EladeLogo size="md" />
           </Link>
 
-          {/* Cụm nút bên phải Desktop theo đúng vai trò */}
-          <div className="hidden items-center gap-2.5 lg:flex">
-            {isBuyerOnly && (
-              <Link
-                href="/seller/upgrade"
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
-                  isActive("/seller/upgrade")
-                    ? "border-amber-300 bg-amber-400/20 text-amber-200"
-                    : "border-indigo-400/50 bg-indigo-500/20 text-indigo-200 hover:bg-indigo-500/30 hover:text-white"
-                }`}
-              >
-                <span>🚀</span>
-                <span>Mở Shop</span>
-              </Link>
-            )}
+          {/* Cụm nút bên phải (mount duy nhất 1 NotificationBell cho cả Desktop & Mobile) */}
+          <div className="flex items-center gap-2 lg:gap-2.5">
+            {/* Nút hành động vai trò & Giỏ hàng trên Desktop */}
+            <div className="hidden items-center gap-2.5 lg:flex">
+              {isBuyerOnly && (
+                <Link
+                  href="/seller/upgrade"
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                    isActive("/seller/upgrade")
+                      ? "border-amber-300 bg-amber-400/20 text-amber-200"
+                      : "border-indigo-400/50 bg-indigo-500/20 text-indigo-200 hover:bg-indigo-500/30 hover:text-white"
+                  }`}
+                >
+                  <span>🚀</span>
+                  <span>Mở Shop</span>
+                </Link>
+              )}
 
-            {isSeller && user?.shop && (
-              <Link
-                href={`/shops/${user.shop.slug}`}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
-                  isActive(`/shops/${user.shop.slug}`)
-                    ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
-                    : "border-emerald-500/40 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20 hover:text-white"
-                }`}
-              >
-                {user.shop.avatarUrl ? (
-                  <img
-                    src={user.shop.avatarUrl}
-                    alt={user.shop.name}
-                    className="h-4 w-4 shrink-0 rounded-full object-cover ring-1 ring-emerald-300/60"
-                  />
-                ) : (
-                  <span>🏪</span>
-                )}
-                <span className="max-w-36 truncate">{user.shop.name}</span>
-              </Link>
-            )}
+              {isSeller && user?.shop && (
+                <Link
+                  href={`/shops/${user.shop.slug}`}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                    isActive(`/shops/${user.shop.slug}`)
+                      ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
+                      : "border-emerald-500/40 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20 hover:text-white"
+                  }`}
+                >
+                  {user.shop.avatarUrl ? (
+                    <img
+                      src={user.shop.avatarUrl}
+                      alt={user.shop.name}
+                      className="h-4 w-4 shrink-0 rounded-full object-cover ring-1 ring-emerald-300/60"
+                    />
+                  ) : (
+                    <span>🏪</span>
+                  )}
+                  <span className="max-w-36 truncate">{user.shop.name}</span>
+                </Link>
+              )}
 
-            {isAdmin && (
-              <Link
-                href="/admin"
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
-                  isActive("/admin")
-                    ? "border-amber-300 bg-amber-500/25 text-amber-200"
-                    : "border-amber-500/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20"
-                }`}
-              >
-                <span>🛡️</span>
-                <span>Bảng điều khiển Admin</span>
-              </Link>
-            )}
+              {isAdmin && (
+                <Link
+                  href="/admin"
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                    isActive("/admin")
+                      ? "border-amber-300 bg-amber-500/25 text-amber-200"
+                      : "border-amber-500/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20"
+                  }`}
+                >
+                  <span>🛡️</span>
+                  <span>Bảng điều khiển Admin</span>
+                </Link>
+              )}
 
-            {!isAdmin && (
-              <Link
-                href="/cart"
-                className={`relative inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                  isActive("/cart")
-                    ? "border-indigo-400 bg-indigo-500/20 text-indigo-200"
-                    : "border-slate-700 bg-slate-800/80 text-slate-200 hover:border-slate-600 hover:bg-slate-800 hover:text-white"
-                }`}
-                aria-label="Giỏ hàng"
-              >
-                <CartIcon />
-                <span>Giỏ hàng</span>
-                {cartCount > 0 && (
-                  <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-indigo-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
-                    {cartCount}
-                  </span>
-                )}
-              </Link>
-            )}
+              {!isAdmin && (
+                <Link
+                  href="/cart"
+                  className={`relative inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                    isActive("/cart")
+                      ? "border-indigo-400 bg-indigo-500/20 text-indigo-200"
+                      : "border-slate-700 bg-slate-800/80 text-slate-200 hover:border-slate-600 hover:bg-slate-800 hover:text-white"
+                  }`}
+                  aria-label="Giỏ hàng"
+                >
+                  <CartIcon />
+                  <span>Giỏ hàng</span>
+                  {cartCount > 0 && (
+                    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-indigo-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                      {cartCount}
+                    </span>
+                  )}
+                </Link>
+              )}
+            </div>
 
-            {authLoading ? (
+            {/* Chuông thông báo duy nhất cho cả Desktop & Mobile (tránh fetch trùng 2 lần) */}
+            {!authLoading && user && <NotificationBell userId={user.id} />}
+
+            {/* Tài khoản / Đăng nhập trên Desktop */}
+            <div className="hidden items-center gap-2.5 lg:flex">
+              {authLoading ? (
               <div
                 aria-hidden="true"
                 className="h-8 w-36 animate-pulse rounded-lg bg-slate-800"
@@ -401,34 +411,35 @@ export function Navbar() {
             )}
           </div>
 
-          {/* Cụm Mobile: Giỏ hàng nhanh + nút mở menu */}
-          <div className="flex items-center gap-2 lg:hidden">
-            {!isAdmin && (
-              <Link
-                href="/cart"
-                aria-label="Giỏ hàng"
-                className="relative inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 p-2 text-slate-200 hover:bg-slate-700 hover:text-white"
-              >
-                <CartIcon />
-                {cartCount > 0 && (
-                  <span className="absolute -right-1.5 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-indigo-500 px-1 py-0.5 text-[10px] font-bold leading-none text-white">
-                    {cartCount}
-                  </span>
-                )}
-              </Link>
-            )}
+            {/* Cụm Mobile: Giỏ hàng nhanh + nút mở menu */}
+            <div className="flex items-center gap-2 lg:hidden">
+              {!isAdmin && (
+                <Link
+                  href="/cart"
+                  aria-label="Giỏ hàng"
+                  className="relative inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 p-2 text-slate-200 hover:bg-slate-700 hover:text-white"
+                >
+                  <CartIcon />
+                  {cartCount > 0 && (
+                    <span className="absolute -right-1.5 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-indigo-500 px-1 py-0.5 text-[10px] font-bold leading-none text-white">
+                      {cartCount}
+                    </span>
+                  )}
+                </Link>
+              )}
 
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 p-2 text-slate-300 hover:bg-slate-700 hover:text-white"
-              aria-expanded={mobileMenuOpen}
-              aria-label="Mở menu điều hướng"
-            >
-              <span className="text-base font-bold leading-none">
-                {mobileMenuOpen ? "✕" : "☰"}
-              </span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 p-2 text-slate-300 hover:bg-slate-700 hover:text-white"
+                aria-expanded={mobileMenuOpen}
+                aria-label="Mở menu điều hướng"
+              >
+                <span className="text-base font-bold leading-none">
+                  {mobileMenuOpen ? "✕" : "☰"}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       </Container>

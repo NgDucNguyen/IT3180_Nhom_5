@@ -1,14 +1,24 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatUnreadBadge,
+  resolveSafeNotificationLink,
+} from "@/components/layout/notification-utils";
+import {
   formatPriceVnd,
   getStatusBadgeMeta,
   resolveListingImages,
 } from "@/components/ui";
 import {
+  MAX_COMPARE_ITEMS,
+  buildCompareHref,
+  buildComparisonMatrix,
   formatSpecLabel,
   getDiscoveryCatalog,
   getHomeFeaturedData,
   getListingDetailById,
+  getListingsForComparison,
+  getNextGalleryIndex,
+  normalizeCompareIds,
   normalizeDiscoverySearchParams,
   parseImagesJson,
   parseSpecsJson,
@@ -212,5 +222,118 @@ describe("Discovery Prisma Queries — Tìm kiếm, Lọc & Xem chi tiết (TV4)
 
     const notFoundRes = await getListingDetailById("id-khong-ton-tai-999");
     expect(notFoundRes.listing).toBeNull();
+  });
+});
+
+describe("Sprint 3 — So sánh cấu hình specsJson, NotificationBell & Lightbox (TV4)", () => {
+  it("TC-F04-05-01-01-1 [AC-F04-05-01-01]: getListingsForComparison & buildComparisonMatrix so sánh 2-3 tin ACTIVE, đánh dấu khác biệt đúng và không lộ passwordHash", async () => {
+    const compared = await getListingsForComparison(
+      "lst-iphone15pm,lst-xiaomi14,lst-s24ultra",
+    );
+
+    expect(compared).toHaveLength(3);
+    expect(compared.map((item) => item.id)).toEqual([
+      "lst-iphone15pm",
+      "lst-xiaomi14",
+      "lst-s24ultra",
+    ]);
+    for (const item of compared) {
+      expect(item.status).toBe(LISTING_STATUS.ACTIVE);
+      expect(item.seller).not.toHaveProperty("passwordHash");
+    }
+
+    // So sánh 2 tin cùng storage (256GB) nhưng khác chip & screen
+    const twoItemMatrix = buildComparisonMatrix(compared.slice(0, 2));
+    const storageRow = twoItemMatrix.find((r) => r.key === "storage");
+    const chipRow = twoItemMatrix.find((r) => r.key === "chip");
+    expect(storageRow).toMatchObject({
+      label: "Dung lượng lưu trữ",
+      values: ["256GB", "256GB"],
+      hasDifference: false,
+    });
+    expect(chipRow).toMatchObject({
+      label: "Vi xử lý (Chip)",
+      values: ["Apple A17 Pro", "Snapdragon 8 Gen 3"],
+      hasDifference: true,
+    });
+
+    // So sánh đủ 3 tin -> storage giờ khác nhau (256GB vs 256GB vs 512GB)
+    const threeItemMatrix = buildComparisonMatrix(compared);
+    const threeStorageRow = threeItemMatrix.find((r) => r.key === "storage");
+    expect(threeStorageRow?.hasDifference).toBe(true);
+    expect(threeStorageRow?.values).toEqual(["256GB", "256GB", "512GB"]);
+  });
+
+  it("TC-F04-05-01-02-1 [AC-F04-05-01-02]: normalizeCompareIds giới hạn tối đa 3 ID, khử trùng và getListingsForComparison bỏ qua tin không ACTIVE / ID giả", async () => {
+    const normalized = normalizeCompareIds([
+      " lst-iphone15pm , lst-s24ultra ",
+      "lst-iphone15pm",
+      "lst-xiaomi14",
+      "lst-mba-m3",
+    ]);
+    expect(normalized).toHaveLength(MAX_COMPARE_ITEMS);
+    expect(normalized).toEqual([
+      "lst-iphone15pm",
+      "lst-s24ultra",
+      "lst-xiaomi14",
+    ]);
+    expect(buildCompareHref(normalized)).toBe(
+      "/compare?ids=lst-iphone15pm%2Clst-s24ultra%2Clst-xiaomi14",
+    );
+
+    // Truyền kèm 1 tin PENDING (lst-tab-s9) và 1 ID không tồn tại -> chỉ giữ tin ACTIVE
+    const filtered = await getListingsForComparison(
+      "lst-iphone15pm,lst-tab-s9,id-khong-ton-tai",
+    );
+    expect(filtered).toHaveLength(1);
+    expect(filtered[0]?.id).toBe("lst-iphone15pm");
+    expect(filtered[0]?.status).toBe(LISTING_STATUS.ACTIVE);
+  });
+
+  it("TC-F04-05-01-03-1 [AC-F04-05-01-03]: buildComparisonMatrix chịu lỗi an toàn khi specsJson là null hoặc hỏng cú pháp JSON", () => {
+    const matrix = buildComparisonMatrix([
+      { id: "a", specsJson: '{"ram":"16GB","storage":"512GB"}' },
+      { id: "b", specsJson: "{invalid-json-syntax" },
+      { id: "c", specsJson: null },
+    ]);
+
+    expect(matrix).toHaveLength(2);
+    const ramRow = matrix.find((r) => r.key === "ram");
+    expect(ramRow).toMatchObject({
+      label: "Bộ nhớ RAM",
+      values: ["16GB", null, null],
+      hasDifference: true,
+    });
+    expect(buildComparisonMatrix([])).toEqual([]);
+  });
+
+  it("TC-F04-06-01-01-1 [AC-F04-06-01-01]: resolveSafeNotificationLink và formatUnreadBadge chặn URL ngoài độc hại và định dạng badge chuẩn", () => {
+    expect(resolveSafeNotificationLink("/transactions")).toBe("/transactions");
+    expect(resolveSafeNotificationLink(" /buyer/requests?tab=pending ")).toBe(
+      "/buyer/requests?tab=pending",
+    );
+    expect(resolveSafeNotificationLink("https://evil.example/phish")).toBe("/");
+    expect(resolveSafeNotificationLink("//evil.example/phish")).toBe("/");
+    expect(resolveSafeNotificationLink("")).toBe("/");
+    expect(resolveSafeNotificationLink(null)).toBe("/");
+
+    expect(formatUnreadBadge(0)).toBeNull();
+    expect(formatUnreadBadge(-3)).toBeNull();
+    expect(formatUnreadBadge(5)).toBe("5");
+    expect(formatUnreadBadge(99)).toBe("99");
+    expect(formatUnreadBadge(120)).toBe("99+");
+  });
+
+  it("TC-F04-06-01-02-1 [AC-F04-06-01-02]: getNextGalleryIndex tính chỉ số vòng tròn tiến/lùi cho Gallery và Lightbox", () => {
+    // Mảng 3 ảnh: chuyển tiến/lùi vòng tròn
+    expect(getNextGalleryIndex(0, 3, 1)).toBe(1);
+    expect(getNextGalleryIndex(2, 3, 1)).toBe(0);
+    expect(getNextGalleryIndex(0, 3, -1)).toBe(2);
+    expect(getNextGalleryIndex(1, 3, -1)).toBe(0);
+
+    // Mảng 1 ảnh hoặc 0 ảnh -> luôn giữ 0 an toàn
+    expect(getNextGalleryIndex(0, 1, 1)).toBe(0);
+    expect(getNextGalleryIndex(0, 1, -1)).toBe(0);
+    expect(getNextGalleryIndex(0, 0, 1)).toBe(0);
   });
 });

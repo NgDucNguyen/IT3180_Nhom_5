@@ -23,6 +23,7 @@ import {
   parseImagesJson,
   parseSpecsJson,
 } from "./utils";
+import { MAX_COMPARE_ITEMS, normalizeCompareIds } from "./compare";
 
 /**
  * Cấu hình select chuẩn cho thẻ sản phẩm (ListingCard) — tuyệt đối không lấy passwordHash.
@@ -463,4 +464,42 @@ export async function getListingDetailById(id: string): Promise<{
     listing: detail,
     relatedListings: relatedRows.map(mapRowToDiscoveryItem),
   };
+}
+
+/**
+ * Truy vấn tối đa 3 tin đăng ACTIVE phục vụ trang So sánh cấu hình (`/compare`).
+ * - Chỉ lấy các tin có `status = ACTIVE` (lọc bỏ PENDING / HIDDEN / REJECTED / SOLD / EXCHANGED).
+ * - Dùng `LISTING_CARD_SELECT` tường minh nên tuyệt đối không lộ `passwordHash`.
+ * - Giữ nguyên thứ tự ID người dùng truyền lên.
+ */
+export async function getListingsForComparison(
+  rawIds: string | string[] | null | undefined,
+): Promise<DiscoveryListingItem[]> {
+  const ids = normalizeCompareIds(rawIds, MAX_COMPARE_ITEMS);
+  if (ids.length === 0) {
+    return [];
+  }
+
+  const rows = await prisma.listing.findMany({
+    where: {
+      id: { in: ids },
+      status: LISTING_STATUS.ACTIVE,
+    },
+    select: LISTING_CARD_SELECT,
+  });
+
+  const rowById = new Map<string, RawListingCardRow>();
+  for (const row of rows) {
+    rowById.set(row.id, row);
+  }
+
+  const ordered: DiscoveryListingItem[] = [];
+  for (const id of ids) {
+    const matched = rowById.get(id);
+    if (matched) {
+      ordered.push(mapRowToDiscoveryItem(matched));
+    }
+  }
+
+  return ordered;
 }
