@@ -2,33 +2,34 @@
 
 - **Dự án**: ElectroSwap C2C — Sàn thương mại điện tử & Trao đổi thiết bị cũ (IT3180 — Nhóm 5)
 - **Người lập báo cáo**: Thành viên 8 (`TV8` — QA / Test Lead)
-- **Môi trường thực thi**: Node.js + Next.js 16 + Prisma ORM 6 + SQLite (`prisma/dev.db`), Vitest
-- **Kết quả tổng thể**: **100% Pass** (`103/103` Spec Test Cases + `12` bộ Vitest Integration/Unit/E2E Suites + `74` UI Test Cases)
+- **Môi trường thực thi**: Node.js `v26.15.0` + Next.js `16.4.6` (Turbopack) + Prisma ORM `6.19.3` + SQLite (`prisma/dev.db`), Vitest
+- **Kết quả tổng thể**: **100% Pass** (`172/172` Spec Test Cases trên `120` AC / `8` Features, `AC thiếu TC: 0` + `13/13` bộ Vitest với `367/367` tests Pass + `74` UI Test Cases)
 
 ---
 
 ## 1. Bảng tổng hợp kết quả theo 8 phân hệ Spec (`F01` – `F08`)
 
-| Mã phân hệ | Tên phân hệ chức năng | File đặc tả (`specs/`) | File kiểm thử tự động (`tests/`) | Số lượng TC | Đạt (`Pass`) | Trượt (`Fail`) | Tỷ lệ đạt |
-|---|---|---|---|---:|---:|---:|---:|
-| `F01` | Xác thực & Hồ sơ người dùng | `specs/001-auth-profile/spec.md` | `tests/auth.test.ts` | 15 | 15 | 0 | **100%** |
-| `F02` | Danh mục, Thương hiệu & State Machine | `specs/002-catalog-base/spec.md` | `tests/api-catalog.test.ts`, `tests/listing-state.test.ts` | 12 | 12 | 0 | **100%** |
-| `F03` | Đăng tin & Quản lý tin bán | `specs/003-listing/spec.md` | `tests/listing.test.ts` | 9 | 9 | 0 | **100%** |
-| `F04` | Khám phá, Tìm kiếm & Giỏ quan tâm | `specs/004-discovery-cart/spec.md` | `tests/discovery.test.ts`, `tests/cart.test.ts` | 12 | 12 | 0 | **100%** |
-| `F05` | Yêu cầu mua hàng (Purchase Request) | `specs/005-purchase-request/spec.md` | `tests/purchase.test.ts` | 9 | 9 | 0 | **100%** |
-| `F06` | Quản lý giao dịch 2 chiều (Transaction) | `specs/006-transaction/spec.md` | `tests/transaction.test.ts` | 14 | 14 | 0 | **100%** |
-| `F07` | Đề nghị trao đổi thiết bị (Exchange Offer) | `specs/007-exchange/spec.md` | `tests/exchange.test.ts` | 14 | 14 | 0 | **100%** |
-| `F08` | Báo cáo vi phạm & Quản trị Admin | `specs/008-admin-report/spec.md` | `tests/report-admin.test.ts`, `tests/three-actors.test.ts` | 18 | 18 | 0 | **100%** |
-| **Tổng Spec** | **Toàn bộ 8 phân hệ cốt lõi** | **`specs/traceability-matrix.md`** | **11 files Vitest** | **103** | **103** | **0** | **100%** |
+| Mã phân hệ | Tên phân hệ chức năng | File đặc tả (`specs/`) | File kiểm thử tự động (`tests/`) | UC | US | AC | Số lượng TC | Đạt (`Pass`) | Trượt (`Fail`) | Tỷ lệ đạt |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `F01` | Xác thực & Hồ sơ người dùng | `specs/001-auth/spec.md` | `tests/auth.test.ts` | 5 | 6 | 18 | 19 | 19 | 0 | **100%** |
+| `F02` | Nền tảng, Danh mục & Thương hiệu | `specs/002-catalog/spec.md` | `tests/api-catalog.test.ts`, `tests/listing-state.test.ts` | 5 | 6 | 12 | 12 | 12 | 0 | **100%** |
+| `F03` | Đăng tin & Quản lý tin bán | `specs/003-listing/spec.md` | `tests/listing.test.ts` | 5 | 5 | 17 | 36 | 36 | 0 | **100%** |
+| `F04` | Khám phá, Tìm kiếm, Lọc & UI Kit | `specs/004-discovery/spec.md` | `tests/discovery.test.ts`, `tests/cart.test.ts` | 6 | 6 | 13 | 13 | 13 | 0 | **100%** |
+| `F05` | Yêu cầu mua (Phía người mua) | `specs/005-purchase/spec.md` | `tests/purchase.test.ts`, `tests/notification.test.ts` | 4 | 4 | 15 | 19 | 19 | 0 | **100%** |
+| `F06` | Xử lý đơn mua & Lịch sử giao dịch | `specs/006-transaction/spec.md` | `tests/transaction.test.ts` | 4 | 6 | 14 | 31 | 31 | 0 | **100%** |
+| `F07` | Đề nghị Trao đổi thiết bị | `specs/007-exchange/spec.md` | `tests/exchange.test.ts` | 4 | 7 | 18 | 24 | 24 | 0 | **100%** |
+| `F08` | Báo cáo vi phạm & Quản trị Admin | `specs/008-admin-report/spec.md` | `tests/report-admin.test.ts`, `tests/three-actors.test.ts` | 6 | 6 | 13 | 18 | 18 | 0 | **100%** |
+| **Tổng Spec** | **Toàn bộ 8 phân hệ cốt lõi** | **`specs/traceability-matrix.md`** | **12 files Vitest gắn Spec (+ `tests/shop.test.ts` = 13 files / 367 tests)** | **39** | **46** | **120** | **172** | **172** | **0** | **100%** |
 
 ---
 
-## 2. Kết quả kiểm thử mở rộng (Shop Storefront, E2E Multi-Actor & UI Testing)
+## 2. Kết quả kiểm thử mở rộng (Shop Storefront, Notification, E2E Multi-Actor & UI Testing)
 
 | Hạng mục kiểm thử | Tệp / Tài liệu đối chiếu | Số lượng ca / kịch bản | Kết quả |
 |---|---|---:|---|
-| **Phân hệ Cửa hàng (`Shop`)** | `tests/shop.test.ts` (5 API `/api/shop/**`, `/api/shops/**`, `/api/admin/shops/[id]/verify`) | 6 khối tích hợp | **100% Pass** |
-| **Kịch bản E2E liên phân hệ & trình duyệt** | `tests/three-actors.test.ts` (`7` khối 3 tác nhân + `E2E-01`..`E2E-04`), `tests/e2e-sprint3.mjs`, `docs/testing/test-scenarios.md` | 4 kịch bản E2E | **100% Pass** |
+| **Phân hệ Cửa hàng (`Shop`)** | `tests/shop.test.ts` (API `/api/shop/**`, `/api/shops/**`, `/api/admin/shops/[id]/verify`) | 10 tests Vitest | **100% Pass** |
+| **Hệ thống Thông báo (`Notification`)** | `tests/notification.test.ts` (API `/api/notifications/**`) | 6 tests Vitest | **100% Pass** |
+| **Kịch bản E2E liên phân hệ & trình duyệt** | `tests/three-actors.test.ts` (`E2E-01`..`E2E-04`), `tests/e2e-sprint3.mjs`, `docs/testing/test-scenarios.md` | 4 kịch bản E2E | **100% Pass** |
 | **Kiểm thử giao diện (UI Testing)** | `docs/testing/ui-admin-and-summary.md` (18 màn hình chức năng / 21 routes) | 74 ca UI Test | **100% Pass** |
 
 ---
