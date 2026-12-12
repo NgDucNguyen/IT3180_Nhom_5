@@ -351,4 +351,4 @@ UC-F07-04 trong [spec F07](../../specs/007-exchange/spec.md) bổ sung thông b�
 
 Helper thông báo nhận `tx` hiện tại để ghi cùng trạng thái và giao dịch. Lỗi helper làm rollback cả thao tác. Mỗi yêu cầu bị từ chối có một thông báo riêng; đề nghị không liên quan, trạng thái cuối và thao tác thất bại giữ nguyên thông báo.
 
-SD-07 đã bổ sung bước ghi thông báo. SD-09 và SD-10 trong [bộ Sequence Diagram](../diagrams/sequence-diagram.md) mô tả thêm phát/đọc thông báo và upload/gallery theo hợp đồng TV3/TV4/TV5. Kết quả mới đạt 54 lượt test F07 và 309 lượt test toàn repo; phần chuông thông báo chờ tích hợp Wave 2.
+SD-07 đã bổ sung bước ghi thông báo. SD-09 và SD-10 trong [bộ Sequence Diagram](../diagrams/sequence-diagram.md) mô tả thêm phát/đọc thông báo và upload/gallery theo hợp đồng TV3/TV4/TV5. Kết quả mới đạt 54 lượt test F07 và 367/367 tests toàn repo, đã tích hợp hoàn chỉnh Wave 2.
