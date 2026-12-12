@@ -3,7 +3,7 @@
 - **Feature ID**: `F05`
 - **Feature Folder**: `specs/005-purchase/`
 - **Owner**: TV5 (Workflow Analyst — Purchase Request Owner)
-- **Status**: Sprint 2 đã hoàn thành; Sprint 3 đã đặc tả UC-F05-04, chờ triển khai
+- **Status**: Sprint 2 đã hoàn thành; Sprint 3 đã có API thông báo và 6 TC Pass, còn tích hợp phát thông báo mua hàng
 - **Created**: 2026-11-30
 - **Legacy SRS**: [SRS phân hệ mua hàng](../../docs/srs/module-tv5-purchase.md)
 
@@ -149,16 +149,16 @@ Thông báo được lưu trong model Notification do TV2 cung cấp.
 
 | TC ID             | AC ID           | Loại        | Kịch bản kiểm thử                                                    | Kết quả mong đợi                                                           | File Test                  | Trạng thái |
 | ----------------- | --------------- | ----------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------- | -------------------------- | ---------- |
-| TC-F05-04-01-01-1 | AC-F05-04-01-01 | Happy       | Lấy danh sách có phân trang, có cả thông báo của người khác trong DB | Trả đúng dữ liệu cá nhân, thứ tự, page, limit, total và unreadCount        | tests/notification.test.ts | Planned    |
-| TC-F05-04-01-02-1 | AC-F05-04-01-02 | Happy       | Lọc unreadOnly=true, chuyển trang và đối chiếu số chưa đọc           | Items và total chỉ tính chưa đọc, unreadCount không bị giới hạn theo trang | tests/notification.test.ts | Planned    |
-| TC-F05-04-01-03-1 | AC-F05-04-01-03 | Happy       | Đánh dấu thông báo của mình đã đọc, sau đó gọi lại                   | Cả hai lần trả 200, isRead=true                                            | tests/notification.test.ts | Planned    |
-| TC-F05-04-01-03-2 | AC-F05-04-01-03 | Security    | Đánh dấu thông báo của người khác và ID không tồn tại                | Trả 403 và 404 tương ứng, dữ liệu giữ nguyên                               | tests/notification.test.ts | Planned    |
-| TC-F05-04-01-04-1 | AC-F05-04-01-04 | Happy       | Đánh dấu tất cả đã đọc, sau đó gọi lại                               | Chỉ cập nhật thông báo của phiên, updatedCount đúng, lần sau bằng 0        | tests/notification.test.ts | Planned    |
-| TC-F05-04-01-05-1 | AC-F05-04-01-05 | Security    | Guest và tài khoản LOCKED gọi cả ba API                              | Trả 401 hoặc 403 tương ứng, không cập nhật thông báo                       | tests/notification.test.ts | Planned    |
-| TC-F05-04-01-06-1 | AC-F05-04-01-06 | Integration | Gửi yêu cầu mua hợp lệ và thử gửi trùng                              | Tạo đúng thông báo cho seller khi thành công, gửi trùng không tạo thêm     | tests/purchase.test.ts     | Planned    |
-| TC-F05-04-01-07-1 | AC-F05-04-01-07 | Integration | Hủy yêu cầu PENDING rồi thử hủy lại                                  | Tạo đúng thông báo hủy cho seller, lần hủy bị từ chối không tạo thêm       | tests/purchase.test.ts     | Planned    |
-| TC-F05-04-01-08-1 | AC-F05-04-01-08 | Negative    | Tạo thông báo thất bại trong transaction tạo yêu cầu                 | PurchaseRequest mới không được lưu                                         | tests/purchase.test.ts     | Planned    |
-| TC-F05-04-01-08-2 | AC-F05-04-01-08 | Negative    | Tạo thông báo thất bại trong transaction hủy yêu cầu                 | Yêu cầu giữ trạng thái PENDING                                             | tests/purchase.test.ts     | Planned    |
+| `TC-F05-04-01-01-1` | `AC-F05-04-01-01` | Happy       | Lấy danh sách có phân trang, có cả thông báo của người khác trong DB | Trả đúng dữ liệu cá nhân, thứ tự, page, limit, total và unreadCount        | `tests/notification.test.ts` | Pass    |
+| `TC-F05-04-01-02-1` | `AC-F05-04-01-02` | Happy       | Lọc unreadOnly=true, chuyển trang và đối chiếu số chưa đọc           | Items và total chỉ tính chưa đọc, unreadCount không bị giới hạn theo trang | `tests/notification.test.ts` | Pass    |
+| `TC-F05-04-01-03-1` | `AC-F05-04-01-03` | Happy       | Đánh dấu thông báo của mình đã đọc, sau đó gọi lại                   | Cả hai lần trả 200, isRead=true                                            | `tests/notification.test.ts` | Pass    |
+| `TC-F05-04-01-03-2` | `AC-F05-04-01-03` | Security    | Đánh dấu thông báo của người khác và ID không tồn tại                | Trả 403 và 404 tương ứng, dữ liệu giữ nguyên                               | `tests/notification.test.ts` | Pass    |
+| `TC-F05-04-01-04-1` | `AC-F05-04-01-04` | Happy       | Đánh dấu tất cả đã đọc, sau đó gọi lại                               | Chỉ cập nhật thông báo của phiên, updatedCount đúng, lần sau bằng 0        | `tests/notification.test.ts` | Pass    |
+| `TC-F05-04-01-05-1` | `AC-F05-04-01-05` | Security    | Guest và tài khoản LOCKED gọi cả ba API                              | Trả 401 hoặc 403 tương ứng, không cập nhật thông báo                       | `tests/notification.test.ts` | Pass    |
+| `TC-F05-04-01-06-1` | `AC-F05-04-01-06` | Integration | Gửi yêu cầu mua hợp lệ và thử gửi trùng                              | Tạo đúng thông báo cho seller khi thành công, gửi trùng không tạo thêm     | `tests/purchase.test.ts` | Planned    |
+| `TC-F05-04-01-07-1` | `AC-F05-04-01-07` | Integration | Hủy yêu cầu PENDING rồi thử hủy lại                                  | Tạo đúng thông báo hủy cho seller, lần hủy bị từ chối không tạo thêm       | `tests/purchase.test.ts` | Planned    |
+| `TC-F05-04-01-08-1` | `AC-F05-04-01-08` | Negative    | Tạo thông báo thất bại trong transaction tạo yêu cầu                 | PurchaseRequest mới không được lưu                                         | `tests/purchase.test.ts` | Planned    |
+| `TC-F05-04-01-08-2` | `AC-F05-04-01-08` | Negative    | Tạo thông báo thất bại trong transaction hủy yêu cầu                 | Yêu cầu giữ trạng thái PENDING                                             | `tests/purchase.test.ts` | Planned    |
 
 ---
 
@@ -190,6 +190,8 @@ Thông báo được lưu trong model Notification do TV2 cung cấp.
 - Thông báo mua hàng dùng NOTIFICATION_TYPE từ src/lib/constants.ts.
 - createNotification được import từ src/lib/notifications.ts và nhận tx của transaction nghiệp vụ.
 - NotificationBell và Navbar do TV4 phụ trách.
+- unreadOnly chỉ nhận true hoặc false. Giá trị khác trả 400 VALIDATION_ERROR.
+- Phân trang dùng getPagination, chuẩn hóa page và limit luôn dương, từ chối page hoặc skip vượt giới hạn số nguyên an toàn bằng 400 VALIDATION_ERROR.
 
 ## 4. Bảng truy vết nhanh của chức năng
 

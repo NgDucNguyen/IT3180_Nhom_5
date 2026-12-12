@@ -41,10 +41,10 @@
 
 ### Phase 2 — API thông báo
 
-- [ ] **T012** Tạo src/features/notification/service.ts và errors.ts, triển khai danh sách cá nhân có phân trang, unreadOnly, unreadCount và select tường minh.
-- [ ] **T013** Tạo GET src/app/api/notifications/route.ts, xác thực bằng requireUser, mặc định page=1 và limit=10, trả đúng hợp đồng.
-- [ ] **T014** Tạo PATCH src/app/api/notifications/[id]/read/route.ts, kiểm tra tồn tại và quyền sở hữu, hỗ trợ gọi lại an toàn.
-- [ ] **T015** Tạo PATCH src/app/api/notifications/read-all/route.ts, chỉ cập nhật thông báo chưa đọc của người đang đăng nhập và trả updatedCount.
+- [x] **T012** Tạo src/features/notification/service.ts và errors.ts, triển khai danh sách cá nhân có phân trang, unreadOnly, unreadCount và select tường minh.
+- [x] **T013** Tạo GET src/app/api/notifications/route.ts, xác thực bằng requireUser, mặc định page=1 và limit=10, trả đúng hợp đồng.
+- [x] **T014** Tạo PATCH src/app/api/notifications/[id]/read/route.ts, kiểm tra tồn tại và quyền sở hữu, hỗ trợ gọi lại an toàn.
+- [x] **T015** Tạo PATCH src/app/api/notifications/read-all/route.ts, chỉ cập nhật thông báo chưa đọc của người đang đăng nhập và trả updatedCount.
 
 ### Phase 3 — Phát thông báo mua hàng
 
