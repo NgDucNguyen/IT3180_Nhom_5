@@ -1,0 +1,449 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { PriceText } from "@/components/ui/PriceText";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import {
+  MAX_COMPARE_ITEMS,
+  buildCompareHref,
+  type ComparisonSpecRow,
+} from "../compare";
+import {
+  clearCompareItems,
+  readCompareItems,
+  removeCompareItem,
+  writeCompareItems,
+} from "../compare-storage";
+
+export interface CompareClientListing {
+  id: string;
+  title: string;
+  price: number;
+  condition: string;
+  allowExchange: boolean;
+  exchangePreference: string | null;
+  image: string;
+  categoryName: string;
+  categorySlug: string;
+  brandName: string;
+  sellerName: string;
+  shopName: string | null;
+  shopSlug: string | null;
+  shopVerified: boolean;
+}
+
+export interface ComparePageClientProps {
+  listings: CompareClientListing[];
+  specRows: ComparisonSpecRow[];
+  hasQueryIds: boolean;
+  skippedCount: number;
+}
+
+/**
+ * ComparePageClient — Giao diện tương tác cho bảng so sánh cấu hình thiết bị (`/compare`).
+ * Hỗ trợ:
+ * - Tự khôi phục danh sách từ localStorage nếu truy cập `/compare` không kèm `?ids=`
+ * - Bật/tắt chế độ "Chỉ hiện thông số khác biệt"
+ * - Bỏ từng thiết bị hoặc xoá toàn bộ danh sách so sánh (đồng bộ cả URL và localStorage)
+ *
+ * Chủ sở hữu: TV4 (UI/UX Lead & Module Discovery).
+ */
+export function ComparePageClient({
+  listings,
+  specRows,
+  hasQueryIds,
+  skippedCount,
+}: ComparePageClientProps) {
+  const router = useRouter();
+  const [onlyDifferences, setOnlyDifferences] = useState(false);
+
+  // Nếu người dùng mở `/compare` trực tiếp không có `?ids=`, tự đọc danh sách từ localStorage
+  useEffect(() => {
+    if (hasQueryIds) {
+      // Đồng bộ lại localStorage theo các tin ACTIVE hợp lệ trên URL
+      if (listings.length > 0) {
+        writeCompareItems(
+          listings.map((item) => ({
+            id: item.id,
+            title: item.title,
+            price: item.price,
+            image: item.image,
+            categoryName: item.categoryName,
+          })),
+        );
+      }
+      return;
+    }
+
+    const stored = readCompareItems();
+    if (stored.length > 0) {
+      router.replace(buildCompareHref(stored.map((item) => item.id)));
+    }
+  }, [hasQueryIds, listings, router]);
+
+  function handleRemoveListing(id: string) {
+    removeCompareItem(id);
+    const remainingIds = listings
+      .filter((item) => item.id !== id)
+      .map((item) => item.id);
+    router.push(buildCompareHref(remainingIds));
+  }
+
+  function handleClearAll() {
+    clearCompareItems();
+    router.push("/compare");
+  }
+
+  const lowestPrice =
+    listings.length >= 2
+      ? Math.min(...listings.map((item) => item.price))
+      : null;
+
+  const diffCount = specRows.filter((row) => row.hasDifference).length;
+  const visibleSpecRows = onlyDifferences
+    ? specRows.filter((row) => row.hasDifference)
+    : specRows;
+
+  // Khi không có tin ACTIVE hợp lệ nào, chỉ giữ effect khôi phục localStorage và cảnh báo bỏ qua (nếu có)
+  if (listings.length === 0) {
+    if (skippedCount > 0) {
+      return (
+        <div
+          role="status"
+          className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900"
+        >
+          ⚠️ Đã bỏ qua {skippedCount} tin đăng không tồn tại hoặc không còn ở
+          trạng thái ACTIVE.
+        </div>
+      );
+    }
+    return null;
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Thanh trạng thái & bộ lọc hiển thị khác biệt */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+          <span className="rounded-lg bg-indigo-50 px-2.5 py-1 font-bold text-indigo-700">
+            Đang so sánh {listings.length}/{MAX_COMPARE_ITEMS} thiết bị
+          </span>
+          {listings.length >= 2 && (
+            <span>
+              Có <strong className="text-amber-700">{diffCount}</strong> /{" "}
+              <strong>{specRows.length}</strong> thông số khác nhau
+            </span>
+          )}
+          {skippedCount > 0 && (
+            <span className="rounded-lg bg-amber-50 px-2.5 py-1 font-medium text-amber-800">
+              Đã bỏ qua {skippedCount} tin không còn ở trạng thái ACTIVE
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          {listings.length >= 2 && specRows.length > 0 && (
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={onlyDifferences}
+                onChange={(e) => setOnlyDifferences(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              <span>Chỉ hiện thông số khác biệt</span>
+            </label>
+          )}
+
+          {listings.length < MAX_COMPARE_ITEMS && (
+            <Link
+              href="/listings"
+              className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100"
+            >
+              + Chọn thêm thiết bị
+            </Link>
+          )}
+
+          <button
+            type="button"
+            onClick={handleClearAll}
+            className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+          >
+            Xoá tất cả
+          </button>
+        </div>
+      </div>
+
+      {listings.length === 1 && (
+        <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-xs font-medium text-indigo-900">
+          💡 Bạn mới chọn <strong>1 thiết bị</strong>. Hãy chọn thêm 1–2 thiết bị
+          nữa từ trang{" "}
+          <Link href="/listings" className="font-bold underline">
+            Khám phá
+          </Link>{" "}
+          hoặc danh sách gợi ý bên dưới để so sánh sự khác biệt về cấu hình.
+        </div>
+      )}
+
+      {/* Bảng so sánh cạnh nhau */}
+      <div className="overflow-x-auto rounded-3xl border border-slate-200 bg-white shadow-xs">
+        <table className="w-full min-w-[640px] border-collapse text-left text-xs sm:text-sm">
+          <thead>
+            <tr className="border-b border-slate-200 bg-slate-50/80 align-top">
+              <th
+                scope="col"
+                className="w-44 p-4 text-xs font-bold uppercase tracking-wider text-slate-500 sm:w-52"
+              >
+                Tiêu chí so sánh
+              </th>
+              {listings.map((item) => (
+                <th
+                  key={item.id}
+                  scope="col"
+                  className="min-w-[220px] border-l border-slate-200 p-4 align-top"
+                >
+                  <div className="flex flex-col gap-3">
+                    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-slate-100">
+                      <Link href={`/listings/${item.id}`}>
+                        <img
+                          src={item.image}
+                          alt={item.title}
+                          className="h-full w-full object-cover transition hover:scale-105"
+                        />
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveListing(item.id)}
+                        aria-label={`Bỏ ${item.title} khỏi bảng so sánh`}
+                        className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-900/75 text-xs font-bold text-white backdrop-blur-xs transition hover:bg-rose-600"
+                      >
+                        ✕
+                      </button>
+                    </div>
+
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+                        <span>{item.categoryName}</span>
+                        <span>•</span>
+                        <span>{item.brandName}</span>
+                      </div>
+                      <Link
+                        href={`/listings/${item.id}`}
+                        className="mt-1 line-clamp-2 block text-sm font-extrabold text-slate-900 transition hover:text-indigo-600"
+                      >
+                        {item.title}
+                      </Link>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href={`/listings/${item.id}`}
+                        className="inline-flex flex-1 items-center justify-center rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-indigo-500"
+                      >
+                        Xem chi tiết →
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveListing(item.id)}
+                        className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                      >
+                        Bỏ chọn
+                      </button>
+                    </div>
+                  </div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+
+          <tbody className="divide-y divide-slate-200">
+            {/* Hàng: Giá bán */}
+            <tr className="bg-white">
+              <th
+                scope="row"
+                className="p-4 text-xs font-bold text-slate-700 sm:text-sm"
+              >
+                💰 Giá niêm yết
+              </th>
+              {listings.map((item) => {
+                const isBestPrice =
+                  lowestPrice !== null && item.price === lowestPrice;
+                return (
+                  <td
+                    key={`${item.id}-price`}
+                    className="border-l border-slate-200 p-4"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <PriceText amount={item.price} size="md" />
+                      {isBestPrice && (
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                          Giá tốt nhất
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                );
+              })}
+            </tr>
+
+            {/* Hàng: Tình trạng thiết bị */}
+            <tr className="bg-slate-50/50">
+              <th
+                scope="row"
+                className="p-4 text-xs font-bold text-slate-700 sm:text-sm"
+              >
+                ✨ Tình trạng
+              </th>
+              {listings.map((item) => (
+                <td
+                  key={`${item.id}-condition`}
+                  className="border-l border-slate-200 p-4"
+                >
+                  <StatusBadge status={item.condition} entity="condition" />
+                </td>
+              ))}
+            </tr>
+
+            {/* Hàng: Hỗ trợ trao đổi */}
+            <tr className="bg-white">
+              <th
+                scope="row"
+                className="p-4 text-xs font-bold text-slate-700 sm:text-sm"
+              >
+                🔄 Hỗ trợ trao đổi
+              </th>
+              {listings.map((item) => (
+                <td
+                  key={`${item.id}-exchange`}
+                  className="border-l border-slate-200 p-4"
+                >
+                  {item.allowExchange ? (
+                    <div className="space-y-1">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-bold text-violet-700">
+                        ✓ Nhận trao đổi
+                      </span>
+                      {item.exchangePreference && (
+                        <p className="text-xs text-slate-600">
+                          {item.exchangePreference}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                      Chỉ bán thẳng
+                    </span>
+                  )}
+                </td>
+              ))}
+            </tr>
+
+            {/* Hàng: Cửa hàng / Người bán */}
+            <tr className="bg-slate-50/50">
+              <th
+                scope="row"
+                className="p-4 text-xs font-bold text-slate-700 sm:text-sm"
+              >
+                🏪 Shop / Người bán
+              </th>
+              {listings.map((item) => (
+                <td
+                  key={`${item.id}-seller`}
+                  className="border-l border-slate-200 p-4"
+                >
+                  {item.shopSlug && item.shopName ? (
+                    <div className="space-y-0.5">
+                      <Link
+                        href={`/shops/${item.shopSlug}`}
+                        className="inline-flex items-center gap-1 font-bold text-indigo-700 hover:underline"
+                      >
+                        <span>{item.shopName}</span>
+                        {item.shopVerified && (
+                          <span
+                            title="Shop uy tín đã xác minh"
+                            className="text-emerald-600"
+                          >
+                            ✓
+                          </span>
+                        )}
+                      </Link>
+                      <p className="text-[11px] text-slate-500">
+                        Chủ shop: {item.sellerName}
+                      </p>
+                    </div>
+                  ) : (
+                    <span className="font-semibold text-slate-800">
+                      {item.sellerName}
+                    </span>
+                  )}
+                </td>
+              ))}
+            </tr>
+
+            {/* Dải tiêu đề phần thông số kỹ thuật specsJson */}
+            <tr className="bg-slate-900 text-white">
+              <th
+                colSpan={listings.length + 1}
+                className="px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider"
+              >
+                ⚙️ Bảng so sánh thông số kỹ thuật (specsJson)
+              </th>
+            </tr>
+
+            {visibleSpecRows.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={listings.length + 1}
+                  className="p-6 text-center text-xs text-slate-500"
+                >
+                  {onlyDifferences
+                    ? "Các thiết bị đang chọn không có thông số kỹ thuật nào khác nhau."
+                    : "Các thiết bị này chưa có dữ liệu thông số kỹ thuật chi tiết."}
+                </td>
+              </tr>
+            ) : (
+              visibleSpecRows.map((row) => (
+                <tr
+                  key={row.key}
+                  className={
+                    row.hasDifference
+                      ? "bg-amber-50/70"
+                      : "bg-white hover:bg-slate-50/60"
+                  }
+                >
+                  <th
+                    scope="row"
+                    className="p-4 text-xs font-semibold text-slate-700 sm:text-sm"
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span>{row.label}</span>
+                      {row.hasDifference && (
+                        <span className="rounded bg-amber-200/80 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                          Khác biệt
+                        </span>
+                      )}
+                    </div>
+                  </th>
+                  {row.values.map((val, idx) => (
+                    <td
+                      key={`${row.key}-${listings[idx]?.id ?? idx}`}
+                      className={`border-l border-slate-200 p-4 font-medium ${
+                        val === null
+                          ? "text-slate-400"
+                          : row.hasDifference
+                            ? "font-semibold text-slate-900"
+                            : "text-slate-700"
+                      }`}
+                    >
+                      {val ?? "—"}
+                    </td>
+                  ))}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

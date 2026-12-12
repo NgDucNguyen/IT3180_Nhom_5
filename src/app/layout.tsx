@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Footer, Navbar } from "@/components/layout";
 import { AppSessionProvider } from "@/features/cart";
+import { CompareBar } from "@/features/discovery/components/CompareBar";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -25,6 +26,7 @@ export default function RootLayout({
           <Navbar />
           <div className="flex-1">{children}</div>
           <Footer />
+          <CompareBar />
         </AppSessionProvider>
       </body>
     </html>

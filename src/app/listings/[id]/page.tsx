@@ -7,11 +7,13 @@ import {
   StatusBadge,
 } from "@/components/ui";
 import {
+  CompareToggleButton,
   ListingActionSlots,
   ListingImageGallery,
   formatSpecLabel,
   getListingDetailById,
 } from "@/features/discovery";
+import { LISTING_STATUS } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
 
@@ -219,6 +221,23 @@ export default async function ListingDetailPage({
                 </span>
                 <PriceText amount={listing.price} size="xl" />
               </div>
+
+              {/* Nút thêm vào bảng so sánh cấu hình (chỉ bật cho tin ACTIVE) */}
+              {listing.status === LISTING_STATUS.ACTIVE && (
+                <div className="mt-3">
+                  <CompareToggleButton
+                    listing={{
+                      id: listing.id,
+                      title: listing.title,
+                      price: listing.price,
+                      image:
+                        listing.images[0] ?? "/images/placeholder-device.svg",
+                      categoryName: listing.category.name,
+                    }}
+                    variant="detail"
+                  />
+                </div>
+              )}
 
               {/* Thông tin mong muốn trao đổi (nếu allowExchange = true) */}
               {listing.allowExchange && (

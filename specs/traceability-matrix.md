@@ -7,12 +7,12 @@
 | Chỉ số | Giá trị |
 |---|---|
 | Tổng số Chức năng (Feature) | **8** |
-| Tổng số Use Case (UC) | **30** |
-| Tổng số User Story (US) | **36** |
-| Tổng số Acceptance Criteria (AC) | **80** |
-| Tổng số Test Case (TC) | **119** |
-| Độ phủ AC → TC trong Spec | **80/80 (100%)** |
-| Mã TC đã gắn trực tiếp trong Vitest | **119/119 (100%)** |
+| Tổng số Use Case (UC) | **32** |
+| Tổng số User Story (US) | **38** |
+| Tổng số Acceptance Criteria (AC) | **85** |
+| Tổng số Test Case (TC) | **124** |
+| Độ phủ AC → TC trong Spec | **85/85 (100%)** |
+| Mã TC đã gắn trực tiếp trong Vitest | **124/124 (100%)** |
 
 ## 2. Thống kê theo từng Chức năng
 
@@ -21,7 +21,7 @@
 | `F01` | Xác thực & Hồ sơ người dùng | TV1 (PM / Scrum Master — Auth Owner) | 4 | 5 | 13 | 14 | 14/14 | [001-auth/spec.md](001-auth/spec.md) |
 | `F02` | Nền tảng, Danh mục & Thương hiệu | TV2 (System / DB Architect — Base Setup & Catalog Owner) | 5 | 6 | 12 | 12 | 12/12 | [002-catalog/spec.md](002-catalog/spec.md) |
 | `F03` | Đăng tin & Quản lý tin bán | TV3 (BA Lead — Listing Owner) | 4 | 4 | 12 | 29 | 29/29 | [003-listing/spec.md](003-listing/spec.md) |
-| `F04` | Khám phá, Tìm kiếm, Lọc & UI Kit | TV4 (UI/UX Lead — Discovery & Shared UI Owner) | 4 | 4 | 8 | 8 | 8/8 | [004-discovery/spec.md](004-discovery/spec.md) |
+| `F04` | Khám phá, Tìm kiếm, Lọc & UI Kit | TV4 (UI/UX Lead — Discovery & Shared UI Owner) | 6 | 6 | 13 | 13 | 13/13 | [004-discovery/spec.md](004-discovery/spec.md) |
 | `F05` | Yêu cầu mua (Phía người mua) | TV5 (Workflow Analyst — Purchase Request Owner) | 3 | 3 | 7 | 9 | 9/9 | [005-purchase/spec.md](005-purchase/spec.md) |
 | `F06` | Xử lý đơn mua & Lịch sử giao dịch | TV6 (Workflow Analyst — Transaction Owner) | 3 | 5 | 10 | 22 | 22/22 | [006-transaction/spec.md](006-transaction/spec.md) |
 | `F07` | Đề nghị Trao đổi thiết bị | TV7 (BA/Designer — Exchange Owner) | 3 | 5 | 9 | 14 | 14/14 | [007-exchange/spec.md](007-exchange/spec.md) |
@@ -86,14 +86,19 @@
 | `F03` | `UC-F03-04` | `US-F03-04-01` | `AC-F03-04-01-01` | `TC-F03-04-01-01-1` | Happy | Ẩn tin `ACTIVE` thành `HIDDEN` và bỏ ẩn `HIDDEN` thành `ACTIVE` | `tests/listing.test.ts` | `tests/listing.test.ts:335` | Pass |
 | `F03` | `UC-F03-04` | `US-F03-04-01` | `AC-F03-04-01-02` | `TC-F03-04-01-02-1` | Negative | Thử ẩn tin `SOLD`/`EXCHANGED`/`PENDING` hoặc sai chủ tin | `tests/listing.test.ts` | `tests/listing.test.ts:347` | Pass |
 | `F03` | `UC-F03-04` | `US-F03-04-01` | `AC-F03-04-01-02` | `TC-F03-04-01-02-2` | Security | User khác ẩn tin ACTIVE/HIDDEN | `tests/listing.test.ts` | `tests/listing.test.ts:178` | Pass |
-| `F04` | `UC-F04-01` | `US-F04-01-01` | `AC-F04-01-01-01` | `TC-F04-01-01-01-1` | Happy | Gọi `getHomeDiscoveryData()` trên dữ liệu seed | `tests/discovery.test.ts` | `tests/discovery.test.ts:142` | Pass |
-| `F04` | `UC-F04-02` | `US-F04-02-01` | `AC-F04-02-01-01` | `TC-F04-02-01-01-1` | Happy | Lọc `/listings?category=dien-thoai&allowExchange=true` | `tests/discovery.test.ts` | `tests/discovery.test.ts:155` | Pass |
-| `F04` | `UC-F04-02` | `US-F04-02-01` | `AC-F04-02-01-02` | `TC-F04-02-01-02-1` | Edge | Truyền `minPrice=30000000&maxPrice=10000000` và `sort=invalid` | `tests/discovery.test.ts` | `tests/discovery.test.ts:97` | Pass |
-| `F04` | `UC-F04-03` | `US-F04-03-01` | `AC-F04-03-01-01` | `TC-F04-03-01-01-1` | Happy | Lấy chi tiết tin `ACTIVE` (`listing-01`) | `tests/discovery.test.ts` | `tests/discovery.test.ts:198` | Pass |
-| `F04` | `UC-F04-03` | `US-F04-03-01` | `AC-F04-03-01-02` | `TC-F04-03-01-02-1` | Negative | Lấy chi tiết tin `PENDING` (`listing-10`) hoặc ID giả | `tests/discovery.test.ts` | `tests/discovery.test.ts:209` | Pass |
-| `F04` | `UC-F04-03` | `US-F04-03-01` | `AC-F04-03-01-03` | `TC-F04-03-01-03-1` | Edge | Parse `specsJson` / `imagesJson` lỗi cú pháp JSON | `tests/discovery.test.ts` | `tests/discovery.test.ts:87` | Pass |
+| `F04` | `UC-F04-01` | `US-F04-01-01` | `AC-F04-01-01-01` | `TC-F04-01-01-01-1` | Happy | Gọi `getHomeDiscoveryData()` trên dữ liệu seed | `tests/discovery.test.ts` | `tests/discovery.test.ts:152` | Pass |
+| `F04` | `UC-F04-02` | `US-F04-02-01` | `AC-F04-02-01-01` | `TC-F04-02-01-01-1` | Happy | Lọc `/listings?category=dien-thoai&allowExchange=true` | `tests/discovery.test.ts` | `tests/discovery.test.ts:165` | Pass |
+| `F04` | `UC-F04-02` | `US-F04-02-01` | `AC-F04-02-01-02` | `TC-F04-02-01-02-1` | Edge | Truyền `minPrice=30000000&maxPrice=10000000` và `sort=invalid` | `tests/discovery.test.ts` | `tests/discovery.test.ts:107` | Pass |
+| `F04` | `UC-F04-03` | `US-F04-03-01` | `AC-F04-03-01-01` | `TC-F04-03-01-01-1` | Happy | Lấy chi tiết tin `ACTIVE` (`listing-01`) | `tests/discovery.test.ts` | `tests/discovery.test.ts:208` | Pass |
+| `F04` | `UC-F04-03` | `US-F04-03-01` | `AC-F04-03-01-02` | `TC-F04-03-01-02-1` | Negative | Lấy chi tiết tin `PENDING` (`listing-10`) hoặc ID giả | `tests/discovery.test.ts` | `tests/discovery.test.ts:219` | Pass |
+| `F04` | `UC-F04-03` | `US-F04-03-01` | `AC-F04-03-01-03` | `TC-F04-03-01-03-1` | Edge | Parse `specsJson` / `imagesJson` lỗi cú pháp JSON | `tests/discovery.test.ts` | `tests/discovery.test.ts:97` | Pass |
 | `F04` | `UC-F04-04` | `US-F04-04-01` | `AC-F04-04-01-01` | `TC-F04-04-01-01-1` | Happy | User thêm tin `ACTIVE` vào giỏ, xem danh sách và xóa khỏi giỏ | `tests/cart.test.ts` | `tests/cart.test.ts:213` | Pass |
 | `F04` | `UC-F04-04` | `US-F04-04-01` | `AC-F04-04-01-02` | `TC-F04-04-01-02-1` | Negative | Guest thêm vào giỏ hoặc truyền `listingId` không tồn tại | `tests/cart.test.ts` | `tests/cart.test.ts:162` | Pass |
+| `F04` | `UC-F04-05` | `US-F04-05-01` | `AC-F04-05-01-01` | `TC-F04-05-01-01-1` | Happy | So sánh 2–3 tin `ACTIVE` qua `getListingsForComparison` & `buildComparisonMatrix` | `tests/discovery.test.ts` | `tests/discovery.test.ts:229` | Pass |
+| `F04` | `UC-F04-05` | `US-F04-05-01` | `AC-F04-05-01-02` | `TC-F04-05-01-02-1` | Edge | Truyền > 3 ID, ID trùng, ID tin `PENDING` và ID không tồn tại | `tests/discovery.test.ts` | `tests/discovery.test.ts:267` | Pass |
+| `F04` | `UC-F04-05` | `US-F04-05-01` | `AC-F04-05-01-03` | `TC-F04-05-01-03-1` | Edge | Gọi `buildComparisonMatrix` với `specsJson` bị `null` hoặc lỗi cú pháp JSON | `tests/discovery.test.ts` | `tests/discovery.test.ts:293` | Pass |
+| `F04` | `UC-F04-06` | `US-F04-06-01` | `AC-F04-06-01-01` | `TC-F04-06-01-01-1` | Happy | Kiểm tra `resolveSafeNotificationLink` và `formatUnreadBadge` cho link nội bộ, link ngoài và mốc 0 / 5 / 120 | `tests/discovery.test.ts` | `tests/discovery.test.ts:310` | Pass |
+| `F04` | `UC-F04-06` | `US-F04-06-01` | `AC-F04-06-01-02` | `TC-F04-06-01-02-1` | Happy | Kiểm tra `getNextGalleryIndex` cho chuyển ảnh tiến/lùi vòng tròn trên mảng nhiều ảnh và 1 ảnh | `tests/discovery.test.ts` | `tests/discovery.test.ts:327` | Pass |
 | `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-01` | `TC-F05-01-01-01-1` | Happy | Gửi yêu cầu mua với `offeredPrice = 0` (đồng ý giá niêm yết) và với giá thương lượng dương | `tests/purchase.test.ts` | `tests/purchase.test.ts:105` | Pass |
 | `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-02` | `TC-F05-01-01-02-1` | Happy | Gửi yêu cầu mua mới sau khi yêu cầu trước đã `CANCELLED` hoặc `REJECTED` | `tests/purchase.test.ts` | `tests/purchase.test.ts:129` | Pass |
 | `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-02` | `TC-F05-01-01-02-2` | Negative | Gửi yêu cầu mua trùng khi đang có `PENDING` hoặc tin đang `IN_TRANSACTION`/`HIDDEN` | `tests/purchase.test.ts` | `tests/purchase.test.ts:141` | Pass |

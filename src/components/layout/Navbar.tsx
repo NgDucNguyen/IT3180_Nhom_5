@@ -7,6 +7,7 @@ import { useAppSession } from "@/features/cart";
 import { ROLES } from "@/lib/constants";
 import { Container } from "./Container";
 import { EladeLogo } from "./EladeLogo";
+import { NotificationBell } from "./NotificationBell";
 
 export interface NavItem {
   label: string;
@@ -17,6 +18,7 @@ export interface NavItem {
 
 export const MAIN_NAV_ITEMS: NavItem[] = [
   { label: "Khám phá", href: "/listings", owner: "TV4" },
+  { label: "So sánh", href: "/compare", owner: "TV4" },
   { label: "Cửa hàng", href: "/shops", owner: "TV4" },
   { label: "Kênh Người bán", href: "/seller/listings", owner: "TV3" },
   { label: "Yêu cầu mua", href: "/buyer/requests", owner: "TV5" },
@@ -223,6 +225,8 @@ export function Navbar() {
               </Link>
             )}
 
+            {!authLoading && user && <NotificationBell userId={user.id} />}
+
             {authLoading ? (
               <div
                 aria-hidden="true"
@@ -401,8 +405,12 @@ export function Navbar() {
             )}
           </div>
 
-          {/* Cụm Mobile: Giỏ hàng nhanh + nút mở menu */}
+          {/* Cụm Mobile: Giỏ hàng nhanh + Chuông thông báo + nút mở menu */}
           <div className="flex items-center gap-2 lg:hidden">
+            {!authLoading && user && (
+              <NotificationBell userId={user.id} compact />
+            )}
+
             {!isAdmin && (
               <Link
                 href="/cart"

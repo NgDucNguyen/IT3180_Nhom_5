@@ -187,3 +187,22 @@ export function serializeDiscoverySearchParams(
     sort: filters.sort && filters.sort !== "newest" ? filters.sort : undefined,
   };
 }
+
+/**
+ * Tính chỉ số ảnh kế tiếp hoặc trước đó theo vòng tròn (wrap-around) cho Gallery và Lightbox.
+ * Luôn trả về chỉ số hợp lệ trong `[0, total - 1]` (hoặc `0` nếu mảng chỉ có <= 1 ảnh).
+ */
+export function getNextGalleryIndex(
+  currentIndex: number,
+  total: number,
+  delta: -1 | 1,
+): number {
+  if (!Number.isFinite(total) || total <= 1) {
+    return 0;
+  }
+  const safeTotal = Math.floor(total);
+  const safeCurrent = Number.isFinite(currentIndex)
+    ? Math.floor(currentIndex)
+    : 0;
+  return (((safeCurrent + delta) % safeTotal) + safeTotal) % safeTotal;
+}

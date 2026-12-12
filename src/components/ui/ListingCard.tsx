@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { AddToCartButton } from "@/features/cart";
+import { CompareToggleButton } from "@/features/discovery/components/CompareToggleButton";
+import { LISTING_STATUS } from "@/lib/constants";
 import { PriceText } from "./PriceText";
 import { StatusBadge } from "./StatusBadge";
 
@@ -88,6 +90,8 @@ export function ListingCard({
   const imageList = resolveListingImages(listing.images, listing.imagesJson);
   const coverImage = imageList[0] ?? DEFAULT_DEVICE_IMAGE;
   const brandName = listing.brand?.name ?? "Phụ kiện / Đa hãng";
+  const canCompare =
+    !listing.status || listing.status === LISTING_STATUS.ACTIVE;
 
   return (
     <article
@@ -209,9 +213,38 @@ export function ListingCard({
                   </strong>
                 </span>
               )}
-              <AddToCartButton
-                listingId={listing.id}
-                sellerId={listing.seller.id}
+              <div className="flex shrink-0 items-center gap-1.5">
+                {canCompare && (
+                  <CompareToggleButton
+                    listing={{
+                      id: listing.id,
+                      title: listing.title,
+                      price: listing.price,
+                      image: coverImage,
+                      categoryName: listing.category.name,
+                    }}
+                    variant="card"
+                  />
+                )}
+                <AddToCartButton
+                  listingId={listing.id}
+                  sellerId={listing.seller.id}
+                  variant="card"
+                />
+              </div>
+            </div>
+          )}
+
+          {!listing.seller && canCompare && (
+            <div className="mt-2 flex justify-end">
+              <CompareToggleButton
+                listing={{
+                  id: listing.id,
+                  title: listing.title,
+                  price: listing.price,
+                  image: coverImage,
+                  categoryName: listing.category.name,
+                }}
                 variant="card"
               />
             </div>
