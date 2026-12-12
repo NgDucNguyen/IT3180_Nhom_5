@@ -7,10 +7,52 @@
 ## Checklist Sprint 2
 
 ### Phase 1 — Siết quy tắc sửa tin đang `HIDDEN` (`AC-F03-03-01-01`)
-- [ ] **T001** `[US-F03-03-01]` Cập nhật logic `PATCH /api/listings/[id]` trong `src/features/listing/service.ts`: khi nội dung tin đang `HIDDEN` thay đổi, đưa trạng thái về `PENDING` (chờ Admin duyệt lại, chống lách duyệt bằng ẩn → sửa → bỏ ẩn).
-- [ ] **T002** `[US-F03-03-01]` Cập nhật thông báo trên UI `src/app/seller/listings/` khi sửa tin `HIDDEN` báo rõ tin đã chuyển về "Chờ duyệt lại".
+- [X] **T001** `[US-F03-03-01]` Cập nhật logic `PATCH /api/listings/[id]` trong `src/features/listing/service.ts`: khi nội dung tin đang `HIDDEN` thay đổi, đưa trạng thái về `PENDING` (chờ Admin duyệt lại, chống lách duyệt bằng ẩn → sửa → bỏ ẩn).
+- [X] **T002** `[US-F03-03-01]` Cập nhật thông báo trên UI `src/app/seller/listings/` khi sửa tin `HIDDEN` báo rõ tin đã chuyển về "Chờ duyệt lại".
 
 ### Phase 2 — Kiểm thử & Truy vết (`AC` → `TC`)
-- [ ] **T003** `[TC-F03-03-01-01-2]` `[AC-F03-03-01-01]` Bổ sung test Vitest sửa nội dung tin `HIDDEN` → chuyển sang `PENDING` trong `tests/listing.test.ts`.
-- [ ] **T004** `[F03]` Gắn mã `TC-F03-... [AC-F03-...]` vào tên các `it(...)` trong `tests/listing.test.ts` khớp 100% với `specs/003-listing/spec.md`.
-- [ ] **T005** `[F03]` Đổi trạng thái `TC-F03-03-01-01-2` sang `Pass` trong `specs/003-listing/spec.md`, chạy `npm run check`, `npm run build` và `node scripts/trace-specs.mjs`.
+- [X] **T003** `[TC-F03-03-01-01-2]` `[AC-F03-03-01-01]` Bổ sung test Vitest sửa nội dung tin `HIDDEN` → chuyển sang `PENDING` trong `tests/listing.test.ts`.
+- [X] **T004** `[F03]` Gắn mã `TC-F03-... [AC-F03-...]` vào tên các `it(...)` trong `tests/listing.test.ts` khớp 100% với `specs/003-listing/spec.md`.
+- [X] **T005** `[F03]` Đổi trạng thái `TC-F03-03-01-01-2` sang `Pass` trong `specs/003-listing/spec.md`, chạy `npm run check`, `npm run build` và `node scripts/trace-specs.mjs`.
+
+## Kiểm chứng ngày 2026-12-08
+
+- F03: 81/81 biến thể Vitest pass, gồm 29 kịch bản TC liên kết với 12 AC.
+- Toàn bộ Vitest (`npm test`): 278/278 pass, 11 file test.
+- Browser Sprint 2 (đã chạy ngày 2026-12-07): pass trên desktop 1280px và mobile 390px; cảnh báo HIDDEN,
+  lưu không đổi, HIDDEN → PENDING, thông báo duyệt lại, chặn bỏ ẩn, alias và 4 ảnh
+  giữ local để đính kèm PR; PNG đã được ignore theo yêu cầu người dùng.
+- `npm run check`: Pass, không lỗi TypeScript; 278/278 test Vitest pass.
+- `npm run build`: Pass toàn bộ các bước biên dịch, TypeScript và sinh trang.
+- `node scripts/trace-specs.mjs`: pass, 8 feature / 77 AC / 116 TC, không AC thiếu TC.
+  F03: 29/29 TC đã gắn Vitest, 12/12 AC có TC; các TC F03 đều Pass.
+- Đã nhận bản sửa TV8 từ `main` trong commit `37506ee`: fixture dùng
+  `Object.values(CONDITION)[0]` thay cho tên hằng số không tồn tại. TV3 không sửa
+  `tests/report-admin.test.ts`.
+- T001–T005 đã hoàn tất; trạng thái Pass của TC và các kiểm tra toàn repository
+  đều dựa trên kết quả chạy thực tế sau khi cập nhật bản sửa TV8.
+- Không có `.specify/extensions.yml`, nên không có hook triển khai cần chạy.
+
+## Phase 3: Convergence — Hồ sơ báo cáo TV3
+
+Nguồn: DOC-F03-01–06 trong spec, phần TV3 trang 11–13 của PDF và quy chuẩn
+diagram do người dùng cung cấp. T001–T005 giữ nguyên kết quả Sprint 2.
+
+- [X] **T006** `[DOC-F03-01]` Chuẩn hóa 4 UC trong `docs/srs/module-tv3-listing.md` sang metadata và bảng luồng chính/ngoại lệ 3 cột; đối chiếu mã F03 và quyền SELLER theo code (partial).
+- [X] **T007** `[DOC-F03-02]` Hoàn thiện `docs/srs/overview.md` với actor hierarchy, 4 Use Case Diagram theo cụm PDF, glossary, include/extend có điều kiện và ranh giới hệ thống đúng (missing).
+- [X] **T008** `[DOC-F03-03]` Tổng hợp 34 US F01–F08 và 4 US-SHP-01–04 có AC/nguồn API thật trong `docs/srs/overview.md` (missing).
+- [X] **T009** `[DOC-F03-04]` Vẽ đủ Activity chia làn và Sequence cho UC-F03-01–04 trong SRS TV3, kiểm tra mô hình với route/hàm/state thật (partial).
+- [X] **T010** `[DOC-F03-05]` Đặc tả UI-LST-01–12 trong README feature và kiểm chứng bằng script browser TV3; lưu kết quả/ảnh local, không commit PNG (partial).
+- [X] **T011** `[DOC-F03-06]` Cập nhật mục lục `docs/srs/README.md`, nội dung báo cáo/đóng góp TV3, kiểm chứng Mermaid và chạy check/build/trace; ghi kết quả thật và bàn giao để người dùng tạo PR (partial).
+
+### Kiểm chứng Phase 3 — 2026-12-11
+
+- T006–T011 hoàn tất; bổ sung tài liệu trong vùng TV3 thay cho 3 đường dẫn ngoài vùng được PDF gợi ý.
+- 38 User Stories = 34 US gốc F01–F08 + 4 US Shop có AC và nguồn API thật.
+- 16 diagram = 4 UC tổng/cụm + 1 actor hierarchy + 1 UC F03 + 4 Activity + 4 Sequence + 1 State + 1 Class/Module.
+- Mermaid 10.9.5: 16/16 render Pass; 13 cạnh trạng thái Listing khớp LISTING_TRANSITIONS.
+- Browser UI-LST-01–12: 12/12 Pass trên bản build production local, Edge 158; desktop 1280px/mobile 390px; không pageerror/hydration error.
+- `npm run check`: Pass, 289/289 test trong 12 file (F03: 81/81).
+- `npm run build`: Pass. `node scripts/trace-specs.mjs`: Pass, 77 AC/116 TC, 116/116 TC gắn Vitest; không AC thiếu TC.
+- SVG, 6 ảnh UI và JSON kết quả giữ local tại `src/features/listing/evidence/final-report/`, được ignore.
+- Không sửa schema, dependency, code/test hoặc diagram thuộc owner khác. Người dùng tự tạo PR; không tạo PR hay release tag từ checklist.

@@ -3,21 +3,22 @@
 - **Feature ID**: `F03`
 - **Feature Folder**: `specs/003-listing/`
 - **Owner**: TV3 (BA Lead — Listing Owner)
-- **Status**: Implemented (Sprint 1)
+- **Status**: Implemented (Sprint 2 and final-report tasks T001-T011 complete; check/build/trace/UI/diagrams pass)
 - **Created**: 2026-11-30
+- **Updated**: 2026-12-11
 - **Legacy SRS**: `docs/srs/module-tv3-listing.md`
 
 ---
 
 ## 1. Mục tiêu & Phạm vi
 
-Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, tình trạng, thông số `specsJson`, ảnh `imagesJson`, tùy chọn nhận trao đổi), xem danh sách tin cá nhân theo mọi trạng thái, chỉnh sửa nội dung (kích hoạt duyệt lại nếu đang `ACTIVE`/`REJECTED`) và ẩn/bỏ ẩn tin đã duyệt.
+Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, tình trạng, thông số `specsJson`, ảnh `imagesJson`, tùy chọn nhận trao đổi), xem danh sách tin cá nhân theo mọi trạng thái, chỉnh sửa nội dung (kích hoạt duyệt lại nếu nội dung `ACTIVE`/`HIDDEN` thay đổi hoặc tin đang `REJECTED`) và ẩn/bỏ ẩn tin đã duyệt.
 
 ### Actors liên quan
 
 | Actor | Quyền & Tương tác |
 |---|---|
-| Registered User (ACTIVE) | Tạo tin mới, xem danh sách tin của mình, sửa/ẩn/bỏ ẩn tin thuộc sở hữu |
+| Registered User (ACTIVE) | Xem danh sách tin của mình, sửa/ẩn/bỏ ẩn tin thuộc sở hữu; tạo tin yêu cầu vai trò SELLER |
 | Guest / User LOCKED | Bị chặn (`401` / `403`) khi gọi API quản lý tin |
 
 ---
@@ -26,8 +27,8 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 
 ### UC-F03-01: Tạo tin đăng mới
 
-- **Actor**: Registered User (ACTIVE)
-- **Tiền điều kiện**: Đã đăng nhập; Category tồn tại; Brand (nếu có) tồn tại.
+- **Actor**: Chủ Shop (SELLER, tài khoản ACTIVE)
+- **Tiền điều kiện**: Đã đăng nhập với quyền SELLER; Category tồn tại; Brand (nếu có) tồn tại.
 - **Luồng chính**: Mở `/listings/create` → nhập thông tin thiết bị → `POST /api/listings` → server gán `sellerId` từ phiên, `status = PENDING` → trả `201`.
 - **Luồng ngoại lệ**: Chưa đăng nhập (`401`), bị khóa/khác origin (`403`), dữ liệu sai hoặc Category/Brand không tồn tại (`400`).
 
@@ -37,15 +38,22 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 
 **Acceptance Criteria (AC):**
 
-- **AC-F03-01-01-01**: **Given** người dùng đã đăng nhập và payload hợp lệ, **When** gửi `POST /api/listings`, **Then** trả `201` với `status = "PENDING"`, `sellerId` lấy từ phiên và bỏ qua mọi `status`/`sellerId` giả mạo từ client.
+- **AC-F03-01-01-01**: **Given** chủ Shop SELLER đã đăng nhập và payload hợp lệ, **When** gửi `POST /api/listings`, **Then** trả `201` với `status = "PENDING"`, `sellerId` lấy từ phiên và bỏ qua mọi `status`/`sellerId` giả mạo từ client.
 - **AC-F03-01-01-02**: **Given** giá ≤ 0 / số lẻ / vượt Prisma Int, tiêu đề/mô tả/condition/JSON sai, hoặc `categoryId`/`brandId` không tồn tại, **When** gửi `POST /api/listings`, **Then** trả `400 VALIDATION_ERROR` và không ghi vào DB.
+- **AC-F03-01-01-03**: **Given** request ghi đến từ origin khác, **When** gọi POST/PATCH của module F03, **Then** trả `403 FORBIDDEN` và không ghi dữ liệu. Đây là guard dùng chung cho các thao tác ghi tin.
 
 **Test Cases (TC) từ AC:**
 
 | TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
 |---|---|---|---|---|---|---|
-| `TC-F03-01-01-01-1` | `AC-F03-01-01-01` | Happy | Tạo tin hợp lệ (có kèm `status: "ACTIVE"` giả mạo) | Trả `201`, tin được lưu với `status === "PENDING"` và đúng `sellerId` của phiên | `tests/listing.test.ts` | Pass |
-| `TC-F03-01-01-02-1` | `AC-F03-01-01-02` | Negative | Tạo tin với giá âm/lẻ, title quá ngắn, hoặc `categoryId` không tồn tại | Trả `400 VALIDATION_ERROR`, không tạo bản ghi | `tests/listing.test.ts` | Pass |
+| `TC-F03-01-01-01-1` | `AC-F03-01-01-01` | Happy | Tạo tin hợp lệ, trim dữ liệu và kiểm tra response/DB | Trả `201/PENDING`, đúng chủ tin, không lộ mật khẩu | `tests/listing.test.ts` | Pass |
+| `TC-F03-01-01-01-2` | `AC-F03-01-01-01` | Security | Client giả mạo sellerId và status ACTIVE | Bỏ qua trường giả mạo, tin vẫn thuộc phiên và PENDING | `tests/listing.test.ts` | Pass |
+| `TC-F03-01-01-01-3` | `AC-F03-01-01-01` | Edge | Bỏ trống trường tùy chọn, tắt nhận trao đổi | Tạo thành công, trường tùy chọn và ghi chú trả null | `tests/listing.test.ts` | Pass |
+| `TC-F03-01-01-02-1` | `AC-F03-01-01-02` | Negative | Giá âm, bằng 0, số lẻ, vượt Int hoặc sai kiểu | Trả `400 VALIDATION_ERROR`, không tạo bản ghi | `tests/listing.test.ts` | Pass |
+| `TC-F03-01-01-02-2` | `AC-F03-01-01-02` | Negative | Title/description/condition/JSON sai hoặc catalog không tồn tại | Trả 400 và số bản ghi không đổi | `tests/listing.test.ts` | Pass |
+| `TC-F03-01-01-02-3` | `AC-F03-01-01-02` | Negative | Body null, mảng hoặc chuỗi | Trả 400 VALIDATION_ERROR | `tests/listing.test.ts` | Pass |
+| `TC-F03-01-01-02-4` | `AC-F03-01-01-02` | Negative | Body JSON hỏng | Trả 400 VALIDATION_ERROR | `tests/listing.test.ts` | Pass |
+| `TC-F03-01-01-03-1` | `AC-F03-01-01-03` | Security | Request tạo, sửa hoặc ẩn tin đến từ origin khác | Trả 403 FORBIDDEN | `tests/listing.test.ts` | Pass |
 
 ---
 
@@ -62,21 +70,28 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 **Acceptance Criteria (AC):**
 
 - **AC-F03-02-01-01**: **Given** người dùng đã đăng nhập có nhiều tin ở các trạng thái khác nhau, **When** gọi `GET /api/listings?mine=true`, **Then** trả `200` gồm đủ trạng thái của riêng user đó, sắp xếp mới nhất trước và đúng cấu trúc `{ items, page, limit, total }`.
-- **AC-F03-02-01-02**: **Given** Guest chưa đăng nhập hoặc user truyền `sellerId` của người khác, **When** gọi `GET /api/listings?mine=true`, **Then** trả `401` (Guest) hoặc `403` (sai chủ sở hữu).
+- **AC-F03-02-01-02**: **Given** Guest, phiên hỏng, tài khoản LOCKED hoặc user truyền `sellerId` của người khác, **When** gọi `GET /api/listings?mine=true`, **Then** trả `401` (thiếu/hỏng phiên) hoặc `403` (LOCKED/sai chủ sở hữu).
+- **AC-F03-02-01-03**: **Given** các tham số query cần chuẩn hóa hoặc không hợp lệ, **When** lấy tin cá nhân, **Then** page/limit bắt đầu từ 1, limit tối đa 100; thiếu `mine=true`, status sai hoặc page vượt giới hạn số an toàn trả `400 VALIDATION_ERROR`.
 
 **Test Cases (TC) từ AC:**
 
 | TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
 |---|---|---|---|---|---|---|
-| `TC-F03-02-01-01-1` | `AC-F03-02-01-01` | Happy | Lấy tin cá nhân kèm lọc `status` và phân trang | Trả `200`, đúng tin của phiên, đủ trạng thái, đúng thứ tự mới nhất | `tests/listing.test.ts` | Pass |
-| `TC-F03-02-01-02-1` | `AC-F03-02-01-02` | Security | Guest gọi `GET /api/listings?mine=true` hoặc user truyền `sellerId` người khác | Trả `401` hoặc `403` | `tests/listing.test.ts` | Pass |
+| `TC-F03-02-01-01-1` | `AC-F03-02-01-01` | Happy | Lấy đủ bảy trạng thái của phiên, mới nhất trước | Đúng items/page/limit/total, không lộ mật khẩu | `tests/listing.test.ts` | Pass |
+| `TC-F03-02-01-01-2` | `AC-F03-02-01-01` | Happy | Lọc status và chuyển trang | Không trùng tin giữa các trang, total và bộ lọc đúng | `tests/listing.test.ts` | Pass |
+| `TC-F03-02-01-01-3` | `AC-F03-02-01-01` | Edge | User chưa có tin | Trả items rỗng, total bằng 0 | `tests/listing.test.ts` | Pass |
+| `TC-F03-02-01-02-1` | `AC-F03-02-01-02` | Security | Guest/phiên hỏng đọc tin riêng; đồng thời kiểm tra guard tạo/sửa/ẩn | Trả 401 UNAUTHENTICATED | `tests/listing.test.ts` | Pass |
+| `TC-F03-02-01-02-2` | `AC-F03-02-01-02` | Security | Truyền sellerId khác phiên | Trả 403 FORBIDDEN | `tests/listing.test.ts` | Pass |
+| `TC-F03-02-01-02-3` | `AC-F03-02-01-02` | Security | Tài khoản có phiên bị khóa sau khi đăng nhập | GET và tạo tin đều trả 403 | `tests/listing.test.ts` | Pass |
+| `TC-F03-02-01-03-1` | `AC-F03-02-01-03` | Edge | Page âm, limit quá lớn hoặc số dương nhỏ hơn 1 | Page/limit chuẩn hóa từ 1, limit không vượt 100 | `tests/listing.test.ts` | Pass |
+| `TC-F03-02-01-03-2` | `AC-F03-02-01-03` | Negative | Mine/status/page không hợp lệ | Trả 400 VALIDATION_ERROR | `tests/listing.test.ts` | Pass |
 
 ---
 
 ### UC-F03-03: Chỉnh sửa tin đăng
 
 - **Actor**: Chủ tin (ACTIVE)
-- **Luồng chính**: Gửi `PATCH /api/listings/[id]` → kiểm tra ownership & `isListingEditable` → nếu tin `ACTIVE` có đổi nội dung hoặc đang `REJECTED` thì chuyển về `PENDING` → trả `200`.
+- **Luồng chính**: Gửi `PATCH /api/listings/[id]` → kiểm tra ownership & `isListingEditable` → nếu tin `ACTIVE`/`HIDDEN` có đổi nội dung hoặc đang `REJECTED` thì gọi `assertListingTransition` và chuyển về `PENDING` → trả `200`. UI cảnh báo trước khi sửa HIDDEN và báo "Chờ duyệt lại" sau khi lưu.
 - **Luồng ngoại lệ**: Sai chủ tin (`403`), không tồn tại (`404`), đang `IN_TRANSACTION`/`SOLD`/`EXCHANGED` hoặc xung đột đồng thời (`409`).
 
 #### US-F03-03-01: Cập nhật nội dung tin đăng và gửi duyệt lại (Priority: P1)
@@ -85,16 +100,25 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 
 **Acceptance Criteria (AC):**
 
-- **AC-F03-03-01-01**: **Given** chủ tin sửa nội dung tin đang `ACTIVE`, `HIDDEN` hoặc `REJECTED`, **When** gửi `PATCH /api/listings/[id]`, **Then** cập nhật thành công (`200`) và tự động chuyển trạng thái về `PENDING` (chờ Admin duyệt lại, tránh lách duyệt qua ẩn → sửa → bỏ ẩn).
+- **AC-F03-03-01-01**: **Given** chủ tin thay đổi nội dung tin `ACTIVE`/`HIDDEN` hoặc lưu lại tin `REJECTED`, **When** gửi `PATCH /api/listings/[id]`, **Then** cập nhật thành công (`200`) và chuyển về `PENDING` bằng helper TV2. Không được bỏ ẩn tin PENDING để lách duyệt; UI thông báo rõ "Chờ duyệt lại" khi sửa HIDDEN.
 - **AC-F03-03-01-02**: **Given** tin đang `IN_TRANSACTION`/`SOLD`/`EXCHANGED` hoặc người gọi không phải chủ tin, **When** gửi `PATCH /api/listings/[id]`, **Then** trả `409 CONFLICT` (trạng thái khóa/cuối) hoặc `403 FORBIDDEN` (sai chủ sở hữu).
+- **AC-F03-03-01-03**: **Given** PATCH hợp lệ chỉ chứa một phần nội dung hoặc lưu không đổi nội dung, **When** chủ tin lưu, **Then** giữ các trường không gửi, bỏ qua sellerId/status giả mạo, xóa exchangePreference nếu tắt nhận trao đổi; tin PENDING giữ PENDING, ACTIVE/HIDDEN không đổi nội dung giữ nguyên trạng thái.
+- **AC-F03-03-01-04**: **Given** PATCH rỗng/sai dữ liệu/tham chiếu catalog sai hoặc id không tồn tại, **When** gửi cập nhật, **Then** trả 400 VALIDATION_ERROR hoặc 404 NOT_FOUND và không ghi nội dung hay trạng thái mới.
 
 **Test Cases (TC) từ AC:**
 
 | TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
 |---|---|---|---|---|---|---|
 | `TC-F03-03-01-01-1` | `AC-F03-03-01-01` | Happy | Chủ tin sửa tiêu đề/giá của tin `ACTIVE` và tin `REJECTED` | Trả `200`, `status` chuyển về `PENDING` | `tests/listing.test.ts` | Pass |
-| `TC-F03-03-01-01-2` | `AC-F03-03-01-01` | Security/Rule | Chủ tin sửa nội dung tin đang `HIDDEN` (quy tắc chống lách duyệt Sprint 2) | Trả `200`, `status` chuyển về `PENDING` chờ duyệt lại | `tests/listing.test.ts` | Planned |
+| `TC-F03-03-01-01-2` | `AC-F03-03-01-01` | Security/Rule | Chủ tin sửa nội dung tin đang `HIDDEN` (quy tắc chống lách duyệt Sprint 2) | Trả `200`, `status` chuyển về `PENDING` chờ duyệt lại | `tests/listing.test.ts` | Pass |
+| `TC-F03-03-01-01-3` | `AC-F03-03-01-01` | Security/Rule | ACTIVE → ẩn → sửa HIDDEN → thử bỏ ẩn | Tin về PENDING, bỏ ẩn trả 409, nội dung mới chưa công khai | `tests/listing.test.ts` | Pass |
 | `TC-F03-03-01-02-1` | `AC-F03-03-01-02` | Negative | Sửa tin `IN_TRANSACTION`/`SOLD`/`EXCHANGED` hoặc user khác sửa tin | Trả `409 CONFLICT` hoặc `403 FORBIDDEN` | `tests/listing.test.ts` | Pass |
+| `TC-F03-03-01-02-2` | `AC-F03-03-01-02` | Security | User khác sửa tin ACTIVE/HIDDEN | Trả 403, nội dung và trạng thái cũ giữ nguyên | `tests/listing.test.ts` | Pass |
+| `TC-F03-03-01-03-1` | `AC-F03-03-01-03` | Happy | Sửa giá và bỏ thương hiệu trên tin PENDING | Chỉ cập nhật trường gửi, giữ PENDING và tiêu đề cũ | `tests/listing.test.ts` | Pass |
+| `TC-F03-03-01-03-2` | `AC-F03-03-01-03` | Security | Tắt trao đổi kèm sellerId/status giả mạo | Xóa ghi chú, giữ owner và trạng thái hợp lệ | `tests/listing.test.ts` | Pass |
+| `TC-F03-03-01-03-3` | `AC-F03-03-01-03` | Edge | Lưu không đổi nội dung ACTIVE/HIDDEN | Giữ trạng thái/updatedAt; HIDDEN vẫn có thể bỏ ẩn | `tests/listing.test.ts` | Pass |
+| `TC-F03-03-01-04-1` | `AC-F03-03-01-04` | Negative | PATCH rỗng hoặc sai dữ liệu trên ACTIVE/HIDDEN | Trả 400, nội dung và trạng thái không đổi | `tests/listing.test.ts` | Pass |
+| `TC-F03-03-01-04-2` | `AC-F03-03-01-04` | Negative | Sửa hoặc ẩn id không tồn tại | Trả 404 NOT_FOUND | `tests/listing.test.ts` | Pass |
 
 ---
 
@@ -118,6 +142,7 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 |---|---|---|---|---|---|---|
 | `TC-F03-04-01-01-1` | `AC-F03-04-01-01` | Happy | Ẩn tin `ACTIVE` thành `HIDDEN` và bỏ ẩn `HIDDEN` thành `ACTIVE` | Trả `200`, trạng thái đổi đúng | `tests/listing.test.ts` | Pass |
 | `TC-F03-04-01-02-1` | `AC-F03-04-01-02` | Negative | Thử ẩn tin `SOLD`/`EXCHANGED`/`PENDING` hoặc sai chủ tin | Trả `409 CONFLICT` hoặc `403 FORBIDDEN` | `tests/listing.test.ts` | Pass |
+| `TC-F03-04-01-02-2` | `AC-F03-04-01-02` | Security | User khác ẩn tin ACTIVE/HIDDEN | Trả 403, trạng thái cũ giữ nguyên | `tests/listing.test.ts` | Pass |
 
 ---
 
@@ -125,6 +150,9 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 
 - **API Endpoints**: `POST /api/listings`, `GET /api/listings?mine=true`, `PATCH /api/listings/[id]`, `PATCH /api/listings/[id]/hide`.
 - **UI Routes**: `/listings/create`, `/seller/listings`, `/my-listings`.
+- **Duyệt lại**: ACTIVE/HIDDEN chỉ về PENDING khi nội dung thực sự đổi sau chuẩn hóa; REJECTED có thể gửi duyệt lại. Lưu không đổi HIDDEN không làm mất quyền bỏ ẩn tin đã duyệt.
+- **Tính nguyên tử**: Giữ transaction và điều kiện id/sellerId/status/updatedAt khi ghi. Bỏ ẩn không được tự kích hoạt tin PENDING.
+- **Kiểm thử tham số hóa**: Một mã TC định danh một kịch bản; các dòng `it.each` chạy nhiều biến thể dữ liệu của cùng kịch bản. Mọi tên test đều mang TC và AC trong bảng tương ứng.
 
 ---
 
@@ -137,6 +165,31 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 | `F03` | `UC-F03-02` | `US-F03-02-01` | `AC-F03-02-01-01` | `TC-F03-02-01-01-1` | `src/app/api/listings/route.ts`, `src/features/listing/service.ts` | `tests/listing.test.ts` |
 | `F03` | `UC-F03-02` | `US-F03-02-01` | `AC-F03-02-01-02` | `TC-F03-02-01-02-1` | `src/app/api/listings/route.ts` | `tests/listing.test.ts` |
 | `F03` | `UC-F03-03` | `US-F03-03-01` | `AC-F03-03-01-01` | `TC-F03-03-01-01-1` | `src/app/api/listings/[id]/route.ts`, `src/features/listing/service.ts` | `tests/listing.test.ts` |
+| `F03` | `UC-F03-03` | `US-F03-03-01` | `AC-F03-03-01-01` | `TC-F03-03-01-01-2`, `TC-F03-03-01-01-3` | `src/features/listing/service.ts`, `src/features/listing/components/ListingForm.tsx`, `src/features/listing/components/SellerListings.tsx` | `tests/listing.test.ts`, `src/features/listing/browser-sprint2-check.mjs` |
 | `F03` | `UC-F03-03` | `US-F03-03-01` | `AC-F03-03-01-02` | `TC-F03-03-01-02-1` | `src/app/api/listings/[id]/route.ts` | `tests/listing.test.ts` |
 | `F03` | `UC-F03-04` | `US-F03-04-01` | `AC-F03-04-01-01` | `TC-F03-04-01-01-1` | `src/app/api/listings/[id]/hide/route.ts` | `tests/listing.test.ts` |
 | `F03` | `UC-F03-04` | `US-F03-04-01` | `AC-F03-04-01-02` | `TC-F03-04-01-02-1` | `src/app/api/listings/[id]/hide/route.ts` | `tests/listing.test.ts` |
+
+Các TC hồi quy bổ sung nằm trong bảng của từng Use Case phía trên. Vị trí test
+thực tế được sinh lại bằng `node scripts/trace-specs.mjs`; truy xuất riêng F03 bằng
+`node scripts/trace-specs.mjs --feature F03`.
+
+## 5. Hồ sơ hoàn thiện báo cáo — ngày 2026-12-11
+
+Nguồn đối chiếu: phần TV3 trong `to_complete_project.pdf` (trang 11–13) và
+`diagram-standards.md` do người dùng cung cấp. Đây là yêu cầu bổ sung tài liệu,
+không mở rộng nghiệp vụ, schema hoặc phân vùng ghi trong AGENTS.md.
+
+| Mã đầu ra | Nội dung và tiêu chí hoàn thành | Vị trí trong vùng TV3 |
+|---|---|---|
+| DOC-F03-01 | Bốn UC có metadata, luồng chính/ngoại lệ 3 cột, ánh xạ UC-LST cũ sang UC-F03; quyền tạo tin SELLER khớp code | `docs/srs/module-tv3-listing.md` |
+| DOC-F03-02 | Bốn Use Case Diagram tổng quan/cụm nghiệp vụ có Shop, Cart, include/extend đúng nghĩa; phân biệt vai trò USER/SELLER/ADMIN, Guest và actor trừu tượng; có glossary | `docs/srs/overview.md` |
+| DOC-F03-03 | Tổng hợp đúng 34 US F01–F08 hiện có, dẫn đến AC gốc; bổ sung 4 US-SHP-01–04 và tiêu chí chấp nhận dựa trên API Shop thật | `docs/srs/overview.md` |
+| DOC-F03-04 | Có Activity chia làn và Sequence luồng chính/nhánh lỗi cho từng UC F03, caption đánh số, guard; tên hàm/route và trạng thái đối chiếu nguồn thật | `docs/srs/module-tv3-listing.md` |
+| DOC-F03-05 | Đặc tả UI-LST-01–12 cho create/seller/my-listings, kiểm chứng trên browser bằng fixture riêng, có kết quả thật và bằng chứng local | `src/features/listing/README.md`, script/evidence trong `src/features/listing/` |
+| DOC-F03-06 | Mục lục SRS đủ 8 module, tóm tắt đóng góp TV3 và nội dung dùng cho báo cáo/PR; kiểm tra Mermaid và chạy check/build/trace sau hoàn thiện | `docs/srs/README.md`, `src/features/listing/README.md`, `specs/003-listing/tasks.md` |
+
+Các tên file ngoài vùng TV3 được đề xuất trong PDF (`docs/srs/user-stories.md`,
+`docs/diagrams/use-case-diagram.md`, `docs/testing/ui-listing.md`) được thay bằng
+các vị trí tương ứng ở bảng trên. Không sửa tài liệu/module của owner khác,
+không tự tạo PR hoặc gắn tag phát hành. PNG/SVG và kết quả QA sinh ra giữ local.

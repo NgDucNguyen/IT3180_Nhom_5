@@ -120,6 +120,11 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
           Thay đổi nội dung tin đang bán sẽ gửi tin về chờ duyệt lại.
         </p>
       )}
+      {listing?.status === LISTING_STATUS.HIDDEN && (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Thay đổi nội dung tin đã ẩn sẽ gửi tin về chờ duyệt lại. Tin chỉ có thể hiển thị công khai sau khi quản trị viên duyệt.
+        </p>
+      )}
       {listing?.status === LISTING_STATUS.REJECTED && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           Lưu thông tin để gửi tin bị từ chối về chờ duyệt lại.
