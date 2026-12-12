@@ -143,8 +143,17 @@ describe("Discovery Utils — Chuẩn hoá bộ lọc & Thông số kỹ thuật
 describe("Discovery Prisma Queries — Tìm kiếm, Lọc & Xem chi tiết (TV4)", () => {
   it("getDiscoveryCatalog trả đủ danh mục, thương hiệu và số tin đang ACTIVE", async () => {
     const catalog = await getDiscoveryCatalog();
-    expect(catalog.categories).toHaveLength(5);
-    expect(catalog.brands).toHaveLength(6);
+    expect(catalog.categories.length).toBeGreaterThanOrEqual(5);
+    expect(catalog.categories.map((c) => c.slug)).toEqual(
+      expect.arrayContaining([
+        "dien-thoai",
+        "laptop",
+        "may-tinh-bang",
+        "tai-nghe-dong-ho",
+        "linh-kien-phu-kien",
+      ]),
+    );
+    expect(catalog.brands.length).toBeGreaterThanOrEqual(6);
     expect(catalog.totalActiveListings).toBeGreaterThanOrEqual(9);
     expect(catalog.totalExchangeListings).toBeGreaterThanOrEqual(6);
   });

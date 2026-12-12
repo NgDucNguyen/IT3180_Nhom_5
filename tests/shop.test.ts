@@ -175,17 +175,26 @@ beforeAll(async () => {
 }, 20_000);
 
 afterAll(async () => {
-  await prisma.listing.deleteMany({ where: { sellerId: { in: userIds } } });
-  await prisma.shop.deleteMany({ where: { ownerId: { in: userIds } } });
-  await prisma.user.deleteMany({ where: { id: { in: userIds } } });
-  if (categoryId) {
-    await prisma.category.delete({
-      where: { id: categoryId },
-      select: { id: true },
+  try {
+    // Dọn AdminAuditLog và Notification trước khi xóa User để không vướng ràng buộc khóa ngoại
+    await prisma.adminAuditLog.deleteMany({
+      where: { adminId: { in: userIds } },
     });
+    await prisma.notification.deleteMany({
+      where: { userId: { in: userIds } },
+    });
+    await prisma.listing.deleteMany({ where: { sellerId: { in: userIds } } });
+    await prisma.shop.deleteMany({ where: { ownerId: { in: userIds } } });
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    if (categoryId) {
+      await prisma.category.deleteMany({
+        where: { id: categoryId },
+      });
+    }
+  } finally {
+    if (previousSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previousSecret;
   }
-  if (previousSecret === undefined) delete process.env.JWT_SECRET;
-  else process.env.JWT_SECRET = previousSecret;
 });
 
 describe("Shop Utils — slugifyShopName (TV4)", () => {
