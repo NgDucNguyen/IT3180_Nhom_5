@@ -3,9 +3,9 @@
 - **Feature ID**: `F05`
 - **Feature Folder**: `specs/005-purchase/`
 - **Owner**: TV5 (Workflow Analyst — Purchase Request Owner)
-- **Status**: Implemented — 9/9 TC Pass; check/build verified on isolated seeded DB
+- **Status**: Sprint 2 đã hoàn thành; Sprint 3 đã đặc tả UC-F05-04, chờ triển khai
 - **Created**: 2026-11-30
-- **Legacy SRS**: `docs/srs/module-tv5-purchase.md` (chưa tạo)
+- **Legacy SRS**: [SRS phân hệ mua hàng](../../docs/srs/module-tv5-purchase.md)
 
 ---
 
@@ -13,12 +13,20 @@
 
 Cho phép người mua gửi yêu cầu mua trên tin đăng đang `ACTIVE` (mua đúng giá niêm yết với `offeredPrice = 0` hoặc đề xuất mức giá thương lượng là số nguyên dương ≤ Prisma Int kèm lời nhắn), xem và lọc danh sách yêu cầu mua cá nhân có phân trang, và hủy yêu cầu khi còn ở trạng thái `PENDING`.
 
+Sprint 3 bổ sung quản lý thông báo cá nhân và phát thông báo cho người bán
+khi người mua gửi hoặc hủy yêu cầu mua. API thông báo phục vụ giao diện
+NotificationBell do TV4 triển khai.
+
+Người dùng đã đăng nhập được xem và đánh dấu thông báo của chính mình.
+Thông báo được lưu trong model Notification do TV2 cung cấp.
+
 ### Actors liên quan
 
-| Actor | Quyền & Tương tác |
-|---|---|
-| Registered User (ACTIVE — Người mua) | Gửi yêu cầu mua trên tin của người khác, xem/lọc danh sách yêu cầu của mình và hủy yêu cầu `PENDING` |
-| Guest / User LOCKED | Bị chặn (`401` / `403`) khi gọi mọi API yêu cầu mua |
+| Actor                                    | Quyền & Tương tác                                                                                    |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Registered User (ACTIVE — Người mua)     | Gửi yêu cầu mua trên tin của người khác, xem/lọc danh sách yêu cầu của mình và hủy yêu cầu `PENDING` |
+| Guest / User LOCKED                      | Bị chặn (`401` / `403`) khi gọi mọi API yêu cầu mua                                                  |
+| Registered User (ACTIVE — Chủ thông báo) | Xem danh sách thông báo cá nhân, lọc chưa đọc, đánh dấu đọc một hoặc tất cả thông báo của mình       |
 
 ---
 
@@ -48,13 +56,13 @@ Cho phép người mua gửi yêu cầu mua trên tin đăng đang `ACTIVE` (mua
 
 **Test Cases (TC) từ AC:**
 
-| TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
-|---|---|---|---|---|---|---|
-| `TC-F05-01-01-01-1` | `AC-F05-01-01-01` | Happy | Gửi yêu cầu mua với `offeredPrice = 0` (đồng ý giá niêm yết) và với giá thương lượng dương | Trả `201`, tạo `PurchaseRequest` `PENDING` đúng `buyerId` của phiên | `tests/purchase.test.ts` | Pass |
-| `TC-F05-01-01-02-1` | `AC-F05-01-01-02` | Happy | Gửi yêu cầu mua mới sau khi yêu cầu trước đã `CANCELLED` hoặc `REJECTED` | Trả `201`, tạo yêu cầu `PENDING` mới | `tests/purchase.test.ts` | Pass |
-| `TC-F05-01-01-02-2` | `AC-F05-01-01-02` | Negative | Gửi yêu cầu mua trùng khi đang có `PENDING` hoặc tin đang `IN_TRANSACTION`/`HIDDEN` | Trả `409 CONFLICT` | `tests/purchase.test.ts` | Pass |
-| `TC-F05-01-01-03-1` | `AC-F05-01-01-03` | Security | Người bán tự gửi yêu cầu mua tin của chính mình hoặc Guest gọi API | Trả `403 FORBIDDEN` (tự mua) / `401 UNAUTHENTICATED` (Guest) | `tests/purchase.test.ts` | Pass |
-| `TC-F05-01-01-03-2` | `AC-F05-01-01-03` | Negative | Gửi `offeredPrice < 0`, số thập phân, vượt Int hoặc `listingId` không tồn tại | Trả `400 VALIDATION_ERROR` hoặc `404 NOT_FOUND` | `tests/purchase.test.ts` | Pass |
+| TC ID               | AC ID             | Loại     | Kịch bản kiểm thử                                                                          | Kết quả mong đợi                                                    | File Test                | Trạng thái |
+| ------------------- | ----------------- | -------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- | ------------------------ | ---------- |
+| `TC-F05-01-01-01-1` | `AC-F05-01-01-01` | Happy    | Gửi yêu cầu mua với `offeredPrice = 0` (đồng ý giá niêm yết) và với giá thương lượng dương | Trả `201`, tạo `PurchaseRequest` `PENDING` đúng `buyerId` của phiên | `tests/purchase.test.ts` | Pass       |
+| `TC-F05-01-01-02-1` | `AC-F05-01-01-02` | Happy    | Gửi yêu cầu mua mới sau khi yêu cầu trước đã `CANCELLED` hoặc `REJECTED`                   | Trả `201`, tạo yêu cầu `PENDING` mới                                | `tests/purchase.test.ts` | Pass       |
+| `TC-F05-01-01-02-2` | `AC-F05-01-01-02` | Negative | Gửi yêu cầu mua trùng khi đang có `PENDING` hoặc tin đang `IN_TRANSACTION`/`HIDDEN`        | Trả `409 CONFLICT`                                                  | `tests/purchase.test.ts` | Pass       |
+| `TC-F05-01-01-03-1` | `AC-F05-01-01-03` | Security | Người bán tự gửi yêu cầu mua tin của chính mình hoặc Guest gọi API                         | Trả `403 FORBIDDEN` (tự mua) / `401 UNAUTHENTICATED` (Guest)        | `tests/purchase.test.ts` | Pass       |
+| `TC-F05-01-01-03-2` | `AC-F05-01-01-03` | Negative | Gửi `offeredPrice < 0`, số thập phân, vượt Int hoặc `listingId` không tồn tại              | Trả `400 VALIDATION_ERROR` hoặc `404 NOT_FOUND`                     | `tests/purchase.test.ts` | Pass       |
 
 ---
 
@@ -76,10 +84,10 @@ Cho phép người mua gửi yêu cầu mua trên tin đăng đang `ACTIVE` (mua
 
 **Test Cases (TC) từ AC:**
 
-| TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
-|---|---|---|---|---|---|---|
-| `TC-F05-02-01-01-1` | `AC-F05-02-01-01` | Happy | Lấy danh sách yêu cầu mua của tôi có lọc `status=PENDING` và phân trang `page=1&limit=20` | Trả `200`, đúng yêu cầu của phiên, có thông tin listing, không lộ `passwordHash` | `tests/purchase.test.ts` | Pass |
-| `TC-F05-02-01-02-1` | `AC-F05-02-01-02` | Negative | Guest gọi API hoặc truyền `status=INVALID` | Trả `401 UNAUTHENTICATED` hoặc `400 VALIDATION_ERROR` | `tests/purchase.test.ts` | Pass |
+| TC ID               | AC ID             | Loại     | Kịch bản kiểm thử                                                                         | Kết quả mong đợi                                                                 | File Test                | Trạng thái |
+| ------------------- | ----------------- | -------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------ | ---------- |
+| `TC-F05-02-01-01-1` | `AC-F05-02-01-01` | Happy    | Lấy danh sách yêu cầu mua của tôi có lọc `status=PENDING` và phân trang `page=1&limit=20` | Trả `200`, đúng yêu cầu của phiên, có thông tin listing, không lộ `passwordHash` | `tests/purchase.test.ts` | Pass       |
+| `TC-F05-02-01-02-1` | `AC-F05-02-01-02` | Negative | Guest gọi API hoặc truyền `status=INVALID`                                                | Trả `401 UNAUTHENTICATED` hoặc `400 VALIDATION_ERROR`                            | `tests/purchase.test.ts` | Pass       |
 
 ---
 
@@ -101,10 +109,56 @@ Cho phép người mua gửi yêu cầu mua trên tin đăng đang `ACTIVE` (mua
 
 **Test Cases (TC) từ AC:**
 
-| TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
-|---|---|---|---|---|---|---|
-| `TC-F05-03-01-01-1` | `AC-F05-03-01-01` | Happy | Chủ yêu cầu hủy `PurchaseRequest` đang `PENDING` | Trả `200`, `status === "CANCELLED"` | `tests/purchase.test.ts` | Pass |
-| `TC-F05-03-01-02-1` | `AC-F05-03-01-02` | Negative | Hủy yêu cầu đã `ACCEPTED` hoặc hủy yêu cầu của người khác | Trả `409 CONFLICT` hoặc `403 FORBIDDEN` | `tests/purchase.test.ts` | Pass |
+| TC ID               | AC ID             | Loại     | Kịch bản kiểm thử                                         | Kết quả mong đợi                        | File Test                | Trạng thái |
+| ------------------- | ----------------- | -------- | --------------------------------------------------------- | --------------------------------------- | ------------------------ | ---------- |
+| `TC-F05-03-01-01-1` | `AC-F05-03-01-01` | Happy    | Chủ yêu cầu hủy `PurchaseRequest` đang `PENDING`          | Trả `200`, `status === "CANCELLED"`     | `tests/purchase.test.ts` | Pass       |
+| `TC-F05-03-01-02-1` | `AC-F05-03-01-02` | Negative | Hủy yêu cầu đã `ACCEPTED` hoặc hủy yêu cầu của người khác | Trả `409 CONFLICT` hoặc `403 FORBIDDEN` | `tests/purchase.test.ts` | Pass       |
+
+---
+
+### UC-F05-04: Quản lý thông báo cá nhân và thông báo yêu cầu mua
+
+- **Actor**: Người dùng đã đăng nhập có tài khoản ACTIVE.
+- **Tiền điều kiện**: Nền tảng Wave 0 đã được đồng bộ, model Notification và helper createNotification đã sẵn sàng.
+- **Luồng chính**:
+  1. Người dùng mở danh sách thông báo thông qua giao diện NotificationBell của TV4.
+  2. Giao diện gọi GET /api/notifications với page, limit và unreadOnly.
+  3. Server lấy user.id từ phiên, truy vấn thông báo của người đó và đếm tổng thông báo chưa đọc.
+  4. Người dùng chọn một thông báo hoặc chọn đánh dấu tất cả đã đọc.
+  5. Giao diện gọi API PATCH tương ứng, server kiểm tra quyền và cập nhật isRead.
+  6. Khi người mua gửi hoặc hủy yêu cầu mua thành công, hệ thống tạo thông báo cho chủ tin trong cùng transaction nghiệp vụ.
+- **Luồng ngoại lệ**: Chưa đăng nhập trả 401, tài khoản bị khóa trả 403, đánh dấu thông báo của người khác trả 403, thông báo không tồn tại trả 404.
+- **Hậu điều kiện**: Chỉ thông báo thuộc người đang đăng nhập được cập nhật. Gửi hoặc hủy yêu cầu mua thành công tạo đúng thông báo cho chủ tin. Nếu transaction thất bại, các thay đổi trong transaction được hoàn tác.
+
+#### US-F05-04-01: Theo dõi thông báo cá nhân và thay đổi yêu cầu mua (Priority: P1)
+
+> Là người dùng đã đăng nhập, tôi muốn xem và quản lý trạng thái đã đọc của thông báo cá nhân. Khi là người bán, tôi muốn được thông báo về yêu cầu mua mới hoặc bị hủy để xử lý kịp thời.
+
+**Acceptance Criteria (AC):**
+
+- **AC-F05-04-01-01**: **Given** người dùng đã đăng nhập có nhiều thông báo, **When** gọi GET /api/notifications, **Then** trả 200 với items, unreadCount, page, limit và total. Items chỉ thuộc user hiện tại, sắp xếp mới nhất trước và chọn tường minh các trường id, type, title, message, link, isRead, createdAt. Phân trang mặc định page=1 và limit=10.
+- **AC-F05-04-01-02**: **Given** người dùng có cả thông báo đã đọc và chưa đọc, **When** gọi GET với unreadOnly=true, **Then** items và total chỉ tính thông báo chưa đọc. unreadCount luôn là tổng thông báo chưa đọc của người dùng, độc lập với trang hiện tại.
+- **AC-F05-04-01-03**: **Given** người dùng gọi PATCH /api/notifications/[id]/read, **When** thông báo thuộc người đó, **Then** cập nhật isRead=true và trả 200 với id, isRead. Gọi lại với thông báo đã đọc vẫn thành công. Nếu thuộc người khác trả 403, không tồn tại trả 404.
+- **AC-F05-04-01-04**: **Given** người dùng có thông báo chưa đọc, **When** gọi PATCH /api/notifications/read-all, **Then** chỉ cập nhật thông báo chưa đọc của người đó và trả 200 với updatedCount. Nếu không còn thông báo chưa đọc, updatedCount bằng 0.
+- **AC-F05-04-01-05**: **Given** khách chưa đăng nhập hoặc tài khoản bị khóa, **When** gọi bất kỳ API thông báo nào, **Then** trả 401 UNAUTHENTICATED hoặc 403 FORBIDDEN tương ứng và không thay đổi dữ liệu.
+- **AC-F05-04-01-06**: **Given** người mua gửi yêu cầu mua hợp lệ, **When** tạo PurchaseRequest thành công, **Then** tạo đúng một thông báo PURCHASE_REQUEST_RECEIVED cho sellerId của tin, link=/transactions, isRead=false. Thao tác gửi bị từ chối không tạo thông báo.
+- **AC-F05-04-01-07**: **Given** chủ yêu cầu hủy PurchaseRequest đang PENDING, **When** cập nhật CANCELLED thành công, **Then** tạo đúng một thông báo PURCHASE_REQUEST_CANCELLED cho sellerId của tin, link=/transactions, isRead=false. Hủy lại hoặc hủy không hợp lệ không tạo thêm thông báo.
+- **AC-F05-04-01-08**: **Given** thao tác tạo hoặc hủy yêu cầu mua đang chạy trong transaction, **When** tạo thông báo thất bại, **Then** transaction được hoàn tác, dữ liệu yêu cầu mua giữ trạng thái trước thao tác.
+
+**Test Cases (TC) từ AC:**
+
+| TC ID             | AC ID           | Loại        | Kịch bản kiểm thử                                                    | Kết quả mong đợi                                                           | File Test                  | Trạng thái |
+| ----------------- | --------------- | ----------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------- | -------------------------- | ---------- |
+| TC-F05-04-01-01-1 | AC-F05-04-01-01 | Happy       | Lấy danh sách có phân trang, có cả thông báo của người khác trong DB | Trả đúng dữ liệu cá nhân, thứ tự, page, limit, total và unreadCount        | tests/notification.test.ts | Planned    |
+| TC-F05-04-01-02-1 | AC-F05-04-01-02 | Happy       | Lọc unreadOnly=true, chuyển trang và đối chiếu số chưa đọc           | Items và total chỉ tính chưa đọc, unreadCount không bị giới hạn theo trang | tests/notification.test.ts | Planned    |
+| TC-F05-04-01-03-1 | AC-F05-04-01-03 | Happy       | Đánh dấu thông báo của mình đã đọc, sau đó gọi lại                   | Cả hai lần trả 200, isRead=true                                            | tests/notification.test.ts | Planned    |
+| TC-F05-04-01-03-2 | AC-F05-04-01-03 | Security    | Đánh dấu thông báo của người khác và ID không tồn tại                | Trả 403 và 404 tương ứng, dữ liệu giữ nguyên                               | tests/notification.test.ts | Planned    |
+| TC-F05-04-01-04-1 | AC-F05-04-01-04 | Happy       | Đánh dấu tất cả đã đọc, sau đó gọi lại                               | Chỉ cập nhật thông báo của phiên, updatedCount đúng, lần sau bằng 0        | tests/notification.test.ts | Planned    |
+| TC-F05-04-01-05-1 | AC-F05-04-01-05 | Security    | Guest và tài khoản LOCKED gọi cả ba API                              | Trả 401 hoặc 403 tương ứng, không cập nhật thông báo                       | tests/notification.test.ts | Planned    |
+| TC-F05-04-01-06-1 | AC-F05-04-01-06 | Integration | Gửi yêu cầu mua hợp lệ và thử gửi trùng                              | Tạo đúng thông báo cho seller khi thành công, gửi trùng không tạo thêm     | tests/purchase.test.ts     | Planned    |
+| TC-F05-04-01-07-1 | AC-F05-04-01-07 | Integration | Hủy yêu cầu PENDING rồi thử hủy lại                                  | Tạo đúng thông báo hủy cho seller, lần hủy bị từ chối không tạo thêm       | tests/purchase.test.ts     | Planned    |
+| TC-F05-04-01-08-1 | AC-F05-04-01-08 | Negative    | Tạo thông báo thất bại trong transaction tạo yêu cầu                 | PurchaseRequest mới không được lưu                                         | tests/purchase.test.ts     | Planned    |
+| TC-F05-04-01-08-2 | AC-F05-04-01-08 | Negative    | Tạo thông báo thất bại trong transaction hủy yêu cầu                 | Yêu cầu giữ trạng thái PENDING                                             | tests/purchase.test.ts     | Planned    |
 
 ---
 
@@ -121,14 +175,38 @@ Cho phép người mua gửi yêu cầu mua trên tin đăng đang `ACTIVE` (mua
 
 ---
 
+### Hợp đồng thông báo Sprint 3
+
+| API                                | Đầu vào                            | Kết quả thành công                                      |
+| ---------------------------------- | ---------------------------------- | ------------------------------------------------------- |
+| GET /api/notifications             | page=1, limit=10, unreadOnly=false | 200 với data gồm items, unreadCount, page, limit, total |
+| PATCH /api/notifications/[id]/read | id thông báo trên URL              | 200 với data gồm id và isRead=true                      |
+| PATCH /api/notifications/read-all  | Không yêu cầu body                 | 200 với data gồm updatedCount                           |
+
+- Cả ba API sử dụng requireUser và danh tính từ phiên đăng nhập.
+- PATCH kiểm tra same-origin trước khi cập nhật dữ liệu.
+- Các route dùng định dạng phản hồi chung của src/lib/api-response.ts.
+- Helper getPagination được dùng cho phân trang, API thông báo đặt mặc định limit=10 theo hợp đồng Sprint 3.
+- Thông báo mua hàng dùng NOTIFICATION_TYPE từ src/lib/constants.ts.
+- createNotification được import từ src/lib/notifications.ts và nhận tx của transaction nghiệp vụ.
+- NotificationBell và Navbar do TV4 phụ trách.
+
 ## 4. Bảng truy vết nhanh của chức năng
 
-| Feature | UC | US | AC | TC | File hiện thực | File kiểm thử |
-|---|---|---|---|---|---|---|
-| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-01` | `TC-F05-01-01-01-1` | `src/app/api/purchase-requests/route.ts` | `tests/purchase.test.ts` |
-| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-02` | `TC-F05-01-01-02-1`, `TC-F05-01-01-02-2` | `src/app/api/purchase-requests/route.ts` | `tests/purchase.test.ts` |
-| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-03` | `TC-F05-01-01-03-1`, `TC-F05-01-01-03-2` | `src/app/api/purchase-requests/route.ts` | `tests/purchase.test.ts` |
-| `F05` | `UC-F05-02` | `US-F05-02-01` | `AC-F05-02-01-01` | `TC-F05-02-01-01-1` | `src/app/api/purchase-requests/route.ts` | `tests/purchase.test.ts` |
-| `F05` | `UC-F05-02` | `US-F05-02-01` | `AC-F05-02-01-02` | `TC-F05-02-01-02-1` | `src/app/api/purchase-requests/route.ts` | `tests/purchase.test.ts` |
-| `F05` | `UC-F05-03` | `US-F05-03-01` | `AC-F05-03-01-01` | `TC-F05-03-01-01-1` | `src/app/api/purchase-requests/[id]/cancel/route.ts` | `tests/purchase.test.ts` |
-| `F05` | `UC-F05-03` | `US-F05-03-01` | `AC-F05-03-01-02` | `TC-F05-03-01-02-1` | `src/app/api/purchase-requests/[id]/cancel/route.ts` | `tests/purchase.test.ts` |
+| Feature | UC          | US             | AC                | TC                                       | File hiện thực                                       | File kiểm thử            |
+| ------- | ----------- | -------------- | ----------------- | ---------------------------------------- | ---------------------------------------------------- | ------------------------ |
+| `F05`   | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-01` | `TC-F05-01-01-01-1`                      | `src/app/api/purchase-requests/route.ts`             | `tests/purchase.test.ts` |
+| `F05`   | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-02` | `TC-F05-01-01-02-1`, `TC-F05-01-01-02-2` | `src/app/api/purchase-requests/route.ts`             | `tests/purchase.test.ts` |
+| `F05`   | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-03` | `TC-F05-01-01-03-1`, `TC-F05-01-01-03-2` | `src/app/api/purchase-requests/route.ts`             | `tests/purchase.test.ts` |
+| `F05`   | `UC-F05-02` | `US-F05-02-01` | `AC-F05-02-01-01` | `TC-F05-02-01-01-1`                      | `src/app/api/purchase-requests/route.ts`             | `tests/purchase.test.ts` |
+| `F05`   | `UC-F05-02` | `US-F05-02-01` | `AC-F05-02-01-02` | `TC-F05-02-01-02-1`                      | `src/app/api/purchase-requests/route.ts`             | `tests/purchase.test.ts` |
+| `F05`   | `UC-F05-03` | `US-F05-03-01` | `AC-F05-03-01-01` | `TC-F05-03-01-01-1`                      | `src/app/api/purchase-requests/[id]/cancel/route.ts` | `tests/purchase.test.ts` |
+| `F05`   | `UC-F05-03` | `US-F05-03-01` | `AC-F05-03-01-02` | `TC-F05-03-01-02-1`                      | `src/app/api/purchase-requests/[id]/cancel/route.ts` | `tests/purchase.test.ts` |
+| F05 | UC-F05-04 | US-F05-04-01 | AC-F05-04-01-01 | TC-F05-04-01-01-1 | src/app/api/notifications/route.ts | tests/notification.test.ts |
+| F05 | UC-F05-04 | US-F05-04-01 | AC-F05-04-01-02 | TC-F05-04-01-02-1 | src/app/api/notifications/route.ts | tests/notification.test.ts |
+| F05 | UC-F05-04 | US-F05-04-01 | AC-F05-04-01-03 | TC-F05-04-01-03-1, TC-F05-04-01-03-2 | src/app/api/notifications/[id]/read/route.ts | tests/notification.test.ts |
+| F05 | UC-F05-04 | US-F05-04-01 | AC-F05-04-01-04 | TC-F05-04-01-04-1 | src/app/api/notifications/read-all/route.ts | tests/notification.test.ts |
+| F05 | UC-F05-04 | US-F05-04-01 | AC-F05-04-01-05 | TC-F05-04-01-05-1 | `src/app/api/notifications/**` | tests/notification.test.ts |
+| F05 | UC-F05-04 | US-F05-04-01 | AC-F05-04-01-06 | TC-F05-04-01-06-1 | src/features/purchase/service.ts | tests/purchase.test.ts |
+| F05 | UC-F05-04 | US-F05-04-01 | AC-F05-04-01-07 | TC-F05-04-01-07-1 | src/features/purchase/service.ts | tests/purchase.test.ts |
+| F05 | UC-F05-04 | US-F05-04-01 | AC-F05-04-01-08 | TC-F05-04-01-08-1, TC-F05-04-01-08-2 | src/features/purchase/service.ts | tests/purchase.test.ts |
