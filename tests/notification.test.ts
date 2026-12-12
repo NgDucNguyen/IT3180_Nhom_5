@@ -1,0 +1,158 @@
+import { randomUUID } from "node:crypto";
+import { NextRequest } from "next/server";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { GET } from "@/app/api/notifications/route";
+import { PATCH as readOne } from "@/app/api/notifications/[id]/read/route";
+import { PATCH as readAll } from "@/app/api/notifications/read-all/route";
+import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
+import { NOTIFICATION_TYPE, ROLES, USER_STATUS } from "@/lib/constants";
+import { prisma } from "@/lib/prisma";
+
+const suffix = randomUUID();
+const previousSecret = process.env.JWT_SECRET;
+const userIds: string[] = [];
+let ownerId: string;
+let otherId: string;
+let lockedId: string;
+let firstId: string;
+let secondId: string;
+let readId: string;
+let foreignId: string;
+
+function request(method: string, path = "", userId: string | null = ownerId,
+  headers: Record<string, string> = {}) {
+  return new NextRequest(`http://localhost:3000/api/notifications${path}`, {
+    method,
+    headers: {
+      Origin: "http://localhost:3000",
+      ...(userId ? { Cookie: `${AUTH_COOKIE_NAME}=${createSessionToken(userId)}` } : {}),
+      ...headers,
+    },
+  });
+}
+
+function markOne(id: string, userId: string | null = ownerId, headers: Record<string, string> = {}) {
+  return readOne(request("PATCH", `/${id}/read`, userId, headers), { params: Promise.resolve({ id }) });
+}
+
+async function expectError(response: Response, status: number, code: string) {
+  expect(response.status).toBe(status);
+  expect(await response.json()).toMatchObject({ error: { code, message: expect.any(String) } });
+  expect(response.headers.get("cache-control")).toBe("no-store");
+}
+
+beforeAll(async () => {
+  process.env.JWT_SECRET = randomUUID() + randomUUID();
+  for (const label of ["owner", "other", "locked"]) {
+    const user = await prisma.user.create({
+      data: {
+        email: `tv5-notify-${label}-${suffix}@example.test`, fullName: `TV5 ${label}`,
+        passwordHash: "fixture-not-for-login", role: ROLES.USER,
+        status: label === "locked" ? USER_STATUS.LOCKED : USER_STATUS.ACTIVE,
+      }, select: { id: true },
+    });
+    userIds.push(user.id);
+  }
+  [ownerId, otherId, lockedId] = userIds;
+}, 20_000);
+
+beforeEach(async () => {
+  // Chỉ dọn dữ liệu của ba tài khoản fixture, giữ nguyên thông báo mẫu.
+  await prisma.notification.deleteMany({ where: { userId: { in: userIds } } });
+  const ids: string[] = [];
+  for (const [index, userId] of [ownerId, ownerId, ownerId, otherId].entries()) {
+    const item = await prisma.notification.create({
+      data: {
+        userId, type: NOTIFICATION_TYPE.PURCHASE_REQUEST_RECEIVED,
+        title: `Thông báo ${index}`, message: "Có yêu cầu mua mới", link: "/transactions",
+        isRead: index === 2, createdAt: new Date(Date.UTC(2026, 11, 12, 0, index)),
+      }, select: { id: true },
+    });
+    ids.push(item.id);
+  }
+  [firstId, secondId, readId, foreignId] = ids;
+});
+
+afterAll(async () => {
+  try {
+    await prisma.notification.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+  } finally {
+    if (previousSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previousSecret;
+  }
+});
+
+describe.sequential("F05 — API thông báo cá nhân Sprint 3", () => {
+  it("TC-F05-04-01-01-1 [AC-F05-04-01-01]: danh sách cá nhân, số đếm và phân trang", async () => {
+    const response = await GET(request("GET", `?userId=${otherId}`));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const { data } = await response.json();
+    expect(data).toMatchObject({ page: 1, limit: 10, total: 3, unreadCount: 2 });
+    expect(data.items.map((item: { id: string }) => item.id)).toEqual([readId, secondId, firstId]);
+    expect(Object.keys(data.items[0]).sort()).toEqual(["id", "type", "title", "message", "link", "isRead", "createdAt"].sort());
+    const page = await (await GET(request("GET", "?page=2&limit=2"))).json();
+    expect(page.data).toMatchObject({ page: 2, limit: 2, total: 3, unreadCount: 2 });
+    expect(page.data.items.map((item: { id: string }) => item.id)).toEqual([firstId]);
+    const empty = await (await GET(request("GET", "?page=3&limit=2"))).json();
+    expect(empty.data.items).toEqual([]);
+    const small = await (await GET(request("GET", "?page=0.5&limit=0.5"))).json();
+    expect(small.data).toMatchObject({ page: 1, limit: 10 });
+    await expectError(await GET(request("GET", "?page=1e30")), 400, "VALIDATION_ERROR");
+  });
+
+  it("TC-F05-04-01-02-1 [AC-F05-04-01-02]: chỉ chưa đọc, total và badge độc lập với trang", async () => {
+    const { data } = await (await GET(request("GET", "?unreadOnly=true&limit=1&page=2"))).json();
+    expect(data).toMatchObject({ page: 2, limit: 1, total: 2, unreadCount: 2 });
+    expect(data.items.map((item: { id: string }) => item.id)).toEqual([firstId]);
+    const all = await (await GET(request("GET", "?unreadOnly=false"))).json();
+    expect(all.data.total).toBe(3);
+    await expectError(await GET(request("GET", "?unreadOnly=invalid")), 400, "VALIDATION_ERROR");
+  });
+
+  it("TC-F05-04-01-03-1 [AC-F05-04-01-03]: đọc một tin và gọi lại an toàn", async () => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await markOne(firstId);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await response.json()).toEqual({ data: { id: firstId, isRead: true } });
+    }
+    expect(await prisma.notification.findUnique({ where: { id: firstId }, select: { isRead: true } }))
+      .toEqual({ isRead: true });
+    const { data } = await (await GET(request("GET"))).json();
+    expect(data.unreadCount).toBe(1);
+  });
+
+  it("TC-F05-04-01-03-2 [AC-F05-04-01-03]: sai chủ trả 403, thiếu tin trả 404", async () => {
+    await expectError(await markOne(foreignId), 403, "FORBIDDEN");
+    await expectError(await markOne(`missing-${suffix}`), 404, "NOT_FOUND");
+    expect(await prisma.notification.findUnique({ where: { id: foreignId }, select: { isRead: true } }))
+      .toEqual({ isRead: false });
+  });
+
+  it("TC-F05-04-01-04-1 [AC-F05-04-01-04]: đọc tất cả chỉ trong tài khoản hiện tại", async () => {
+    const response = await readAll(request("PATCH", "/read-all"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({ data: { updatedCount: 2 } });
+    expect(await (await readAll(request("PATCH", "/read-all"))).json()).toEqual({ data: { updatedCount: 0 } });
+    expect(await prisma.notification.count({ where: { userId: ownerId, isRead: false } })).toBe(0);
+    expect(await prisma.notification.findUnique({ where: { id: foreignId }, select: { isRead: true } }))
+      .toEqual({ isRead: false });
+    const { data } = await (await GET(request("GET", "?unreadOnly=true"))).json();
+    expect(data).toMatchObject({ items: [], unreadCount: 0, total: 0 });
+  });
+
+  it("TC-F05-04-01-05-1 [AC-F05-04-01-05]: chặn Guest, LOCKED và nguồn PATCH không hợp lệ", async () => {
+    for (const [userId, status, code] of [[null, 401, "UNAUTHENTICATED"], [lockedId, 403, "FORBIDDEN"]] as const) {
+      await expectError(await GET(request("GET", "", userId)), status, code);
+      await expectError(await markOne(firstId, userId), status, code);
+      await expectError(await readAll(request("PATCH", "/read-all", userId)), status, code);
+    }
+    const headers = { Origin: "https://other.example" };
+    await expectError(await markOne(firstId, ownerId, headers), 403, "FORBIDDEN");
+    await expectError(await readAll(request("PATCH", "/read-all", ownerId, headers)), 403, "FORBIDDEN");
+    expect(await prisma.notification.count({ where: { userId: ownerId, isRead: false } })).toBe(2);
+  });
+});
