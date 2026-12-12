@@ -3,7 +3,7 @@
 - **Feature ID**: `F08`
 - **Feature Folder**: `specs/008-admin-report/`
 - **Owner**: TV8 (QA / Test Lead — Report & Admin Owner)
-- **Status**: Implemented & Tested (11/11 TC Pass)
+- **Status**: Implemented & Tested (15/15 TC Pass)
 - **Created**: 2026-11-30
 - **Legacy SRS**: `docs/srs/module-tv8-admin-report.md`
 
@@ -11,14 +11,14 @@
 
 ## 1. Mục tiêu & Phạm vi
 
-Cho phép người dùng báo cáo tin đăng vi phạm (chống tự báo cáo & spam trùng `PENDING`) và cho phép Admin kiểm duyệt tin `PENDING`, xử lý báo cáo (`RESOLVED` có tùy chọn từ chối tin trong cùng transaction, hoặc `DISMISSED`), và khóa/mở khóa tài khoản `USER` thường. Toàn bộ API Admin bắt buộc bảo vệ bằng `requireAdmin` phía server.
+Cho phép người dùng báo cáo tin đăng vi phạm (chống tự báo cáo & spam trùng `PENDING`) và cho phép Admin kiểm duyệt tin `PENDING`, xử lý báo cáo (`RESOLVED` có tùy chọn từ chối tin trong cùng transaction, hoặc `DISMISSED`), khóa/mở khóa tài khoản `USER` thường, xem thống kê tổng quan toàn sàn, tra cứu nhật ký kiểm duyệt (`AdminAuditLog`) và chạy bộ kiểm thử E2E (`E2E-01`..`E2E-04`). Toàn bộ API Admin bắt buộc bảo vệ bằng `requireAdmin` phía server.
 
 ### Actors liên quan
 
 | Actor | Quyền & Tương tác |
 |---|---|
 | Registered User (ACTIVE) | Gửi báo cáo vi phạm lên tin của người khác |
-| Admin (ACTIVE) | Duyệt/từ chối tin `PENDING`, xử lý báo cáo vi phạm, khóa/mở khóa tài khoản `USER` |
+| Admin (ACTIVE) | Duyệt/từ chối tin `PENDING`, xử lý báo cáo vi phạm, khóa/mở khóa tài khoản `USER`, xác minh Shop, xem thống kê & nhật ký kiểm duyệt |
 
 ---
 
@@ -55,7 +55,7 @@ Cho phép người dùng báo cáo tin đăng vi phạm (chống tự báo cáo 
 ### UC-F08-02: Admin duyệt / từ chối tin đăng chờ duyệt
 
 - **Actor**: Admin (ACTIVE)
-- **Luồng chính**: Admin xem danh sách tin `PENDING` tại `/admin` → gọi API duyệt (`PENDING → ACTIVE`) hoặc từ chối (`PENDING → REJECTED`) qua `assertListingTransition`.
+- **Luồng chính**: Admin xem danh sách tin `PENDING` tại `/admin` → gọi API duyệt (`PENDING → ACTIVE`) hoặc từ chối (`PENDING → REJECTED`) qua `assertListingTransition`, ghi `AdminAuditLog` và gửi `Notification` cho chủ tin.
 - **Luồng ngoại lệ**: User thường (`403 FORBIDDEN`), tin không ở trạng thái `PENDING` (`409 CONFLICT`), không tìm thấy (`404`).
 
 #### US-F08-02-01: Kiểm duyệt tin đăng chờ duyệt (Priority: P1)
@@ -79,7 +79,7 @@ Cho phép người dùng báo cáo tin đăng vi phạm (chống tự báo cáo 
 ### UC-F08-03: Admin xử lý báo cáo vi phạm
 
 - **Actor**: Admin (ACTIVE)
-- **Luồng chính**: Admin xem danh sách báo cáo `PENDING` → cập nhật `RESOLVED` (có thể kèm `rejectListing: true` và `adminNote`) hoặc `DISMISSED` (giữ nguyên tin).
+- **Luồng chính**: Admin xem danh sách báo cáo `PENDING` → cập nhật `RESOLVED` (có thể kèm `rejectListing: true` và `adminNote`) hoặc `DISMISSED` (giữ nguyên tin), ghi `AdminAuditLog` trong cùng transaction.
 - **Luồng ngoại lệ**: User thường (`403`), báo cáo đã được xử lý (`409`), `rejectListing: true` nhưng tin đang `IN_TRANSACTION`/`SOLD`/`EXCHANGED` không thể chuyển `REJECTED` (`409`).
 
 #### US-F08-03-01: Xử lý báo cáo vi phạm kèm tùy chọn gỡ tin (Priority: P2)
@@ -104,7 +104,7 @@ Cho phép người dùng báo cáo tin đăng vi phạm (chống tự báo cáo 
 ### UC-F08-04: Admin khóa / mở khóa tài khoản người dùng
 
 - **Actor**: Admin (ACTIVE)
-- **Luồng chính**: Admin đổi trạng thái tài khoản `USER` giữa `ACTIVE` và `LOCKED`.
+- **Luồng chính**: Admin đổi trạng thái tài khoản `USER` giữa `ACTIVE` và `LOCKED`, ghi `AdminAuditLog` và gửi `Notification`.
 - **Luồng ngoại lệ**: User thường gọi API (`403`), Admin tự khóa chính mình (`400`/`403`), Admin khóa tài khoản có role `ADMIN` khác (`403`).
 
 #### US-F08-04-01: Khóa và mở khóa tài khoản người dùng vi phạm (Priority: P2)
@@ -125,9 +125,56 @@ Cho phép người dùng báo cáo tin đăng vi phạm (chống tự báo cáo 
 
 ---
 
+### UC-F08-05: Thống kê tổng quan & Nhật ký kiểm duyệt Admin
+
+- **Actor**: Admin (ACTIVE)
+- **Luồng chính**: Admin mở `/admin` xem các thẻ KPI và biểu đồ tỷ lệ trạng thái từ `GET /api/admin/stats`; mở tab **Nhật ký kiểm duyệt** gọi `GET /api/admin/audit-logs` để tra cứu lịch sử thao tác quản trị có lọc và phân trang.
+- **Luồng ngoại lệ**: Guest (`401 UNAUTHENTICATED`), tài khoản `USER` / `SELLER` (`403 FORBIDDEN`).
+
+#### US-F08-05-01: Xem thống kê toàn sàn & tra cứu nhật ký kiểm duyệt (Priority: P2)
+
+> Là **Admin**, tôi muốn xem số liệu thống kê theo trạng thái và nhật ký các thao tác kiểm duyệt để giám sát vận hành sàn minh bạch.
+
+**Acceptance Criteria (AC):**
+
+- **AC-F08-05-01-01**: **Given** Admin đã đăng nhập, **When** gọi `GET /api/admin/stats`, **Then** trả `200` gồm `listingsByStatus`, `transactionsByStatus`, `reportsByStatus`, `usersByStatus` và `shops` (`total`, `verified`).
+- **AC-F08-05-01-02**: **Given** Guest chưa đăng nhập hoặc tài khoản `USER` thường, **When** gọi `GET /api/admin/stats` hoặc `GET /api/admin/audit-logs`, **Then** trả `401 UNAUTHENTICATED` hoặc `403 FORBIDDEN` kèm `Cache-Control: no-store`.
+- **AC-F08-05-02-01**: **Given** Admin thực hiện thao tác kiểm duyệt (duyệt/từ chối tin, xử lý báo cáo, khóa/mở user, xác minh Shop), **When** truy vấn `GET /api/admin/audit-logs`, **Then** trả bản ghi `AdminAuditLog` tương ứng kèm thông tin `admin` (`id`, `email`, `fullName`) và không lộ `passwordHash`.
+
+**Test Cases (TC) từ AC:**
+
+| TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
+|---|---|---|---|---|---|---|
+| `TC-F08-05-01-01-1` | `AC-F08-05-01-01` | Happy | Admin lấy thống kê tổng quan từ `GET /api/admin/stats` đúng cấu trúc | Trả `200` đủ 5 nhóm số liệu | `tests/report-admin.test.ts` | Pass |
+| `TC-F08-05-01-02-1` | `AC-F08-05-01-02` | Security | Guest (`401`) và `USER` thường (`403`) bị chặn tại `/api/admin/stats` và `/api/admin/audit-logs` | Trả `401` / `403` kèm `Cache-Control: no-store` | `tests/report-admin.test.ts` | Pass |
+| `TC-F08-05-02-01-1` | `AC-F08-05-02-01` | Happy | Thao tác Admin tự động ghi `AdminAuditLog` và đọc được qua `GET /api/admin/audit-logs` | Trả đúng bản ghi, không chứa `passwordHash` | `tests/report-admin.test.ts` | Pass |
+
+---
+
+### UC-F08-06: Tự động hóa kiểm thử E2E (`E2E-01`..`E2E-04`)
+
+- **Actor**: QA / Test Lead (TV8)
+- **Luồng chính**: Chạy script `tests/e2e-sprint3.mjs` bằng driver trình duyệt ngoài (`PLAYWRIGHT_MODULE || "playwright-core"`) kiểm chứng phân quyền và luồng quản trị trên `/admin`.
+
+#### US-F08-06-01: Tự động hóa kịch bản E2E Sprint 3 không thêm dependency (Priority: P2)
+
+> Là **QA / Test Lead**, tôi muốn chạy kịch bản E2E tự động cho `E2E-01`..`E2E-04` mà không thêm package mới vào `package.json`.
+
+**Acceptance Criteria (AC):**
+
+- **AC-F08-06-01-01**: **Given** server đang chạy ở `BASE_URL`, **When** thực thi `node tests/e2e-sprint3.mjs`, **Then** kiểm tra thành công phân quyền `401`/`403`, JSON hợp lệ của `/api/admin/stats` và `/api/admin/audit-logs`, và mở tab **Nhật ký kiểm duyệt** trên `/admin`.
+
+**Test Cases (TC) từ AC:**
+
+| TC ID | AC ID | Loại | Kịch bản kiểm thử | Kết quả mong đợi | File Test | Trạng thái |
+|---|---|---|---|---|---|---|
+| `TC-F08-06-01-01-1` | `AC-F08-06-01-01` | E2E | Thực thi kịch bản E2E Sprint 3 kiểm tra phân quyền, thống kê và tab Nhật ký kiểm duyệt | In `[E2E-PASS]` và thoát mã `0` | `tests/e2e-sprint3.mjs` | Pass |
+
+---
+
 ## 3. Ràng buộc dữ liệu, Trạng thái & Hợp đồng API
 
-- **API Endpoints**: `POST /api/reports`, `GET/PATCH /api/admin/listings/**`, `GET/PATCH /api/admin/reports/**`, `GET/PATCH /api/admin/users/**`.
+- **API Endpoints**: `POST /api/reports`, `GET/PATCH /api/admin/listings/**`, `GET/PATCH /api/admin/reports/**`, `GET/PATCH /api/admin/users/**`, `PATCH /api/admin/shops/[id]/verify`, `GET /api/admin/stats`, `GET /api/admin/audit-logs`.
 - **UI Routes**: `/admin`, Action Slot `data-slot="tv8-report-action"` trên `/listings/[id]`.
 - **Security**: Mọi endpoint `/api/admin/**` bắt buộc gọi `requireAdmin(request)` từ `src/lib/auth.ts`; tuyệt đối không lộ `passwordHash`.
 
@@ -146,3 +193,7 @@ Cho phép người dùng báo cáo tin đăng vi phạm (chống tự báo cáo 
 | `F08` | `UC-F08-03` | `US-F08-03-01` | `AC-F08-03-01-02` | `TC-F08-03-01-02-1` | `src/app/api/admin/` | `tests/report-admin.test.ts` |
 | `F08` | `UC-F08-04` | `US-F08-04-01` | `AC-F08-04-01-01` | `TC-F08-04-01-01-1` | `src/app/api/admin/` | `tests/report-admin.test.ts` |
 | `F08` | `UC-F08-04` | `US-F08-04-01` | `AC-F08-04-01-02` | `TC-F08-04-01-02-1` | `src/app/api/admin/` | `tests/report-admin.test.ts` |
+| `F08` | `UC-F08-05` | `US-F08-05-01` | `AC-F08-05-01-01` | `TC-F08-05-01-01-1` | `src/app/api/admin/stats/route.ts` | `tests/report-admin.test.ts` |
+| `F08` | `UC-F08-05` | `US-F08-05-01` | `AC-F08-05-01-02` | `TC-F08-05-01-02-1` | `src/app/api/admin/audit-logs/route.ts` | `tests/report-admin.test.ts` |
+| `F08` | `UC-F08-05` | `US-F08-05-01` | `AC-F08-05-02-01` | `TC-F08-05-02-01-1` | `src/features/admin/service.ts` | `tests/report-admin.test.ts` |
+| `F08` | `UC-F08-06` | `US-F08-06-01` | `AC-F08-06-01-01` | `TC-F08-06-01-01-1` | `src/features/admin/components/AdminDashboard.tsx` | `tests/e2e-sprint3.mjs` |

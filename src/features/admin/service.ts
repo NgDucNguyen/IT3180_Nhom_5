@@ -1,16 +1,27 @@
 import type { Prisma } from "@prisma/client";
 import { AuthError } from "@/features/auth/errors";
+import { recordAdminAudit } from "@/lib/audit-log";
 import { fail, handleApiError, type ApiErrorCode } from "@/lib/api-response";
 import {
+  AUDIT_ACTION,
+  AUDIT_TARGET_TYPE,
   LISTING_STATUS,
+  NOTIFICATION_TYPE,
   REPORT_STATUS,
   ROLES,
+  TRANSACTION_STATUS,
   USER_STATUS,
+  type AuditAction,
+  type AuditTargetType,
   type ListingStatus,
   type ReportStatus,
   type UserStatus,
 } from "@/lib/constants";
-import { assertListingTransition, canTransitionListing } from "@/lib/listing-state";
+import {
+  assertListingTransition,
+  canTransitionListing,
+} from "@/lib/listing-state";
+import { createNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 
 export class AdminReportError extends Error {
@@ -93,7 +104,11 @@ export async function parseCreateReportInput(request: Request) {
   try {
     body = await request.json();
   } catch {
-    throw new AdminReportError("VALIDATION_ERROR", "Nội dung JSON không hợp lệ.", 400);
+    throw new AdminReportError(
+      "VALIDATION_ERROR",
+      "Nội dung JSON không hợp lệ.",
+      400,
+    );
   }
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw new AdminReportError("VALIDATION_ERROR", "Dữ liệu không hợp lệ.", 400);
@@ -113,11 +128,19 @@ export async function parseCreateReportInput(request: Request) {
   let description: string | null = null;
   if (input.description !== undefined && input.description !== null) {
     if (typeof input.description !== "string") {
-      throw new AdminReportError("VALIDATION_ERROR", "Mô tả báo cáo không hợp lệ.", 400);
+      throw new AdminReportError(
+        "VALIDATION_ERROR",
+        "Mô tả báo cáo không hợp lệ.",
+        400,
+      );
     }
     const trimmed = input.description.trim();
     if (trimmed.length > 1000) {
-      throw new AdminReportError("VALIDATION_ERROR", "Mô tả tối đa 1000 ký tự.", 400);
+      throw new AdminReportError(
+        "VALIDATION_ERROR",
+        "Mô tả tối đa 1000 ký tự.",
+        400,
+      );
     }
     description = trimmed || null;
   }
@@ -146,22 +169,25 @@ export async function listAdminListings(status?: ListingStatus) {
           id: true,
           fullName: true,
           email: true,
-          shop: { select: { id: true, name: true, slug: true, isVerified: true } },
+          shop: {
+            select: { id: true, name: true, slug: true, isVerified: true },
+          },
         },
       },
     },
   });
 }
 
-/** Admin duyệt (ACTIVE) hoặc từ chối (REJECTED) một tin đăng. */
+/** Admin duyệt (ACTIVE) hoặc từ chối (REJECTED) một tin đăng + ghi Audit Log & gửi thông báo. */
 export async function moderateListingByAdmin(
   listingId: string,
   action: "approve" | "reject",
+  adminId?: string,
 ) {
   return prisma.$transaction(async (tx) => {
     const listing = await tx.listing.findUnique({
       where: { id: listingId },
-      select: { id: true, status: true },
+      select: { id: true, title: true, sellerId: true, status: true },
     });
     if (!listing) {
       throw new AdminReportError("NOT_FOUND", "Không tìm thấy tin đăng.", 404);
@@ -179,11 +205,49 @@ export async function moderateListingByAdmin(
       );
     }
 
-    return tx.listing.update({
+    const updated = await tx.listing.update({
       where: { id: listingId },
       data: { status: targetStatus },
       select: { id: true, title: true, status: true },
     });
+
+    if (adminId) {
+      await recordAdminAudit(
+        {
+          adminId,
+          action:
+            action === "approve"
+              ? AUDIT_ACTION.APPROVE_LISTING
+              : AUDIT_ACTION.REJECT_LISTING,
+          targetType: AUDIT_TARGET_TYPE.LISTING,
+          targetId: listing.id,
+          metadata: { previousStatus: listing.status, nextStatus: targetStatus },
+        },
+        tx,
+      );
+    }
+
+    await createNotification(
+      {
+        userId: listing.sellerId,
+        type:
+          action === "approve"
+            ? NOTIFICATION_TYPE.LISTING_APPROVED
+            : NOTIFICATION_TYPE.LISTING_REJECTED,
+        title:
+          action === "approve"
+            ? "Tin đăng đã được duyệt"
+            : "Tin đăng bị từ chối",
+        message:
+          action === "approve"
+            ? `Tin "${listing.title}" đã hiển thị công khai trên sàn.`
+            : `Tin "${listing.title}" đã bị từ chối kiểm duyệt.`,
+        link: "/seller/listings",
+      },
+      tx,
+    );
+
+    return updated;
   });
 }
 
@@ -220,10 +284,15 @@ export async function listAdminReports(status?: ReportStatus) {
   });
 }
 
-/** Admin xử lý báo cáo (RESOLVED / DISMISSED) + tùy chọn gỡ tin vi phạm. */
+/** Admin xử lý báo cáo (RESOLVED / DISMISSED) + tùy chọn gỡ tin vi phạm + ghi Audit Log. */
 export async function resolveReportByAdmin(
   reportId: string,
-  input: { status: ReportStatus; adminNote: string | null; rejectListing?: boolean },
+  input: {
+    status: ReportStatus;
+    adminNote: string | null;
+    rejectListing?: boolean;
+  },
+  adminId?: string,
 ) {
   if (
     input.status !== REPORT_STATUS.RESOLVED &&
@@ -243,7 +312,7 @@ export async function resolveReportByAdmin(
         id: true,
         status: true,
         listingId: true,
-        listing: { select: { status: true } },
+        listing: { select: { status: true, title: true, sellerId: true } },
       },
     });
     if (!report) {
@@ -260,6 +329,7 @@ export async function resolveReportByAdmin(
     }
 
     // BUG-F08-02 (phần 2): Kiểm tra State Machine trước khi chuyển tin sang REJECTED
+    let listingRejected = false;
     if (input.rejectListing) {
       const currentListingStatus = report.listing.status as ListingStatus;
       if (!canTransitionListing(currentListingStatus, LISTING_STATUS.REJECTED)) {
@@ -273,9 +343,10 @@ export async function resolveReportByAdmin(
         where: { id: report.listingId },
         data: { status: LISTING_STATUS.REJECTED },
       });
+      listingRejected = true;
     }
 
-    return tx.report.update({
+    const updated = await tx.report.update({
       where: { id: reportId },
       data: {
         status: input.status,
@@ -283,6 +354,41 @@ export async function resolveReportByAdmin(
       },
       select: { id: true, status: true, adminNote: true, listingId: true },
     });
+
+    if (adminId) {
+      await recordAdminAudit(
+        {
+          adminId,
+          action:
+            input.status === REPORT_STATUS.RESOLVED
+              ? AUDIT_ACTION.RESOLVE_REPORT
+              : AUDIT_ACTION.DISMISS_REPORT,
+          targetType: AUDIT_TARGET_TYPE.REPORT,
+          targetId: report.id,
+          reason: input.adminNote,
+          metadata: {
+            listingId: report.listingId,
+            rejectListing: listingRejected,
+          },
+        },
+        tx,
+      );
+    }
+
+    if (listingRejected) {
+      await createNotification(
+        {
+          userId: report.listing.sellerId,
+          type: NOTIFICATION_TYPE.LISTING_REJECTED,
+          title: "Tin đăng bị gỡ do vi phạm",
+          message: `Tin "${report.listing.title}" đã bị gỡ sau khi xử lý báo cáo vi phạm.`,
+          link: "/seller/listings",
+        },
+        tx,
+      );
+    }
+
+    return updated;
   });
 }
 
@@ -314,7 +420,7 @@ export async function listAdminUsers() {
   });
 }
 
-/** Admin khóa hoặc mở khóa tài khoản User / Seller. */
+/** Admin khóa hoặc mở khóa tài khoản User / Seller + ghi Audit Log & gửi thông báo. */
 export async function updateUserStatusByAdmin(
   adminId: string,
   targetUserId: string,
@@ -324,7 +430,11 @@ export async function updateUserStatusByAdmin(
     nextStatus !== USER_STATUS.ACTIVE &&
     nextStatus !== USER_STATUS.LOCKED
   ) {
-    throw new AdminReportError("VALIDATION_ERROR", "Trạng thái không hợp lệ.", 400);
+    throw new AdminReportError(
+      "VALIDATION_ERROR",
+      "Trạng thái không hợp lệ.",
+      400,
+    );
   }
   if (adminId === targetUserId) {
     throw new AdminReportError(
@@ -334,44 +444,238 @@ export async function updateUserStatusByAdmin(
     );
   }
 
-  const target = await prisma.user.findUnique({
-    where: { id: targetUserId },
-    select: { id: true, role: true },
-  });
-  if (!target) {
-    throw new AdminReportError("NOT_FOUND", "Không tìm thấy người dùng.", 404);
-  }
-  if (target.role === ROLES.ADMIN) {
-    throw new AdminReportError(
-      "FORBIDDEN",
-      "Không được khóa tài khoản Quản trị viên khác.",
-      403,
-    );
-  }
+  return prisma.$transaction(async (tx) => {
+    const target = await tx.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true, role: true, status: true },
+    });
+    if (!target) {
+      throw new AdminReportError(
+        "NOT_FOUND",
+        "Không tìm thấy người dùng.",
+        404,
+      );
+    }
+    if (target.role === ROLES.ADMIN) {
+      throw new AdminReportError(
+        "FORBIDDEN",
+        "Không được khóa tài khoản Quản trị viên khác.",
+        403,
+      );
+    }
 
-  return prisma.user.update({
-    where: { id: targetUserId },
-    data: { status: nextStatus },
-    select: { id: true, fullName: true, status: true },
+    const updated = await tx.user.update({
+      where: { id: targetUserId },
+      data: { status: nextStatus },
+      select: { id: true, fullName: true, status: true },
+    });
+
+    await recordAdminAudit(
+      {
+        adminId,
+        action:
+          nextStatus === USER_STATUS.LOCKED
+            ? AUDIT_ACTION.LOCK_USER
+            : AUDIT_ACTION.UNLOCK_USER,
+        targetType: AUDIT_TARGET_TYPE.USER,
+        targetId: targetUserId,
+        metadata: { previousStatus: target.status, nextStatus },
+      },
+      tx,
+    );
+
+    await createNotification(
+      {
+        userId: targetUserId,
+        type: NOTIFICATION_TYPE.ACCOUNT_STATUS_CHANGED,
+        title:
+          nextStatus === USER_STATUS.LOCKED
+            ? "Tài khoản đã bị khóa"
+            : "Tài khoản đã được mở khóa",
+        message:
+          nextStatus === USER_STATUS.LOCKED
+            ? "Tài khoản của bạn đã bị tạm khóa bởi Quản trị viên."
+            : "Tài khoản của bạn đã được mở khóa và có thể hoạt động bình thường.",
+        link: "/profile",
+      },
+      tx,
+    );
+
+    return updated;
   });
 }
 
-/** Admin gắn/gỡ huy hiệu "Shop Uy Tín" (isVerified). */
+/** Admin gắn/gỡ huy hiệu "Shop Uy Tín" (isVerified) + ghi Audit Log & gửi thông báo. */
 export async function setShopVerifiedByAdmin(
   shopId: string,
   isVerified: boolean,
+  adminId?: string,
 ) {
-  const existing = await prisma.shop.findUnique({
-    where: { id: shopId },
-    select: { id: true },
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.shop.findUnique({
+      where: { id: shopId },
+      select: { id: true, name: true, ownerId: true, isVerified: true },
+    });
+    if (!existing) {
+      throw new AdminReportError("NOT_FOUND", "Không tìm thấy Shop.", 404);
+    }
+
+    const updated = await tx.shop.update({
+      where: { id: shopId },
+      data: { isVerified },
+      select: { id: true, name: true, slug: true, isVerified: true },
+    });
+
+    if (adminId) {
+      await recordAdminAudit(
+        {
+          adminId,
+          action: isVerified
+            ? AUDIT_ACTION.VERIFY_SHOP
+            : AUDIT_ACTION.UNVERIFY_SHOP,
+          targetType: AUDIT_TARGET_TYPE.SHOP,
+          targetId: shopId,
+          metadata: { previousVerified: existing.isVerified, isVerified },
+        },
+        tx,
+      );
+    }
+
+    await createNotification(
+      {
+        userId: existing.ownerId,
+        type: NOTIFICATION_TYPE.SHOP_VERIFICATION_CHANGED,
+        title: isVerified
+          ? "Shop đã được gắn huy hiệu Uy Tín"
+          : "Huy hiệu Shop Uy Tín đã được gỡ",
+        message: isVerified
+          ? `Cửa hàng "${existing.name}" đã được Quản trị viên xác minh.`
+          : `Huy hiệu xác minh của cửa hàng "${existing.name}" đã được cập nhật.`,
+        link: "/seller/shop",
+      },
+      tx,
+    );
+
+    return updated;
   });
-  if (!existing) {
-    throw new AdminReportError("NOT_FOUND", "Không tìm thấy Shop.", 404);
+}
+
+/** Thống kê tổng quan toàn sàn cho Admin Dashboard (UC-F08-05). */
+export async function getAdminStats() {
+  const [
+    listingGroups,
+    transactionGroups,
+    reportGroups,
+    userGroups,
+    totalShops,
+    verifiedShops,
+  ] = await Promise.all([
+    prisma.listing.groupBy({ by: ["status"], _count: { _all: true } }),
+    prisma.transaction.groupBy({ by: ["status"], _count: { _all: true } }),
+    prisma.report.groupBy({ by: ["status"], _count: { _all: true } }),
+    prisma.user.groupBy({ by: ["status"], _count: { _all: true } }),
+    prisma.shop.count(),
+    prisma.shop.count({ where: { isVerified: true } }),
+  ]);
+
+  const listingsByStatus: Record<string, number> = {
+    [LISTING_STATUS.PENDING]: 0,
+    [LISTING_STATUS.ACTIVE]: 0,
+    [LISTING_STATUS.HIDDEN]: 0,
+    [LISTING_STATUS.IN_TRANSACTION]: 0,
+    [LISTING_STATUS.SOLD]: 0,
+    [LISTING_STATUS.EXCHANGED]: 0,
+    [LISTING_STATUS.REJECTED]: 0,
+  };
+  for (const row of listingGroups) {
+    listingsByStatus[row.status] = row._count._all;
   }
 
-  return prisma.shop.update({
-    where: { id: shopId },
-    data: { isVerified },
-    select: { id: true, name: true, slug: true, isVerified: true },
-  });
+  const transactionsByStatus: Record<string, number> = {
+    [TRANSACTION_STATUS.IN_PROGRESS]: 0,
+    [TRANSACTION_STATUS.COMPLETED]: 0,
+    [TRANSACTION_STATUS.CANCELLED]: 0,
+  };
+  for (const row of transactionGroups) {
+    transactionsByStatus[row.status] = row._count._all;
+  }
+
+  const reportsByStatus: Record<string, number> = {
+    [REPORT_STATUS.PENDING]: 0,
+    [REPORT_STATUS.RESOLVED]: 0,
+    [REPORT_STATUS.DISMISSED]: 0,
+  };
+  for (const row of reportGroups) {
+    reportsByStatus[row.status] = row._count._all;
+  }
+
+  const usersByStatus: Record<string, number> = {
+    [USER_STATUS.ACTIVE]: 0,
+    [USER_STATUS.LOCKED]: 0,
+  };
+  for (const row of userGroups) {
+    usersByStatus[row.status] = row._count._all;
+  }
+
+  return {
+    listingsByStatus,
+    transactionsByStatus,
+    reportsByStatus,
+    usersByStatus,
+    shops: {
+      total: totalShops,
+      verified: verifiedShops,
+    },
+  };
+}
+
+/** Danh sách nhật ký kiểm duyệt của Admin có lọc và phân trang (UC-F08-05). */
+export async function listAdminAuditLogs(options: {
+  page: number;
+  limit: number;
+  action?: string;
+  targetType?: string;
+}) {
+  const where: Prisma.AdminAuditLogWhereInput = {};
+  if (options.action) {
+    where.action = options.action as AuditAction;
+  }
+  if (options.targetType) {
+    where.targetType = options.targetType as AuditTargetType;
+  }
+
+  const skip = (options.page - 1) * options.limit;
+  const [items, total] = await Promise.all([
+    prisma.adminAuditLog.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip,
+      take: options.limit,
+      select: {
+        id: true,
+        adminId: true,
+        action: true,
+        targetType: true,
+        targetId: true,
+        reason: true,
+        metadataJson: true,
+        createdAt: true,
+        admin: {
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+          },
+        },
+      },
+    }),
+    prisma.adminAuditLog.count({ where }),
+  ]);
+
+  return {
+    items,
+    page: options.page,
+    limit: options.limit,
+    total,
+  };
 }

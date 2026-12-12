@@ -14,9 +14,9 @@ interface RouteContext {
 export async function PATCH(request: NextRequest, context: RouteContext) {
   try {
     assertSameOrigin(request);
-    await requireAdmin(request);
+    const admin = await requireAdmin(request);
     const { id } = await context.params;
-    const response = ok(await moderateListingByAdmin(id, "reject"));
+    const response = ok(await moderateListingByAdmin(id, "reject", admin.id));
     response.headers.set("Cache-Control", "no-store");
     return response;
   } catch (error) {

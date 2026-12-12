@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
 import {
+  AUDIT_ACTION,
   CONDITION,
   LISTING_STATUS,
   REPORT_STATUS,
@@ -19,6 +20,8 @@ import { PATCH as approveListing } from "@/app/api/admin/listings/[id]/approve/r
 import { PATCH as rejectListing } from "@/app/api/admin/listings/[id]/reject/route";
 import { GET as listAdminUsers } from "@/app/api/admin/users/route";
 import { PATCH as updateUserStatus } from "@/app/api/admin/users/[id]/status/route";
+import { GET as getAdminStats } from "@/app/api/admin/stats/route";
+import { GET as getAdminAuditLogs } from "@/app/api/admin/audit-logs/route";
 
 const suffix = randomUUID();
 const previousSecret = process.env.JWT_SECRET;
@@ -129,6 +132,14 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  if (createdUserIds.length > 0) {
+    await prisma.adminAuditLog.deleteMany({
+      where: { adminId: { in: createdUserIds } },
+    });
+    await prisma.notification.deleteMany({
+      where: { userId: { in: createdUserIds } },
+    });
+  }
   if (createdListingIds.length > 0) {
     await prisma.report.deleteMany({ where: { listingId: { in: createdListingIds } } });
     await prisma.listing.deleteMany({ where: { id: { in: createdListingIds } } });
@@ -489,5 +500,78 @@ describe("F08 - Báo cáo vi phạm & Quản trị Admin", () => {
       context(lockTargetUserId),
     );
     await expectError(userCallRes, 403, "FORBIDDEN");
+  });
+
+  // UC-F08-05: Thống kê tổng quan & Nhật ký kiểm duyệt Admin
+  it("TC-F08-05-01-01-1 [AC-F08-05-01-01]: Admin lấy thống kê tổng quan từ GET /api/admin/stats đúng cấu trúc", async () => {
+    const res = await getAdminStats(
+      makeRequest("/api/admin/stats", "GET", undefined, cookie(admin1Id)),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.listingsByStatus).toBeDefined();
+    expect(body.data.transactionsByStatus).toBeDefined();
+    expect(body.data.reportsByStatus).toBeDefined();
+    expect(body.data.usersByStatus).toBeDefined();
+    expect(typeof body.data.shops.total).toBe("number");
+    expect(typeof body.data.shops.verified).toBe("number");
+  });
+
+  it("TC-F08-05-01-02-1 [AC-F08-05-01-02]: Guest (401) và USER thường (403) bị chặn tại /api/admin/stats và /api/admin/audit-logs", async () => {
+    await expectError(
+      await getAdminStats(makeRequest("/api/admin/stats", "GET")),
+      401,
+      "UNAUTHENTICATED",
+    );
+    await expectError(
+      await getAdminStats(
+        makeRequest("/api/admin/stats", "GET", undefined, cookie(reporter1Id)),
+      ),
+      403,
+      "FORBIDDEN",
+    );
+    await expectError(
+      await getAdminAuditLogs(makeRequest("/api/admin/audit-logs", "GET")),
+      401,
+      "UNAUTHENTICATED",
+    );
+    await expectError(
+      await getAdminAuditLogs(
+        makeRequest("/api/admin/audit-logs", "GET", undefined, cookie(reporter1Id)),
+      ),
+      403,
+      "FORBIDDEN",
+    );
+  });
+
+  it("TC-F08-05-02-01-1 [AC-F08-05-02-01]: Thao tác Admin tự động ghi AdminAuditLog và đọc được qua GET /api/admin/audit-logs", async () => {
+    const pending = await createListingFixture(LISTING_STATUS.PENDING);
+    const approveRes = await approveListing(
+      makeRequest(
+        `/api/admin/listings/${pending.id}/approve`,
+        "PATCH",
+        undefined,
+        cookie(admin1Id),
+      ),
+      context(pending.id),
+    );
+    expect(approveRes.status).toBe(200);
+
+    const logRes = await getAdminAuditLogs(
+      makeRequest(
+        `/api/admin/audit-logs?page=1&limit=10&action=${AUDIT_ACTION.APPROVE_LISTING}`,
+        "GET",
+        undefined,
+        cookie(admin1Id),
+      ),
+    );
+    expect(logRes.status).toBe(200);
+    const body = await logRes.json();
+    const matched = body.data.items.find(
+      (item: { targetId: string }) => item.targetId === pending.id,
+    );
+    expect(matched).toBeDefined();
+    expect(matched.admin.email).toBe(`f08-admin1-${suffix}@test.vn`);
+    expect("passwordHash" in matched.admin).toBe(false);
   });
 });
