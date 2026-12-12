@@ -8,10 +8,10 @@
 |---|---|
 | Tổng số Chức năng (Feature) | **8** |
 | Tổng số Use Case (UC) | **31** |
-| Tổng số User Story (US) | **38** |
-| Tổng số Acceptance Criteria (AC) | **89** |
+| Tổng số User Story (US) | **37** |
+| Tổng số Acceptance Criteria (AC) | **88** |
 | Tổng số Test Case (TC) | **129** |
-| Độ phủ AC → TC trong Spec | **89/89 (100%)** |
+| Độ phủ AC → TC trong Spec | **88/88 (100%)** |
 | Mã TC đã gắn trực tiếp trong Vitest | **129/129 (100%)** |
 
 ## 2. Thống kê theo từng Chức năng
@@ -22,9 +22,9 @@
 | `F02` | Nền tảng, Danh mục & Thương hiệu | TV2 (System / DB Architect — Base Setup & Catalog Owner) | 5 | 6 | 12 | 12 | 12/12 | [002-catalog/spec.md](002-catalog/spec.md) |
 | `F03` | Đăng tin & Quản lý tin bán | TV3 (BA Lead — Listing Owner) | 4 | 4 | 12 | 29 | 29/29 | [003-listing/spec.md](003-listing/spec.md) |
 | `F04` | Khám phá, Tìm kiếm, Lọc & UI Kit | TV4 (UI/UX Lead — Discovery & Shared UI Owner) | 4 | 4 | 8 | 8 | 8/8 | [004-discovery/spec.md](004-discovery/spec.md) |
-| `F05` | Yêu cầu mua (Phía người mua) | TV5 (Workflow Analyst — Purchase Request Owner) | 3 | 3 | 7 | 9 | 9/9 | [005-purchase/spec.md](005-purchase/spec.md) |
+| `F05` | Yêu cầu mua (Phía người mua) | TV5 (Workflow Analyst — Purchase Request Owner) | 4 | 4 | 15 | 19 | 19/19 | [005-purchase/spec.md](005-purchase/spec.md) |
 | `F06` | Xử lý đơn mua & Lịch sử giao dịch | TV6 (Workflow Analyst — Transaction Owner) | 3 | 5 | 10 | 22 | 22/22 | [006-transaction/spec.md](006-transaction/spec.md) |
-| `F07` | Đề nghị Trao đổi thiết bị | TV7 (BA/Designer — Exchange Owner) | 4 | 7 | 18 | 24 | 24/24 | [007-exchange/spec.md](007-exchange/spec.md) |
+| `F07` | Đề nghị Trao đổi thiết bị | TV7 (BA/Designer — Exchange Owner) | 3 | 5 | 9 | 14 | 14/14 | [007-exchange/spec.md](007-exchange/spec.md) |
 | `F08` | Báo cáo vi phạm & Quản trị Admin | TV8 (QA / Test Lead — Report & Admin Owner) | 4 | 4 | 9 | 11 | 11/11 | [008-admin-report/spec.md](008-admin-report/spec.md) |
 
 ## 3. Danh sách truy vết chi tiết (F → UC → US → AC → TC ↔ Vitest)
@@ -94,15 +94,25 @@
 | `F04` | `UC-F04-03` | `US-F04-03-01` | `AC-F04-03-01-03` | `TC-F04-03-01-03-1` | Edge | Parse `specsJson` / `imagesJson` lỗi cú pháp JSON | `tests/discovery.test.ts` | `tests/discovery.test.ts:87` | Pass |
 | `F04` | `UC-F04-04` | `US-F04-04-01` | `AC-F04-04-01-01` | `TC-F04-04-01-01-1` | Happy | User thêm tin `ACTIVE` vào giỏ, xem danh sách và xóa khỏi giỏ | `tests/cart.test.ts` | `tests/cart.test.ts:213` | Pass |
 | `F04` | `UC-F04-04` | `US-F04-04-01` | `AC-F04-04-01-02` | `TC-F04-04-01-02-1` | Negative | Guest thêm vào giỏ hoặc truyền `listingId` không tồn tại | `tests/cart.test.ts` | `tests/cart.test.ts:162` | Pass |
-| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-01` | `TC-F05-01-01-01-1` | Happy | Gửi yêu cầu mua với `offeredPrice = 0` (đồng ý giá niêm yết) và với giá thương lượng dương | `tests/purchase.test.ts` | `tests/purchase.test.ts:105` | Pass |
-| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-02` | `TC-F05-01-01-02-1` | Happy | Gửi yêu cầu mua mới sau khi yêu cầu trước đã `CANCELLED` hoặc `REJECTED` | `tests/purchase.test.ts` | `tests/purchase.test.ts:129` | Pass |
-| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-02` | `TC-F05-01-01-02-2` | Negative | Gửi yêu cầu mua trùng khi đang có `PENDING` hoặc tin đang `IN_TRANSACTION`/`HIDDEN` | `tests/purchase.test.ts` | `tests/purchase.test.ts:141` | Pass |
-| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-03` | `TC-F05-01-01-03-1` | Security | Người bán tự gửi yêu cầu mua tin của chính mình hoặc Guest gọi API | `tests/purchase.test.ts` | `tests/purchase.test.ts:156` | Pass |
-| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-03` | `TC-F05-01-01-03-2` | Negative | Gửi `offeredPrice < 0`, số thập phân, vượt Int hoặc `listingId` không tồn tại | `tests/purchase.test.ts` | `tests/purchase.test.ts:165` | Pass |
-| `F05` | `UC-F05-02` | `US-F05-02-01` | `AC-F05-02-01-01` | `TC-F05-02-01-01-1` | Happy | Lấy danh sách yêu cầu mua của tôi có lọc `status=PENDING` và phân trang `page=1&limit=20` | `tests/purchase.test.ts` | `tests/purchase.test.ts:182` | Pass |
-| `F05` | `UC-F05-02` | `US-F05-02-01` | `AC-F05-02-01-02` | `TC-F05-02-01-02-1` | Negative | Guest gọi API hoặc truyền `status=INVALID` | `tests/purchase.test.ts` | `tests/purchase.test.ts:207` | Pass |
-| `F05` | `UC-F05-03` | `US-F05-03-01` | `AC-F05-03-01-01` | `TC-F05-03-01-01-1` | Happy | Chủ yêu cầu hủy `PurchaseRequest` đang `PENDING` | `tests/purchase.test.ts` | `tests/purchase.test.ts:213` | Pass |
-| `F05` | `UC-F05-03` | `US-F05-03-01` | `AC-F05-03-01-02` | `TC-F05-03-01-02-1` | Negative | Hủy yêu cầu đã `ACCEPTED` hoặc hủy yêu cầu của người khác | `tests/purchase.test.ts` | `tests/purchase.test.ts:224` | Pass |
+| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-01` | `TC-F05-01-01-01-1` | Happy | Gửi yêu cầu mua với `offeredPrice = 0` (đồng ý giá niêm yết) và với giá thương lượng dương | `tests/purchase.test.ts` | `tests/purchase.test.ts:190` | Pass |
+| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-02` | `TC-F05-01-01-02-1` | Happy | Gửi yêu cầu mua mới sau khi yêu cầu trước đã `CANCELLED` hoặc `REJECTED` | `tests/purchase.test.ts` | `tests/purchase.test.ts:214` | Pass |
+| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-02` | `TC-F05-01-01-02-2` | Negative | Gửi yêu cầu mua trùng khi đang có `PENDING` hoặc tin đang `IN_TRANSACTION`/`HIDDEN` | `tests/purchase.test.ts` | `tests/purchase.test.ts:226` | Pass |
+| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-03` | `TC-F05-01-01-03-1` | Security | Người bán tự gửi yêu cầu mua tin của chính mình hoặc Guest gọi API | `tests/purchase.test.ts` | `tests/purchase.test.ts:241` | Pass |
+| `F05` | `UC-F05-01` | `US-F05-01-01` | `AC-F05-01-01-03` | `TC-F05-01-01-03-2` | Negative | Gửi `offeredPrice < 0`, số thập phân, vượt Int hoặc `listingId` không tồn tại | `tests/purchase.test.ts` | `tests/purchase.test.ts:250` | Pass |
+| `F05` | `UC-F05-02` | `US-F05-02-01` | `AC-F05-02-01-01` | `TC-F05-02-01-01-1` | Happy | Lấy danh sách yêu cầu mua của tôi có lọc `status=PENDING` và phân trang `page=1&limit=20` | `tests/purchase.test.ts` | `tests/purchase.test.ts:267` | Pass |
+| `F05` | `UC-F05-02` | `US-F05-02-01` | `AC-F05-02-01-02` | `TC-F05-02-01-02-1` | Negative | Guest gọi API hoặc truyền `status=INVALID` | `tests/purchase.test.ts` | `tests/purchase.test.ts:292` | Pass |
+| `F05` | `UC-F05-03` | `US-F05-03-01` | `AC-F05-03-01-01` | `TC-F05-03-01-01-1` | Happy | Chủ yêu cầu hủy `PurchaseRequest` đang `PENDING` | `tests/purchase.test.ts` | `tests/purchase.test.ts:298` | Pass |
+| `F05` | `UC-F05-03` | `US-F05-03-01` | `AC-F05-03-01-02` | `TC-F05-03-01-02-1` | Negative | Hủy yêu cầu đã `ACCEPTED` hoặc hủy yêu cầu của người khác | `tests/purchase.test.ts` | `tests/purchase.test.ts:309` | Pass |
+| `F05` | `UC-F05-04` | `US-F05-04-01` | `AC-F05-04-01-01` | `TC-F05-04-01-01-1` | Happy | Lấy danh sách có phân trang, có cả thông báo của người khác trong DB | `tests/notification.test.ts` | `tests/notification.test.ts:87` | Pass |
+| `F05` | `UC-F05-04` | `US-F05-04-01` | `AC-F05-04-01-02` | `TC-F05-04-01-02-1` | Happy | Lọc unreadOnly=true, chuyển trang và đối chiếu số chưa đọc | `tests/notification.test.ts` | `tests/notification.test.ts:105` | Pass |
+| `F05` | `UC-F05-04` | `US-F05-04-01` | `AC-F05-04-01-03` | `TC-F05-04-01-03-1` | Happy | Đánh dấu thông báo của mình đã đọc, sau đó gọi lại | `tests/notification.test.ts` | `tests/notification.test.ts:114` | Pass |
+| `F05` | `UC-F05-04` | `US-F05-04-01` | `AC-F05-04-01-03` | `TC-F05-04-01-03-2` | Security | Đánh dấu thông báo của người khác và ID không tồn tại | `tests/notification.test.ts` | `tests/notification.test.ts:127` | Pass |
+| `F05` | `UC-F05-04` | `US-F05-04-01` | `AC-F05-04-01-04` | `TC-F05-04-01-04-1` | Happy | Đánh dấu tất cả đã đọc, sau đó gọi lại | `tests/notification.test.ts` | `tests/notification.test.ts:134` | Pass |
+| `F05` | `UC-F05-04` | `US-F05-04-01` | `AC-F05-04-01-05` | `TC-F05-04-01-05-1` | Security | Guest và tài khoản LOCKED gọi cả ba API | `tests/notification.test.ts` | `tests/notification.test.ts:147` | Pass |
+| `F05` | `UC-F05-04` | `US-F05-04-01` | `AC-F05-04-01-06` | `TC-F05-04-01-06-1` | Integration | Gửi yêu cầu mua hợp lệ và thử gửi trùng | `tests/purchase.test.ts` | `tests/purchase.test.ts:113` | Pass |
+| `F05` | `UC-F05-04` | `US-F05-04-01` | `AC-F05-04-01-07` | `TC-F05-04-01-07-1` | Integration | Hủy yêu cầu PENDING rồi thử hủy lại | `tests/purchase.test.ts` | `tests/purchase.test.ts:137` | Pass |
+| `F05` | `UC-F05-04` | `US-F05-04-01` | `AC-F05-04-01-08` | `TC-F05-04-01-08-1` | Negative | Tạo thông báo thất bại trong transaction tạo yêu cầu | `tests/purchase.test.ts` | `tests/purchase.test.ts:154` | Pass |
+| `F05` | `UC-F05-04` | `US-F05-04-01` | `AC-F05-04-01-08` | `TC-F05-04-01-08-2` | Negative | Tạo thông báo thất bại trong transaction hủy yêu cầu | `tests/purchase.test.ts` | `tests/purchase.test.ts:171` | Pass |
 | `F06` | `UC-F06-01` | `US-F06-01-01` | `AC-F06-01-01-01` | `TC-F06-01-01-01-1` | Happy | Chấp nhận 1 request khi listing có 2 request `PENDING` | `tests/transaction.test.ts` | `tests/transaction.test.ts:35` | Pass |
 | `F06` | `UC-F06-01` | `US-F06-01-01` | `AC-F06-01-01-02` | `TC-F06-01-01-02-1` | Concurrency | Gọi accept đồng thời cho 2 request cùng 1 listing (double-booking) | `tests/transaction.test.ts` | `tests/transaction.test.ts:54` | Pass |
 | `F06` | `UC-F06-01` | `US-F06-01-01` | `AC-F06-01-01-02` | `TC-F06-01-01-02-2` | Security | Người không phải chủ listing gọi accept | `tests/transaction.test.ts` | `tests/transaction.test.ts:39` | Pass |
@@ -125,30 +135,20 @@
 | `F06` | `UC-F06-03` | `US-F06-03-03` | `AC-F06-03-03-01` | `TC-F06-03-03-01-2` | Rule | Người tham gia được phép thao tác trên giao dịch `EXCHANGE` đang tiến hành | `tests/transaction.test.ts` | `tests/transaction.test.ts:114` | Pass |
 | `F06` | `UC-F06-03` | `US-F06-03-03` | `AC-F06-03-03-01` | `TC-F06-03-03-01-3` | Rule | Xác định trạng thái listing của giao dịch `EXCHANGE` khi hoàn tất | `tests/transaction.test.ts` | `tests/transaction.test.ts:192` | Pass |
 | `F06` | `UC-F06-03` | `US-F06-03-03` | `AC-F06-03-03-02` | `TC-F06-03-03-02-1` | Happy | Một bên hủy giao dịch `EXCHANGE` đang `IN_PROGRESS` | `tests/transaction.test.ts` | `tests/transaction.test.ts:312` | Pass |
-| `F07` | `UC-F07-01` | `US-F07-01-01` | `AC-F07-01-01-01` | `TC-F07-01-01-01-1` | Happy | Validate đề nghị hợp lệ (đổi ngang `cashTopUp = 0` và có tiền bù > 0) | `tests/exchange.test.ts` | `tests/exchange.test.ts:49` | Pass |
-| `F07` | `UC-F07-01` | `US-F07-01-01` | `AC-F07-01-01-02` | `TC-F07-01-01-02-1` | Negative | X === Y hoặc `cashTopUp` âm/số thập phân/vượt Int | `tests/exchange.test.ts` | `tests/exchange.test.ts:60` | Pass |
-| `F07` | `UC-F07-01` | `US-F07-01-01` | `AC-F07-01-01-02` | `TC-F07-01-01-02-2` | Security | X thuộc B hoặc Y không thuộc B | `tests/exchange.test.ts` | `tests/exchange.test.ts:70` | Pass |
-| `F07` | `UC-F07-01` | `US-F07-01-01` | `AC-F07-01-01-02` | `TC-F07-01-01-02-3` | Negative | X/Y không `ACTIVE`, X tắt `allowExchange`, hoặc đã có đề nghị `PENDING` trùng cặp | `tests/exchange.test.ts` | `tests/exchange.test.ts:95` | Pass |
-| `F07` | `UC-F07-01` | `US-F07-01-02` | `AC-F07-01-02-01` | `TC-F07-01-02-01-1` | Happy/Rule | Tạo đề nghị, giả mạo danh tính và gửi trùng | `tests/exchange.test.ts` | `tests/exchange.test.ts:266` | Pass |
-| `F07` | `UC-F07-01` | `US-F07-01-02` | `AC-F07-01-02-01` | `TC-F07-01-02-01-2` | Security | Phân trang sent/received theo phiên | `tests/exchange.test.ts` | `tests/exchange.test.ts:281` | Pass |
-| `F07` | `UC-F07-01` | `US-F07-01-02` | `AC-F07-01-02-02` | `TC-F07-01-02-02-1` | Negative | Thiếu phiên, JSON sai, đầu vào sai, thiếu tin, sai quyền | `tests/exchange.test.ts` | `tests/exchange.test.ts:300` | Pass |
-| `F07` | `UC-F07-02` | `US-F07-02-01` | `AC-F07-02-01-01` | `TC-F07-02-01-01-1` | Happy | A chấp nhận đề nghị hợp lệ | `tests/exchange.test.ts` | `tests/exchange.test.ts:315` | Pass |
-| `F07` | `UC-F07-02` | `US-F07-02-01` | `AC-F07-02-01-01` | `TC-F07-02-01-01-2` | Happy/Rule | Khi chấp nhận offer (X, Y) có kèm offer/purchase request `PENDING` khác nhắm vào X hoặc Y | `tests/exchange.test.ts` | `tests/exchange.test.ts:330` | Pass |
-| `F07` | `UC-F07-02` | `US-F07-02-01` | `AC-F07-02-01-02` | `TC-F07-02-01-02-1` | Negative | Chấp nhận khi Y đã bị khóa ở giao dịch khác | `tests/exchange.test.ts` | `tests/exchange.test.ts:364` | Pass |
-| `F07` | `UC-F07-02` | `US-F07-02-01` | `AC-F07-02-01-02` | `TC-F07-02-01-02-2` | Security | Sai người nhận, thiếu phiên hoặc đề nghị không tồn tại | `tests/exchange.test.ts` | `tests/exchange.test.ts:374` | Pass |
-| `F07` | `UC-F07-02` | `US-F07-02-02` | `AC-F07-02-02-01` | `TC-F07-02-02-01-1` | Happy/Security | Reject/cancel theo quyền, chặn xử lý lại | `tests/exchange.test.ts` | `tests/exchange.test.ts:383` | Pass |
-| `F07` | `UC-F07-04` | `US-F07-04-01` | `AC-F07-04-01-01` | `TC-F07-04-01-01-1` | Integration | Gửi đề nghị và giả mạo receiver trong payload | `tests/exchange.test.ts` | `tests/exchange.test.ts:457` | Pass |
-| `F07` | `UC-F07-04` | `US-F07-04-01` | `AC-F07-04-01-02` | `TC-F07-04-01-02-1` | Integration | Người nhận chấp nhận đề nghị | `tests/exchange.test.ts` | `tests/exchange.test.ts:475` | Pass |
-| `F07` | `UC-F07-04` | `US-F07-04-01` | `AC-F07-04-01-03` | `TC-F07-04-01-03-1` | Integration | Người nhận từ chối đề nghị | `tests/exchange.test.ts` | `tests/exchange.test.ts:487` | Pass |
-| `F07` | `UC-F07-04` | `US-F07-04-01` | `AC-F07-04-01-04` | `TC-F07-04-01-04-1` | Integration | Người gửi hủy đề nghị | `tests/exchange.test.ts` | `tests/exchange.test.ts:499` | Pass |
-| `F07` | `UC-F07-04` | `US-F07-04-02` | `AC-F07-04-02-01` | `TC-F07-04-02-01-1` | Integration | Auto-reject đề nghị ở cả bốn vị trí X/Y, có đề nghị không liên quan và trạng thái cuối | `tests/exchange.test.ts` | `tests/exchange.test.ts:511` | Pass |
-| `F07` | `UC-F07-04` | `US-F07-04-02` | `AC-F07-04-02-02` | `TC-F07-04-02-02-1` | Integration | Auto-reject yêu cầu mua trên X và Y | `tests/exchange.test.ts` | `tests/exchange.test.ts:550` | Pass |
-| `F07` | `UC-F07-04` | `US-F07-04-02` | `AC-F07-04-02-03` | `TC-F07-04-02-03-1` | Regression | Gây lỗi helper thông báo ở gửi, chấp nhận, từ chối và hủy | `tests/exchange.test.ts` | `tests/exchange.test.ts:580` | Pass |
-| `F07` | `UC-F07-04` | `US-F07-04-02` | `AC-F07-04-02-03` | `TC-F07-04-02-03-2` | Regression | Chấp nhận khi Y đã khóa | `tests/exchange.test.ts` | `tests/exchange.test.ts:635` | Pass |
-| `F07` | `UC-F07-04` | `US-F07-04-02` | `AC-F07-04-02-04` | `TC-F07-04-02-04-1` | Security | Thiếu phiên, sai quyền, dữ liệu sai, ID không tồn tại | `tests/exchange.test.ts` | `tests/exchange.test.ts:645` | Pass |
-| `F07` | `UC-F07-04` | `US-F07-04-02` | `AC-F07-04-02-05` | `TC-F07-04-02-05-1` | Regression | Gửi trùng và lặp accept/reject/cancel | `tests/exchange.test.ts` | `tests/exchange.test.ts:660` | Pass |
-| `F07` | `UC-F07-03` | `US-F07-03-01` | `AC-F07-03-01-01` | `TC-F07-03-01-01-1` | UI | Render tab, cặp máy, tiền bù, quyền thao tác và danh sách rỗng | `tests/exchange.test.ts` | `tests/exchange.test.ts:402` | Pass |
-| `F07` | `UC-F07-03` | `US-F07-03-01` | `AC-F07-03-01-02` | `TC-F07-03-01-02-1` | UI/API | Modal nhận X và API nạp thiết bị Y theo phiên | `tests/exchange.test.ts` | `tests/exchange.test.ts:430` | Pass |
+| `F07` | `UC-F07-01` | `US-F07-01-01` | `AC-F07-01-01-01` | `TC-F07-01-01-01-1` | Happy | Validate đề nghị hợp lệ (đổi ngang `cashTopUp = 0` và có tiền bù > 0) | `tests/exchange.test.ts` | `tests/exchange.test.ts:48` | Pass |
+| `F07` | `UC-F07-01` | `US-F07-01-01` | `AC-F07-01-01-02` | `TC-F07-01-01-02-1` | Negative | X === Y hoặc `cashTopUp` âm/số thập phân/vượt Int | `tests/exchange.test.ts` | `tests/exchange.test.ts:59` | Pass |
+| `F07` | `UC-F07-01` | `US-F07-01-01` | `AC-F07-01-01-02` | `TC-F07-01-01-02-2` | Security | X thuộc B hoặc Y không thuộc B | `tests/exchange.test.ts` | `tests/exchange.test.ts:69` | Pass |
+| `F07` | `UC-F07-01` | `US-F07-01-01` | `AC-F07-01-01-02` | `TC-F07-01-01-02-3` | Negative | X/Y không `ACTIVE`, X tắt `allowExchange`, hoặc đã có đề nghị `PENDING` trùng cặp | `tests/exchange.test.ts` | `tests/exchange.test.ts:94` | Pass |
+| `F07` | `UC-F07-01` | `US-F07-01-02` | `AC-F07-01-02-01` | `TC-F07-01-02-01-1` | Happy/Rule | Tạo đề nghị, giả mạo danh tính và gửi trùng | `tests/exchange.test.ts` | `tests/exchange.test.ts:259` | Pass |
+| `F07` | `UC-F07-01` | `US-F07-01-02` | `AC-F07-01-02-01` | `TC-F07-01-02-01-2` | Security | Phân trang sent/received theo phiên | `tests/exchange.test.ts` | `tests/exchange.test.ts:274` | Pass |
+| `F07` | `UC-F07-01` | `US-F07-01-02` | `AC-F07-01-02-02` | `TC-F07-01-02-02-1` | Negative | Thiếu phiên, JSON sai, đầu vào sai, thiếu tin, sai quyền | `tests/exchange.test.ts` | `tests/exchange.test.ts:293` | Pass |
+| `F07` | `UC-F07-02` | `US-F07-02-01` | `AC-F07-02-01-01` | `TC-F07-02-01-01-1` | Happy | A chấp nhận đề nghị hợp lệ | `tests/exchange.test.ts` | `tests/exchange.test.ts:308` | Pass |
+| `F07` | `UC-F07-02` | `US-F07-02-01` | `AC-F07-02-01-01` | `TC-F07-02-01-01-2` | Happy/Rule | Khi chấp nhận offer (X, Y) có kèm offer/purchase request `PENDING` khác nhắm vào X hoặc Y | `tests/exchange.test.ts` | `tests/exchange.test.ts:323` | Pass |
+| `F07` | `UC-F07-02` | `US-F07-02-01` | `AC-F07-02-01-02` | `TC-F07-02-01-02-1` | Negative | Chấp nhận khi Y đã bị khóa ở giao dịch khác | `tests/exchange.test.ts` | `tests/exchange.test.ts:357` | Pass |
+| `F07` | `UC-F07-02` | `US-F07-02-01` | `AC-F07-02-01-02` | `TC-F07-02-01-02-2` | Security | Sai người nhận, thiếu phiên hoặc đề nghị không tồn tại | `tests/exchange.test.ts` | `tests/exchange.test.ts:367` | Pass |
+| `F07` | `UC-F07-02` | `US-F07-02-02` | `AC-F07-02-02-01` | `TC-F07-02-02-01-1` | Happy/Security | Reject/cancel theo quyền, chặn xử lý lại | `tests/exchange.test.ts` | `tests/exchange.test.ts:376` | Pass |
+| `F07` | `UC-F07-03` | `US-F07-03-01` | `AC-F07-03-01-01` | `TC-F07-03-01-01-1` | UI | Render tab, cặp máy, tiền bù, quyền thao tác và danh sách rỗng | `tests/exchange.test.ts` | `tests/exchange.test.ts:395` | Pass |
+| `F07` | `UC-F07-03` | `US-F07-03-01` | `AC-F07-03-01-02` | `TC-F07-03-01-02-1` | UI/API | Modal nhận X và API nạp thiết bị Y theo phiên | `tests/exchange.test.ts` | `tests/exchange.test.ts:423` | Pass |
 | `F08` | `UC-F08-01` | `US-F08-01-01` | `AC-F08-01-01-01` | `TC-F08-01-01-01-1` | Happy | User gửi báo cáo hợp lệ cho tin `ACTIVE` của người khác | `tests/report-admin.test.ts` | `tests/report-admin.test.ts:151` | Pass |
 | `F08` | `UC-F08-01` | `US-F08-01-01` | `AC-F08-01-01-02` | `TC-F08-01-01-02-1` | Security | Tự báo cáo tin của chính mình | `tests/report-admin.test.ts` | `tests/report-admin.test.ts:174` | Pass |
 | `F08` | `UC-F08-01` | `US-F08-01-01` | `AC-F08-01-01-02` | `TC-F08-01-01-02-2` | Negative | Gửi báo cáo lần 2 khi báo cáo đầu trên cùng tin vẫn đang `PENDING` | `tests/report-admin.test.ts` | `tests/report-admin.test.ts:189` | Pass |
