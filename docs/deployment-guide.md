@@ -1,6 +1,6 @@
 # Hướng dẫn Triển khai & Vận hành Local — ElectroSwap C2C
 
-> **Tác giả:** TV2 — System / DB Architect · **Cập nhật:** Sprint 2 / Final
+> **Tác giả:** TV2 — System / DB Architect · **Cập nhật:** Sprint 3 / Final
 > **Phạm vi:** Hệ thống chạy **100% trên máy local** (Next.js 16 + SQLite 3 qua Prisma 6), không cần cài đặt dịch vụ cơ sở dữ liệu hay hạ tầng đám mây bên ngoài.
 
 ---
@@ -48,7 +48,7 @@ JWT_SECRET="electroswap-nhom5-it3180-local-dev-secret-key-2026"
 # Bước 1: Cài đặt thư viện
 npm install
 
-# Bước 2: Sinh Prisma Client & tạo bảng SQLite từ prisma/schema.prisma (10 bảng)
+# Bước 2: Sinh Prisma Client & tạo bảng SQLite từ prisma/schema.prisma (12 bảng)
 npx prisma generate
 npx prisma db push
 
@@ -87,13 +87,15 @@ npm run build
 npm run start
 ```
 
-> Lưu ý: Trong chế độ `production` (`npm run start`), `src/lib/auth.ts` bật cờ cookie `Secure` khi giao thức là HTTPS; nếu chạy trình duyệt trên `http://localhost:3000` (HTTP local), hãy kiểm tra trình duyệt cho phép cookie `localhost` hoặc chạy `npm run dev` khi quay demo trên máy trạm HTTP.
+> Lưu ý:
+> - Trong chế độ `production` (`npm run start`), `src/lib/auth.ts` bật cờ cookie `Secure` khi giao thức là HTTPS; nếu chạy trình duyệt trên `http://localhost:3000` (HTTP local), hãy kiểm tra trình duyệt cho phép cookie `localhost` hoặc chạy `npm run dev` khi quay demo trên máy trạm HTTP.
+> - Next.js lập chỉ mục danh sách tệp tĩnh trong `public/` tại thời điểm khởi động `npm run start`, vì vậy ảnh mới upload vào `public/uploads/listings/` nên kiểm thử trực tiếp trên `npm run dev`.
 
 ---
 
-## 5. TÀI KHOẢN DEMO & DỮ LIỆU KHỞI TẠO (10 BẢNG)
+## 5. TÀI KHOẢN DEMO & DỮ LIỆU KHỞI TẠO (12 BẢNG)
 
-Sau khi chạy `npx prisma db seed` (hoặc `npm run db:reset`), cơ sở dữ liệu `prisma/dev.db` có đủ **10 bảng** (`users`, `shops`, `categories`, `brands`, `listings`, `cart_items`, `purchase_requests`, `exchange_offers`, `transactions`, `reports`) với bộ dữ liệu đồng bộ:
+Sau khi chạy `npx prisma db seed` (hoặc `npm run db:reset`), cơ sở dữ liệu `prisma/dev.db` có đủ **12 bảng** (`users`, `shops`, `categories`, `brands`, `listings`, `cart_items`, `purchase_requests`, `exchange_offers`, `transactions`, `reports`, `notifications`, `admin_audit_logs`) với bộ dữ liệu đồng bộ:
 
 | Email | Mật khẩu | Vai trò | Tên hiển thị & Cửa hàng gắn kèm |
 |---|---|---|---|
@@ -103,38 +105,41 @@ Sau khi chạy `npx prisma db seed` (hoặc `npm run db:reset`), cơ sở dữ l
 | `binh@nhom5.vn` | `123456` | `SELLER` | Trần Thị Bình — **Bình Mobile & Gear** (`binh-mobile-gear`, Đã xác minh) |
 | `chi@nhom5.vn` | `123456` | `SELLER` | Lê Minh Chi — **Chi Gaming & Audio Hub** (`chi-gaming-audio-hub`, Chưa xác minh) |
 
-**Thống kê dữ liệu mẫu:** `5 Users` · `3 Shops` · `5 Categories` · `6 Brands` · `11 Listings` (`9 ACTIVE`, `1 PENDING`, `1 SOLD`, 6 tin bật `allowExchange`) · `1 PurchaseRequest` · `1 Report`.
+**Thống kê dữ liệu mẫu:** `5 Users` · `3 Shops` · `5 Categories` · `6 Brands` · `11 Listings` (`9 ACTIVE`, `1 PENDING`, `1 SOLD`, 6 tin bật `allowExchange`) · `1 PurchaseRequest` · `1 Report` · `2 Notifications` · `2 AdminAuditLogs`.
 
 ---
 
-## 6. DANH MỤC ĐẦY ĐỦ 46 API ENDPOINTS
+## 6. DANH MỤC ĐẦY ĐỦ 53 API ENDPOINTS
 
-Hệ thống gồm **36 file `route.ts`** với **46 API endpoints** chuẩn hóa định dạng `{ data }` / `{ error: { code, message } }`:
+Hệ thống gồm **43 file `route.ts`** với **53 API endpoints** chuẩn hóa định dạng `{ data }` / `{ error: { code, message } }`:
 
 | Nhóm | Số lượng | Endpoints |
 |---|---|---|
-| **Auth (TV1)** | **5** | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `PATCH /api/auth/me` |
+| **Auth (TV1)** | **6** | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `PATCH /api/auth/me`, `PATCH /api/auth/password` |
 | **Catalog (TV2)** | **6** | `GET /api/categories`, `POST /api/categories`, `PATCH /api/categories/[id]`, `GET /api/brands`, `POST /api/brands`, `PATCH /api/brands/[id]` |
-| **Listing (TV3)** | **4** | `GET /api/listings`, `POST /api/listings`, `PATCH /api/listings/[id]`, `PATCH /api/listings/[id]/hide` |
+| **Listing (TV3)** | **5** | `GET /api/listings`, `POST /api/listings`, `POST /api/listings/upload`, `PATCH /api/listings/[id]`, `PATCH /api/listings/[id]/hide` |
 | **Shop (TV4)** | **5** | `POST /api/shop/upgrade`, `GET /api/shop/me`, `PATCH /api/shop/me`, `GET /api/shops`, `GET /api/shops/[slug]` |
 | **Cart (TV4)** | **4** | `GET /api/cart`, `POST /api/cart`, `DELETE /api/cart`, `DELETE /api/cart/[listingId]` |
 | **Purchase (TV5 & TV6)** | **5** | `GET /api/purchase-requests`, `POST /api/purchase-requests`, `PATCH /api/purchase-requests/[id]/cancel`, `POST /api/purchase-requests/[id]/accept`, `POST /api/purchase-requests/[id]/reject` |
+| **Notification (TV5)** | **3** | `GET /api/notifications`, `PATCH /api/notifications/[id]/read`, `PATCH /api/notifications/read-all` |
 | **Exchange (TV7)** | **5** | `GET /api/exchange-offers`, `POST /api/exchange-offers`, `PATCH` *(alias `POST`)* `/api/exchange-offers/[id]/accept`, `PATCH` *(alias `POST`)* `/api/exchange-offers/[id]/reject`, `PATCH` *(alias `POST`)* `/api/exchange-offers/[id]/cancel` |
 | **Transaction (TV6)** | **3** | `GET /api/transactions`, `PATCH /api/transactions/[id]/confirm`, `PATCH /api/transactions/[id]/cancel` |
 | **Report (TV8)** | **3** | `GET /api/reports`, `POST /api/reports`, `PATCH /api/reports/[id]` |
-| **Admin (TV8)** | **6** | `GET /api/admin/listings`, `PATCH /api/admin/listings/[id]/approve`, `PATCH /api/admin/listings/[id]/reject`, `GET /api/admin/users`, `PATCH /api/admin/users/[id]/status`, `PATCH /api/admin/shops/[id]/verify` |
+| **Admin (TV8)** | **8** | `GET /api/admin/listings`, `PATCH /api/admin/listings/[id]/approve`, `PATCH /api/admin/listings/[id]/reject`, `GET /api/admin/users`, `PATCH /api/admin/users/[id]/status`, `PATCH /api/admin/shops/[id]/verify`, `GET /api/admin/stats`, `GET /api/admin/audit-logs` |
 
 ---
 
 ## 7. KIỂM TRA SAU TRIỂN KHAI (SMOKE TEST)
 
-1. Chạy `npm run check` → đảm bảo 0 lỗi TypeScript và toàn bộ 12 file test Vitest đều **Pass**.
-2. Chạy `npm run build` → đảm bảo biên dịch toàn bộ 21 route trang và 36 route handler thành công.
-3. Mở `http://localhost:3000` kiểm tra nhanh các màn hình cốt lõi:
-   - Trang chủ `/` và trang khám phá `/listings` hiển thị tin `ACTIVE` và bộ lọc 5 danh mục / 6 thương hiệu.
+1. Chạy `npm run check` → đảm bảo 0 lỗi TypeScript và toàn bộ **13 file test Vitest (367/367 tests)** đều **Pass**.
+2. Chạy `npm run build` → đảm bảo biên dịch toàn bộ **22 route trang** và **43 route handler (53 endpoints)** thành công.
+3. Chạy `node scripts/trace-specs.mjs` → xác nhận **120/120 AC (100%)** và **172/172 TC (100%)** gắn trực tiếp trong Vitest.
+4. Mở `http://localhost:3000` (`npm run dev`) kiểm tra nhanh các màn hình cốt lõi & Sprint 3:
+   - Trang chủ `/`, trang khám phá `/listings` và trang so sánh `/compare` hiển thị tin `ACTIVE`, bảng so sánh tối đa 3 thiết bị và Lightbox phóng to ảnh trên `/listings/[id]`.
    - Trang cửa hàng `/shops` hiển thị đủ 3 Shop mẫu; vào `/shops/an-tech-store` xem gian hàng công khai.
-   - Đăng nhập bằng `mua@nhom5.vn` / `123456`, thêm tin vào `/cart`, kiểm tra bộ đếm giỏ hàng trên `Navbar`.
-   - Đăng nhập bằng `admin@nhom5.vn` / `123456`, truy cập `/admin` duyệt tin `PENDING`, xử lý báo cáo và xác minh Shop.
+   - Đăng nhập bằng `mua@nhom5.vn` / `123456`, thêm tin vào `/cart`, kiểm tra bộ đếm giỏ hàng và chuông thông báo `NotificationBell` trên `Navbar`.
+   - Đăng nhập bằng `an@nhom5.vn` / `123456`, thử upload ảnh JPG/PNG/WebP và đặt ảnh bìa tại `/listings/create`.
+   - Đăng nhập bằng `admin@nhom5.vn` / `123456`, truy cập `/admin` xem KPI thống kê, biểu đồ trạng thái, tab Nhật ký kiểm duyệt, duyệt tin `PENDING`, xử lý báo cáo và xác minh Shop.
 
 ---
 
