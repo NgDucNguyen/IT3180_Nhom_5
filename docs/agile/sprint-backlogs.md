@@ -1,6 +1,6 @@
 # Sprint Backlogs — ElectroSwap C2C
 
-Bản đối chiếu của TV1 dựa trên [WBS](../../agileplan.tsv), [Product Backlog](product-backlog.md), lịch sử merge và kết quả kiểm tra `main` tại `ceb72cb`. Các bảng Review và Retrospective ghi nhận kết quả và việc cần theo dõi từ bằng chứng trong repo.
+Bản đối chiếu của TV1 dựa trên [WBS](../../agileplan.tsv), [Product Backlog](product-backlog.md), lịch sử merge và kết quả kiểm tra `main` tại `5b25e27`. Wave 0 được đối chiếu riêng tại `1ea2207`. Kết quả dưới đây dựa trên repo. Các buổi Review, Retrospective và demo cần nhóm xác nhận riêng.
 
 ## Sprint 1 · 03–16/11/2026
 
@@ -30,8 +30,8 @@ Bản đối chiếu của TV1 dựa trên [WBS](../../agileplan.tsv), [Product 
 | WBS | Đầu ra | Người phụ trách | Trạng thái và bằng chứng |
 |---|---|---|---|
 | 2.1 | Cập nhật hồ sơ và đồng bộ Navbar | TV1, TV4 | Hoàn thành. [PR #14](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/14), [checklist F01](../../specs/001-auth/tasks.md). |
-| 2.2 | Dữ liệu ảnh mẫu và catalog tích hợp | TV2 | Ảnh mẫu và catalog đã tích hợp. Hạng mục hiệu năng cần số đo để chốt theo tiêu chí riêng. [PR #8](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/8), [PR #9](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/9). |
-| 2.3 | Quản lý và gửi duyệt lại tin sau chỉnh sửa | TV3 | Còn tích hợp `HIDDEN → PENDING` và gắn mã test F03 trên main. [Checklist F03](../../specs/003-listing/tasks.md). |
+| 2.2 | Dữ liệu ảnh mẫu và catalog tích hợp | TV2 | Ảnh mẫu và catalog đã tích hợp tại mốc đối chiếu. Wave 0 tiếp tục tối ưu truy vấn và bổ sung [số đo trên SQLite đã seed](../srs/module-tv2-catalog.md#kết-quả-đo-hiệu-năng-truy-vấn-catalog-wbs-22--nfr-203). [PR #8](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/8), [PR #9](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/9). |
+| 2.3 | Quản lý và gửi duyệt lại tin sau chỉnh sửa | TV3 | Hoàn thành. Quy tắc `HIDDEN → PENDING` và mã test F03 đã tích hợp qua [PR #23](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/23). |
 | 2.4 | Gửi, xem và hủy yêu cầu mua | TV5 | Hoàn thành. [PR #13](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/13). |
 | 2.5 | Chấp nhận, từ chối, hoàn tất và hủy giao dịch | TV6 | Hoàn thành. [PR #11](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/11). |
 | 2.6 | Trao đổi trên giao diện và gửi báo cáo vi phạm | TV7, TV8 | Hoàn thành. [PR #10](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/10), [PR #15](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/15), [PR #19](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/19). |
@@ -43,9 +43,20 @@ Bản đối chiếu của TV1 dựa trên [WBS](../../agileplan.tsv), [Product 
 
 | Hạng mục | Kết quả / Hành động |
 |---|---|
-| Review | Checklist tích hợp tại mốc đối chiếu có 57/62 mục được đánh dấu. Toàn bộ 5 mục mở thuộc F03. Bộ kiểm thử trên main đạt 278/278 với SQLite đã nạp seed. |
-| Retrospective | Tách trạng thái triển khai, tích hợp và bàn giao. Theo dõi PR F03, tạo lại ma trận truy vết sau khi merge và xác nhận các mục bằng chứng trước khi đánh dấu Done. Đây là hành động đề xuất từ rà soát repo. |
+| Review | Tại `ceb72cb` checklist có 57/62 mục đã đánh dấu. Năm mục F03 còn lại đã hoàn thành qua PR #23. Tại `5b25e27`, kiểm tra lại đạt 291/291 ca Vitest trên 12 tệp với SQLite đã seed. |
+| Retrospective | Theo dõi riêng các mốc triển khai, tích hợp và bàn giao. Khi tổng kết với nhóm, đối chiếu PR đã merge, truy vết và bằng chứng demo. |
 
-## Theo dõi Sprint 3
+## Sprint 3 · Trao đổi và mở rộng theo Wave
 
-Luồng trao đổi đã tích hợp qua [PR #10](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/10), hồ sơ F07 qua [PR #18](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/18) và phần giao dịch/demo F06 qua [PR #21](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/21). TV1 theo dõi tích hợp F03 và hồ sơ bàn giao. Thống kê cá nhân trên `/profile` theo [Member Guidebook](../../MEMBER-GUIDEBOOK.md) vẫn là đầu việc mở tại mốc đối chiếu.
+**Mục tiêu.** Hoàn thiện các luồng trao đổi, thông báo, ảnh, so sánh, bảo mật tài khoản, quản trị và tự động hóa E2E theo [phân công Sprint 3](../../SPRINT-3-ASSIGNMENT.md).
+
+| WBS | Đầu ra | Chủ trì | Trạng thái đối chiếu |
+|---|---|---|---|
+| 3.1–3.2 | Đề nghị, khóa hai tin, hoàn tất và hủy giao dịch trao đổi | TV6, TV7 | Đã tích hợp qua [PR #10](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/10), [PR #18](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/18) và [PR #21](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/21). |
+| 3.3 | Thống kê cá nhân trên `/profile` | TV1 | Đã tích hợp qua [PR #25](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/25) tại mốc `5b25e27`. |
+| 3.4 · Wave 0 | Schema, helper, cấu hình upload và số đo hiệu năng catalog | TV2 | Đã tích hợp qua [PR #26](https://github.com/NgDucNguyen/IT3180_Nhom_5/pull/26) tại `1ea2207`. |
+| 3.5 · Wave 1 | Đổi mật khẩu trong hồ sơ và cập nhật hồ sơ Agile | TV1 | Đã triển khai trên nhánh TV1; theo dõi kết quả review và merge. [UC-F01-05](../../specs/001-auth/spec.md#uc-f01-05-đổi-mật-khẩu-tài-khoản-sprint-3). |
+| 3.6–3.7 · Wave 1 | Upload, ảnh bìa, Lightbox, so sánh cấu hình và chuông thông báo | TV3, TV4 | Theo dõi tích hợp và kiểm tra ghép nối với TV5. |
+| 3.8–3.10 · Wave 1 | API thông báo, sự kiện mua/giao dịch/trao đổi và bộ lọc giao dịch | TV5, TV6, TV7 | Theo dõi tích hợp theo hợp đồng API chung. |
+| 3.11 · Wave 1 | Thống kê Admin, nhật ký kiểm duyệt và tự động hóa E2E | TV8 | Theo dõi tích hợp và kiểm thử hồi quy. |
+| 3.12 · Wave 2 | Kiểm tra chuông, upload/Lightbox và E2E-01–E2E-04 | TV3–TV5, TV8 | Nghiệm thu sau khi các nhánh liên quan merge. |

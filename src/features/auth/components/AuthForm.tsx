@@ -15,7 +15,13 @@ const DEMO_ACCOUNTS = [
   { email: "binh@nhom5.vn", roleLabel: "Chủ Shop · Bình Mobile" },
 ] as const;
 
-export function AuthForm({ mode }: { mode: "login" | "register" }) {
+export function AuthForm({
+  mode,
+  passwordChanged = false,
+}: {
+  mode: "login" | "register";
+  passwordChanged?: boolean;
+}) {
   const register = mode === "register";
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -117,6 +123,12 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
                   : "Chào mừng bạn quay trở lại sàn giao dịch thiết bị công nghệ Elade."}
               </p>
             </div>
+
+            {passwordChanged && (
+              <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">
+                Đã đổi mật khẩu. Vui lòng đăng nhập lại.
+              </p>
+            )}
 
             <form onSubmit={submit} className="mt-6" aria-busy={pending}>
               <fieldset disabled={pending} className="space-y-4">

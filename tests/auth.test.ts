@@ -1,11 +1,12 @@
 import { randomUUID, createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { compare } from "bcryptjs";
+import { compare, hash } from "bcryptjs";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { POST as register } from "@/app/api/auth/register/route";
 import { POST as login } from "@/app/api/auth/login/route";
 import { POST as logout } from "@/app/api/auth/logout/route";
+import { PATCH as changePassword } from "@/app/api/auth/password/route";
 import { GET as me, PATCH as updateProfile } from "@/app/api/auth/me/route";
 import { AUTH_COOKIE_NAME, createSessionToken, verifySessionToken, requireAdmin } from "@/lib/auth";
 import { CONDITION, LISTING_STATUS, ROLES, TRANSACTION_STATUS, TRANSACTION_TYPE, USER_STATUS } from "@/lib/constants";
@@ -446,5 +447,144 @@ describe.sequential("Auth API tích hợp SQLite", () => {
 
   it("TC-F01-04-01-02-1 [AC-F01-04-01-02]: phiên của user đã xóa trả 401", async () => {
     expect((await me(request("me", undefined, `${AUTH_COOKIE_NAME}=${createSessionToken("deleted-user")}`))).status).toBe(401);
+  });
+});
+
+describe("PATCH /api/auth/password — Đổi mật khẩu", () => {
+  const nextPassword = "MatKhauMoi123!";
+  const input = { currentPassword: password, newPassword: nextPassword, confirmPassword: nextPassword };
+  let initialHash: string;
+
+  beforeAll(async () => {
+    initialHash = await hash(password, 10);
+  });
+
+  async function createAccount(status: string = USER_STATUS.ACTIVE) {
+    const account = await prisma.user.create({
+      data: {
+        email: `password-${randomUUID()}@example.test`,
+        fullName: "Tài khoản kiểm thử đổi mật khẩu",
+        passwordHash: initialHash,
+        status,
+      },
+      select: { id: true, email: true },
+    });
+    createdIds.push(account.id);
+    return { ...account, cookie: `${AUTH_COOKIE_NAME}=${createSessionToken(account.id)}` };
+  }
+
+  function patch(body: unknown, session?: string, origin = "http://localhost:3000") {
+    return new NextRequest("http://localhost:3000/api/auth/password", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: origin,
+        ...(session ? { Cookie: session } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  async function storedHash(id: string) {
+    const account = await prisma.user.findUniqueOrThrow({ where: { id }, select: { passwordHash: true } });
+    return account.passwordHash;
+  }
+
+  it("TC-F01-05-01-01-1 [AC-F01-05-01-01]: đổi mật khẩu, xóa cookie và đăng nhập lại", async () => {
+    const account = await createAccount();
+    const loginBefore = await login(request("login", { email: account.email, password }));
+    expect(loginBefore.status).toBe(200);
+    const cookie = loginBefore.headers.get("set-cookie")?.split(";")[0];
+    expect(cookie).toBeDefined();
+
+    const response = await changePassword(patch(input, cookie));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ data: { reloginRequired: true } });
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("set-cookie")).toContain(`${AUTH_COOKIE_NAME}=;`);
+    expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
+    expect(response.headers.get("set-cookie")).toContain("HttpOnly");
+
+    const updatedHash = await storedHash(account.id);
+    expect(updatedHash).toMatch(/^\$2[aby]\$10\$/);
+    expect(await compare(nextPassword, updatedHash)).toBe(true);
+    expect((await me(request("me"))).status).toBe(401);
+    expect((await login(request("login", { email: account.email, password }))).status).toBe(401);
+    const loginAfter = await login(request("login", { email: account.email, password: nextPassword }));
+    expect(loginAfter.status).toBe(200);
+    expect((await loginAfter.json()).data).not.toHaveProperty("passwordHash");
+  });
+
+  it("TC-F01-05-01-02-1 [AC-F01-05-01-02]: guest và mật khẩu hiện tại sai trả 401", async () => {
+    const account = await createAccount();
+    const guest = await changePassword(patch(input));
+    const wrongPassword = await changePassword(patch({ ...input, currentPassword: "MatKhauSai!" }, account.cookie));
+    for (const response of [guest, wrongPassword]) {
+      expect(response.status).toBe(401);
+      expect((await response.json()).error.code).toBe("UNAUTHENTICATED");
+      expect(response.headers.get("set-cookie")).toBeNull();
+    }
+    expect(await storedHash(account.id)).toBe(initialHash);
+  });
+
+  it.each([
+    null,
+    [],
+    { ...input, currentPassword: 123456 },
+    { ...input, newPassword: "ngan", confirmPassword: "ngan" },
+    { ...input, newPassword: "á".repeat(37), confirmPassword: "á".repeat(37) },
+    { ...input, newPassword: password, confirmPassword: password },
+    { ...input, confirmPassword: "NhapKhongKhop!" },
+  ])("TC-F01-05-01-03-1 [AC-F01-05-01-03]: dữ liệu sai trả 400 (%j)", async (body) => {
+    const account = await createAccount();
+    const response = await changePassword(patch(body, account.cookie));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("VALIDATION_ERROR");
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(await storedHash(account.id)).toBe(initialHash);
+  });
+
+  it("TC-F01-05-01-03-1 [AC-F01-05-01-03]: JSON hỏng trả 400", async () => {
+    const account = await createAccount();
+    const response = await changePassword(new NextRequest("http://localhost:3000/api/auth/password", {
+      method: "PATCH",
+      headers: { Cookie: account.cookie, "Content-Type": "application/json" },
+      body: "{",
+    }));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("VALIDATION_ERROR");
+    expect(await storedHash(account.id)).toBe(initialHash);
+  });
+
+  it("TC-F01-05-01-04-1 [AC-F01-05-01-04]: yêu cầu khác origin và tài khoản khóa trả 403", async () => {
+    const account = await createAccount();
+    const locked = await createAccount(USER_STATUS.LOCKED);
+    const crossOrigin = await changePassword(patch(input, account.cookie, "https://other.example"));
+    const lockedResponse = await changePassword(patch(input, locked.cookie));
+    for (const response of [crossOrigin, lockedResponse]) {
+      expect(response.status).toBe(403);
+      expect((await response.json()).error.code).toBe("FORBIDDEN");
+      expect(response.headers.get("set-cookie")).toBeNull();
+    }
+    expect(await storedHash(account.id)).toBe(initialHash);
+    expect(await storedHash(locked.id)).toBe(initialHash);
+  });
+
+  it("TC-F01-05-01-05-1 [AC-F01-05-01-05]: chỉ một lần đổi mật khẩu đồng thời thành công", async () => {
+    const account = await createAccount();
+    const competingPasswords = [nextPassword, "MatKhauKhac123!"];
+    const responses = await Promise.all(competingPasswords.map((newPassword) =>
+      changePassword(patch({ ...input, newPassword, confirmPassword: newPassword }, account.cookie)),
+    ));
+    const succeeded = responses.map((response) => response.status).filter((status) => status === 200);
+    expect(succeeded).toHaveLength(1);
+    const rejected = responses.find((response) => response.status !== 200);
+    expect([401, 409]).toContain(rejected?.status);
+    expect(rejected?.headers.get("set-cookie")).toBeNull();
+
+    const updatedHash = await storedHash(account.id);
+    for (const [index, candidate] of competingPasswords.entries()) {
+      expect(await compare(candidate, updatedHash)).toBe(responses[index].status === 200);
+    }
   });
 });
