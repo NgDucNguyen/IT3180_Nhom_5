@@ -1,13 +1,13 @@
 # Sơ đồ Lớp (Class Diagram) — ElectroSwap C2C
 
-> **Tác giả:** TV2 — System / DB Architect · **Cập nhật:** Sprint 2 / Final
+> **Tác giả:** TV2 — System / DB Architect · **Cập nhật:** Sprint 3 / Final
 > **Quy chuẩn:** UML 2.5 (`classDiagram`), mẫu kiến trúc **Boundary – Control – Entity (BCE)**, tuân thủ `diagram-standards.md` và `prisma/schema.prisma`.
 
 ---
 
-## 1. SƠ ĐỒ LỚP THỰC THỂ MIỀN (DOMAIN ENTITY CLASS DIAGRAM — 10 LỚP)
+## 1. SƠ ĐỒ LỚP THỰC THỂ MIỀN (DOMAIN ENTITY CLASS DIAGRAM — 12 LỚP)
 
-### Hình 1.1 — Sơ đồ Lớp Thực thể Miền (10 lớp từ `prisma/schema.prisma`)
+### Hình 1.1 — Sơ đồ Lớp Thực thể Miền (12 lớp từ `prisma/schema.prisma`)
 
 ```mermaid
 classDiagram
@@ -23,6 +23,7 @@ classDiagram
         +DateTime createdAt
         +DateTime updatedAt
         +updateProfile(fullName, phone, avatarUrl) void
+        +changePassword(currentPassword, newPassword) void
         +upgradeToSeller(shopInput) Shop
         +lockByAdmin() void
         +unlockByAdmin() void
@@ -160,6 +161,33 @@ classDiagram
         +dismiss(adminNote) void
     }
 
+    class Notification {
+        +String id
+        +String userId
+        +String type
+        +String title
+        +String message
+        +String link
+        +Boolean isRead
+        +DateTime createdAt
+        +create(input, tx) void
+        +markRead(userId, id) void
+        +markAllRead(userId) Int
+    }
+
+    class AdminAuditLog {
+        +String id
+        +String adminId
+        +String action
+        +String targetType
+        +String targetId
+        +String reason
+        +String metadataJson
+        +DateTime createdAt
+        +record(input, tx) void
+        +listLogs(filters) PageResult
+    }
+
     User "1" *-- "0..1" Shop : owns
     User "1" --> "0..*" Listing : sells
     Category "1" --> "0..*" Listing : classifies
@@ -185,9 +213,12 @@ classDiagram
 
     User "1" --> "0..*" Report : submits
     Listing "1" --> "0..*" Report : reportedIn
+
+    User "1" *-- "0..*" Notification : receives
+    User "1" --> "0..*" AdminAuditLog : records
 ```
 
-*Diễn giải:* Sơ đồ mô tả 10 lớp thực thể miền khớp 100% với `prisma/schema.prisma`. Quan hệ `User *-- Shop`, `User *-- CartItem` và `Listing *-- CartItem` sử dụng **Composition (`*--`)** tương ứng ràng buộc `onDelete: Cascade` trong DB; các thực thể `CartItem`, `PurchaseRequest` và `ExchangeOffer` đóng vai trò lớp liên kết trung gian mang thuộc tính riêng.
+*Diễn giải:* Sơ đồ mô tả đầy đủ **12 lớp thực thể miền** khớp 100% với `prisma/schema.prisma`. Quan hệ `User *-- Shop`, `User *-- CartItem`, `Listing *-- CartItem` và `User *-- Notification` sử dụng **Composition (`*--`)** tương ứng ràng buộc `onDelete: Cascade` trong DB; còn `AdminAuditLog` giữ lịch sử kiểm duyệt gắn với `User` (`adminId`) nhằm bảo toàn vết kiểm toán. Các thực thể `CartItem`, `PurchaseRequest` và `ExchangeOffer` đóng vai trò lớp liên kết trung gian mang thuộc tính riêng.
 
 ---
 
@@ -200,6 +231,7 @@ classDiagram
     class NextAppPages {
         <<boundary>>
         +HomeAndDiscoveryPages() JSX
+        +CompareDevicesPage() JSX
         +AuthAndProfilePages() JSX
         +SellerAndShopPages() JSX
         +BuyerAndCartPages() JSX
@@ -219,13 +251,13 @@ classDiagram
 
     class ApiRouteHandlers {
         <<boundary>>
-        +authRoutes() NextResponse
+        +authAndPasswordRoutes() NextResponse
         +catalogRoutes() NextResponse
-        +listingRoutes() NextResponse
+        +listingAndUploadRoutes() NextResponse
         +shopAndCartRoutes() NextResponse
-        +purchaseAndExchangeRoutes() NextResponse
-        +transactionAndReportRoutes() NextResponse
-        +adminRoutes() NextResponse
+        +purchaseAndNotificationRoutes() NextResponse
+        +exchangeAndTransactionRoutes() NextResponse
+        +reportAndAdminRoutes() NextResponse
     }
 
     class AuthGuardAndCsrf {
@@ -250,11 +282,12 @@ classDiagram
     class FeatureServices {
         <<control>>
         +CatalogService
-        +ListingService
-        +DiscoveryQueries
+        +ListingService & Upload
+        +DiscoveryQueries & Compare
         +ShopService
         +CartService
         +PurchaseService
+        +NotificationService
         +TransactionService
         +ExchangeService
         +AdminReportService
@@ -263,6 +296,8 @@ classDiagram
     class DomainValidatorsAndRules {
         <<control>>
         +validateListingInput() Input
+        +validatePasswordChange() Input
+        +validateUploadImages() Buffer
         +validatePurchaseRequest() Input
         +validateExchangeOffer() Input
         +checkAcceptPurchaseRequest() RuleResult
@@ -278,6 +313,8 @@ classDiagram
         +canTransitionExchangeOffer(from, to) Boolean
         +canTransitionTransaction(from, to) Boolean
         +isTransactionReadyToComplete(params) Boolean
+        +createNotification(input, tx) Promise
+        +recordAdminAudit(input, tx) Promise
     }
 
     class PrismaClientSingleton {
@@ -293,6 +330,8 @@ classDiagram
         +exchangeOffer() Delegate
         +transaction() Delegate
         +report() Delegate
+        +notification() Delegate
+        +adminAuditLog() Delegate
         +$transaction(fn) Promise
     }
 
@@ -308,6 +347,8 @@ classDiagram
         +exchange_offers
         +transactions
         +reports
+        +notifications
+        +admin_audit_logs
     }
 
     NextAppPages ..> AppSessionProvider : subscribes
@@ -335,13 +376,13 @@ classDiagram
 
 | Nhóm BCE | Thành phần trong sơ đồ | Vị trí mã nguồn trong Repo |
 |---|---|---|
-| `<<boundary>>` | `NextAppPages` | `src/app/**/page.tsx` (21 routes) + `src/components/ui/*` + `src/features/*/components/*` |
+| `<<boundary>>` | `NextAppPages` | `src/app/**/page.tsx` (22 routes, gồm `/compare`) + `src/components/ui/*` + `src/components/layout/NotificationBell.tsx` + `src/features/*/components/*` |
 | `<<boundary>>` | `AppSessionProvider` | `src/features/cart/components/AppSessionProvider.tsx` + `src/features/cart/events.ts` |
-| `<<boundary>>` | `ApiRouteHandlers` | `src/app/api/**/route.ts` (36 files / 46 HTTP endpoints) |
+| `<<boundary>>` | `ApiRouteHandlers` | `src/app/api/**/route.ts` (43 files / 53 HTTP endpoints) |
 | `<<control>>` | `AuthGuardAndCsrf` | `src/lib/auth.ts` + `src/features/auth/validation.ts` (`assertSameOrigin`) |
 | `<<control>>` | `ApiResponseHelper` | `src/lib/api-response.ts` (`ok`, `fail`, `handleApiError`, `getPagination`) |
-| `<<control>>` | `FeatureServices` | `src/features/*/service.ts` + `src/features/catalog/queries.ts` + `src/features/discovery/queries.ts` |
-| `<<control>>` | `DomainValidatorsAndRules` | `src/features/*/validation.ts` + `src/features/transaction/rules.ts` |
-| `<<control>>` | `ListingStateMachine` | `src/lib/listing-state.ts` + `src/lib/constants.ts` |
+| `<<control>>` | `FeatureServices` | `src/features/*/service.ts` + `src/features/listing/upload.ts` + `src/features/discovery/compare.ts` + `queries.ts` |
+| `<<control>>` | `DomainValidatorsAndRules` | `src/features/*/validation.ts` + `password-validation.ts` + `src/features/transaction/rules.ts` |
+| `<<control>>` | `ListingStateMachine` | `src/lib/listing-state.ts` + `src/lib/constants.ts` + `src/lib/notifications.ts` + `src/lib/audit-log.ts` |
 | `<<entity>>` | `PrismaClientSingleton` | `src/lib/prisma.ts` (`globalForPrisma.prisma`) |
-| `<<entity>>` | `SqliteDomainTables` | `prisma/schema.prisma` (10 models) → `prisma/dev.db` |
+| `<<entity>>` | `SqliteDomainTables` | `prisma/schema.prisma` (12 models) → `prisma/dev.db` |
