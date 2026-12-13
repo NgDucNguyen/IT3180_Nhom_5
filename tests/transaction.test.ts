@@ -6,9 +6,11 @@ import { GET as getTransactions } from "@/app/api/transactions/route";
 import {
   AUDIT_ACTION,
   AUDIT_TARGET_TYPE,
+  EXCHANGE_OFFER_STATUS,
   LISTING_STATUS,
   NOTIFICATION_TYPE,
   PURCHASE_REQUEST_STATUS,
+  TRANSACTION_RESOLUTION_TYPE,
   TRANSACTION_STATUS,
   TRANSACTION_TIMEOUT_MS,
   TRANSACTION_TYPE,
@@ -19,6 +21,7 @@ import {
   applyConfirmation,
   checkAcceptPurchaseRequest,
   checkCanActOnTransaction,
+  checkDisputeReason,
   checkRejectPurchaseRequest,
   evaluateTransactionDeadline,
   getListingStatusOnComplete,
@@ -29,6 +32,8 @@ import {
   cancelTransaction,
   cancelTransactionByAdmin,
   confirmTransaction,
+  completeTransactionByAdmin,
+  disputeTransaction,
   listUserTransactions,
   reconcileExpiredTransactions,
   rejectPurchaseRequest,
@@ -145,6 +150,34 @@ describe("Transaction rules (TV6)", () => {
           type: TRANSACTION_TYPE.EXCHANGE,
         }),
       ).toEqual({ ok: true });
+    });
+
+    it("chặn mọi thao tác của buyer và seller trên giao dịch DISPUTED", () => {
+      for (const actorId of ["buyer-1", "seller-1"]) {
+        expect(
+          checkCanActOnTransaction({
+            ...base,
+            actorId,
+            status: TRANSACTION_STATUS.DISPUTED,
+          }),
+        ).toMatchObject({ ok: false, code: "CONFLICT", status: 409 });
+      }
+    });
+  });
+
+  describe("checkDisputeReason", () => {
+    it("yêu cầu lý do không rỗng và giới hạn độ dài 500 ký tự", () => {
+      expect(checkDisputeReason("   ")).toMatchObject({
+        ok: false,
+        code: "VALIDATION_ERROR",
+      });
+      expect(checkDisputeReason("Thiết bị chưa được bàn giao")).toEqual({
+        ok: true,
+      });
+      expect(checkDisputeReason("x".repeat(501))).toMatchObject({
+        ok: false,
+        code: "VALIDATION_ERROR",
+      });
     });
   });
 
@@ -338,6 +371,7 @@ describe("Transaction service cho giao dịch EXCHANGE", () => {
         data: expect.objectContaining({
           status: TRANSACTION_STATUS.COMPLETED,
           completedAt: expect.any(Date),
+          resolutionType: TRANSACTION_RESOLUTION_TYPE.MUTUAL_CONFIRMED,
         }),
       }),
     );
@@ -353,10 +387,7 @@ describe("Transaction service cho giao dịch EXCHANGE", () => {
     vi
       .spyOn(prisma.transaction, "findUnique")
       .mockResolvedValueOnce(
-        {
-          ...exchangeTransaction,
-          status: TRANSACTION_STATUS.CANCELLED,
-        } as never,
+        exchangeTransaction as never,
       )
       .mockResolvedValueOnce(
         {
@@ -376,9 +407,14 @@ describe("Transaction service cho giao dịch EXCHANGE", () => {
         where: {
           id: exchangeTransaction.id,
           status: TRANSACTION_STATUS.IN_PROGRESS,
+          buyerConfirmed: exchangeTransaction.buyerConfirmed,
+          sellerConfirmed: exchangeTransaction.sellerConfirmed,
           OR: [{ buyerId: "buyer-1" }, { sellerId: "buyer-1" }],
         },
-        data: { status: TRANSACTION_STATUS.CANCELLED },
+        data: expect.objectContaining({
+          status: TRANSACTION_STATUS.CANCELLED,
+          resolutionType: TRANSACTION_RESOLUTION_TYPE.USER_CANCELLED,
+        }),
       }),
     );
     expect(listingUpdate).toHaveBeenNthCalledWith(
@@ -501,10 +537,7 @@ describe("Transaction service cho giao dịch EXCHANGE", () => {
     vi
       .spyOn(prisma.transaction, "findUnique")
       .mockResolvedValueOnce(
-        {
-          ...purchaseTransaction,
-          status: TRANSACTION_STATUS.CANCELLED,
-        } as never,
+        purchaseTransaction as never,
       )
       .mockResolvedValueOnce(
         {
@@ -532,9 +565,14 @@ describe("Transaction service cho giao dịch EXCHANGE", () => {
         where: {
           id: purchaseTransaction.id,
           status: TRANSACTION_STATUS.IN_PROGRESS,
+          buyerConfirmed: purchaseTransaction.buyerConfirmed,
+          sellerConfirmed: purchaseTransaction.sellerConfirmed,
           OR: [{ buyerId: "buyer-1" }, { sellerId: "buyer-1" }],
         },
-        data: { status: TRANSACTION_STATUS.CANCELLED },
+        data: expect.objectContaining({
+          status: TRANSACTION_STATUS.CANCELLED,
+          resolutionType: TRANSACTION_RESOLUTION_TYPE.USER_CANCELLED,
+        }),
       }),
     );
   });
@@ -557,7 +595,7 @@ describe("Transaction service cho giao dịch EXCHANGE", () => {
       cancelTransaction("stranger", purchaseTransaction.id),
     ).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
     expect(listingUpdate).not.toHaveBeenCalled();
-    expect(transactionUpdate).toHaveBeenCalledOnce();
+    expect(transactionUpdate).not.toHaveBeenCalled();
   });
 });
 
@@ -626,6 +664,8 @@ describe("Sprint 3 — thông báo và lọc giao dịch (TV6)", () => {
     vi.spyOn(prisma.purchaseRequest, "updateMany").mockResolvedValue({
       count: 1,
     });
+    vi.spyOn(prisma.exchangeOffer, "findMany").mockResolvedValue([] as never);
+    vi.spyOn(prisma.exchangeOffer, "updateMany").mockResolvedValue({ count: 0 });
     vi.spyOn(prisma.transaction, "create").mockResolvedValue(
       purchase as never,
     );
@@ -657,6 +697,83 @@ describe("Sprint 3 — thông báo và lọc giao dịch (TV6)", () => {
         }),
       ],
     });
+  });
+
+  it("tự động từ chối các đề nghị trao đổi cạnh tranh có listing ở cả hai vai trò", async () => {
+    const offers = [
+      {
+        id: "offer-target",
+        proposerId: "buyer-2",
+        targetListing: { title: "Laptop demo" },
+        offeredListing: { title: "Phone A" },
+      },
+      {
+        id: "offer-offered",
+        proposerId: "buyer-3",
+        targetListing: { title: "Phone B" },
+        offeredListing: { title: "Laptop demo" },
+      },
+    ];
+    vi.spyOn(prisma.purchaseRequest, "findUnique").mockResolvedValue(
+      purchaseRequest as never,
+    );
+    vi.spyOn(prisma.listing, "updateMany").mockResolvedValue({ count: 1 });
+    vi.spyOn(prisma.purchaseRequest, "findMany").mockResolvedValue([] as never);
+    vi.spyOn(prisma.purchaseRequest, "update").mockResolvedValue({} as never);
+    vi.spyOn(prisma.purchaseRequest, "updateMany").mockResolvedValue({
+      count: 0,
+    });
+    vi.spyOn(prisma.exchangeOffer, "findMany").mockResolvedValue(
+      offers as never,
+    );
+    const exchangeOfferUpdate = vi
+      .spyOn(prisma.exchangeOffer, "updateMany")
+      .mockResolvedValue({ count: offers.length });
+    vi.spyOn(prisma.transaction, "create").mockResolvedValue(purchase as never);
+    vi.spyOn(prisma.notification, "create").mockResolvedValue({
+      id: "notification-1",
+    } as never);
+    const notificationCreateMany = vi
+      .spyOn(prisma.notification, "createMany")
+      .mockResolvedValue({ count: offers.length });
+    mockTransactionClient();
+
+    await acceptPurchaseRequest("seller-1", purchaseRequest.id);
+
+    expect(prisma.exchangeOffer.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          status: EXCHANGE_OFFER_STATUS.PENDING,
+          OR: [
+            { targetListingId: purchaseRequest.listing.id },
+            { offeredListingId: purchaseRequest.listing.id },
+          ],
+        },
+      }),
+    );
+    expect(exchangeOfferUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: { in: ["offer-target", "offer-offered"] },
+          status: EXCHANGE_OFFER_STATUS.PENDING,
+        },
+        data: { status: EXCHANGE_OFFER_STATUS.REJECTED },
+      }),
+    );
+    expect(notificationCreateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.arrayContaining([
+          expect.objectContaining({
+            userId: "buyer-2",
+            type: NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED,
+          }),
+          expect.objectContaining({
+            userId: "buyer-3",
+            type: NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED,
+          }),
+        ]),
+      }),
+    );
   });
 
   it("TC-F06-04-01-02-1 [AC-F06-04-01-01]: seller từ chối yêu cầu mua thì gửi thông báo cho buyer", async () => {
@@ -756,10 +873,12 @@ describe("Sprint 3 — thông báo và lọc giao dịch (TV6)", () => {
 
   it("TC-F06-04-03-01-1 [AC-F06-04-03-01]: hủy giao dịch thông báo cho bên còn lại", async () => {
     vi.spyOn(prisma.transaction, "updateMany").mockResolvedValue({ count: 1 });
-    vi.spyOn(prisma.transaction, "findUnique").mockResolvedValue({
-      ...purchase,
-      status: TRANSACTION_STATUS.CANCELLED,
-    } as never);
+    vi.spyOn(prisma.transaction, "findUnique")
+      .mockResolvedValueOnce(purchase as never)
+      .mockResolvedValueOnce({
+        ...purchase,
+        status: TRANSACTION_STATUS.CANCELLED,
+      } as never);
     vi.spyOn(prisma.listing, "updateMany").mockResolvedValue({ count: 1 });
     const notificationCreate = vi
       .spyOn(prisma.notification, "create")
@@ -774,6 +893,108 @@ describe("Sprint 3 — thông báo và lọc giao dịch (TV6)", () => {
           userId: "seller-1",
           type: NOTIFICATION_TYPE.TRANSACTION_CANCELLED,
           link: "/transactions",
+        }),
+      }),
+    );
+  });
+
+  it("bắt buộc lý do hủy nếu đối tác đã xác nhận giao dịch", async () => {
+    vi.spyOn(prisma.transaction, "findUnique").mockResolvedValue({
+      ...purchase,
+      sellerConfirmed: true,
+    } as never);
+    mockTransactionClient();
+
+    await expect(
+      cancelTransaction("buyer-1", purchase.id),
+    ).rejects.toMatchObject({
+      code: "VALIDATION_ERROR",
+      status: 400,
+    });
+  });
+
+  it("lưu lý do khi hủy giao dịch sau khi đối tác đã xác nhận", async () => {
+    const partiallyConfirmed = { ...purchase, sellerConfirmed: true };
+    vi.spyOn(prisma.transaction, "findUnique")
+      .mockResolvedValueOnce(partiallyConfirmed as never)
+      .mockResolvedValueOnce({
+        ...partiallyConfirmed,
+        status: TRANSACTION_STATUS.CANCELLED,
+        resolutionType: TRANSACTION_RESOLUTION_TYPE.USER_CANCELLED,
+        resolutionReason: "Đối tác chưa bàn giao thiết bị.",
+      } as never);
+    const transactionUpdate = vi
+      .spyOn(prisma.transaction, "updateMany")
+      .mockResolvedValue({ count: 1 });
+    vi.spyOn(prisma.listing, "updateMany").mockResolvedValue({ count: 1 });
+    vi.spyOn(prisma.notification, "create").mockResolvedValue({
+      id: "notification-1",
+    } as never);
+    mockTransactionClient();
+
+    await cancelTransaction(
+      "buyer-1",
+      purchase.id,
+      "Đối tác chưa bàn giao thiết bị.",
+    );
+
+    expect(transactionUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          status: TRANSACTION_STATUS.CANCELLED,
+          resolutionType: TRANSACTION_RESOLUTION_TYPE.USER_CANCELLED,
+          resolutionReason: "Đối tác chưa bàn giao thiết bị.",
+        },
+      }),
+    );
+  });
+
+  it("báo tranh chấp atomically, khóa thao tác và thông báo cho đối tác", async () => {
+    const disputed = {
+      ...purchase,
+      status: TRANSACTION_STATUS.DISPUTED,
+      disputedAt: new Date(),
+      disputedById: "buyer-1",
+      disputeReason: "Thiết bị chưa được bàn giao",
+    };
+    vi.spyOn(prisma.transaction, "findUnique")
+      .mockResolvedValueOnce(purchase as never)
+      .mockResolvedValueOnce(disputed as never);
+    const transactionUpdate = vi
+      .spyOn(prisma.transaction, "updateMany")
+      .mockResolvedValue({ count: 1 });
+    const notificationCreate = vi
+      .spyOn(prisma.notification, "create")
+      .mockResolvedValue({ id: "notification-1" } as never);
+    mockTransactionClient();
+
+    const result = await disputeTransaction(
+      "buyer-1",
+      purchase.id,
+      "Thiết bị chưa được bàn giao",
+    );
+
+    expect(result.status).toBe(TRANSACTION_STATUS.DISPUTED);
+    expect(transactionUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: purchase.id,
+          status: TRANSACTION_STATUS.IN_PROGRESS,
+          OR: [{ buyerId: "buyer-1" }, { sellerId: "buyer-1" }],
+        },
+        data: expect.objectContaining({
+          status: TRANSACTION_STATUS.DISPUTED,
+          disputedById: "buyer-1",
+          disputeReason: "Thiết bị chưa được bàn giao",
+          disputedAt: expect.any(Date),
+        }),
+      }),
+    );
+    expect(notificationCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          userId: "seller-1",
+          type: NOTIFICATION_TYPE.TRANSACTION_CONFIRMED_BY_PARTNER,
         }),
       }),
     );
@@ -855,6 +1076,34 @@ describe("Cơ chế xử lý giao dịch treo / chưa xác nhận", () => {
             buyerConfirmed: true,
             sellerConfirmed: true,
             createdAt: new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000),
+          },
+          now,
+        ),
+      ).toEqual({ action: "CLOSED" });
+    });
+
+    it("đóng băng cả hạn 7 ngày và 72 giờ khi trạng thái DISPUTED", () => {
+      expect(
+        evaluateTransactionDeadline(
+          {
+            status: TRANSACTION_STATUS.DISPUTED,
+            buyerConfirmed: false,
+            sellerConfirmed: false,
+            createdAt: new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000),
+          },
+          now,
+        ),
+      ).toEqual({ action: "CLOSED" });
+      expect(
+        evaluateTransactionDeadline(
+          {
+            status: TRANSACTION_STATUS.DISPUTED,
+            buyerConfirmed: true,
+            sellerConfirmed: false,
+            createdAt: new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000),
+            firstConfirmedAt: new Date(
+              now.getTime() - 4 * TRANSACTION_TIMEOUT_MS.SINGLE_CONFIRMED_AUTO_COMPLETE,
+            ),
           },
           now,
         ),
@@ -985,6 +1234,35 @@ describe("Cơ chế xử lý giao dịch treo / chưa xác nhận", () => {
 
       expect(summary).toEqual({ autoCancelledCount: 1, autoCompletedCount: 1 });
       expect(txUpdateMany).toHaveBeenCalledTimes(2);
+      expect(txUpdateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: "tx-stale-cancel",
+            status: TRANSACTION_STATUS.IN_PROGRESS,
+            buyerConfirmed: false,
+            sellerConfirmed: false,
+          },
+          data: expect.objectContaining({
+            status: TRANSACTION_STATUS.CANCELLED,
+            resolutionType: TRANSACTION_RESOLUTION_TYPE.AUTO_CANCELLED,
+          }),
+        }),
+      );
+      expect(txUpdateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: "tx-stale-complete",
+            status: TRANSACTION_STATUS.IN_PROGRESS,
+            OR: [
+              { buyerConfirmed: true, sellerConfirmed: false },
+              { buyerConfirmed: false, sellerConfirmed: true },
+            ],
+          },
+          data: expect.objectContaining({
+            resolutionType: TRANSACTION_RESOLUTION_TYPE.AUTO_COMPLETED,
+          }),
+        }),
+      );
       // 2 tin của giao dịch EXCHANGE được mở về ACTIVE + 1 tin của giao dịch PURCHASE chuyển sang SOLD
       expect(listingUpdateMany).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1090,11 +1368,16 @@ describe("Cơ chế xử lý giao dịch treo / chưa xác nhận", () => {
         secondaryListing: null,
       };
       vi.spyOn(prisma, "$transaction").mockImplementation(async (cb) => cb(prisma));
-      vi.spyOn(prisma.transaction, "findUnique").mockResolvedValue(stuckTx as never);
-      vi.spyOn(prisma.transaction, "update").mockResolvedValue({
-        ...stuckTx,
-        status: TRANSACTION_STATUS.CANCELLED,
-      } as never);
+      vi.spyOn(prisma.transaction, "findUnique")
+        .mockResolvedValueOnce(stuckTx as never)
+        .mockResolvedValueOnce({
+          ...stuckTx,
+          status: TRANSACTION_STATUS.CANCELLED,
+          resolutionType: TRANSACTION_RESOLUTION_TYPE.ADMIN_CANCELLED,
+        } as never);
+      const transactionUpdateMany = vi
+        .spyOn(prisma.transaction, "updateMany")
+        .mockResolvedValue({ count: 1 });
       const listingUpdateMany = vi
         .spyOn(prisma.listing, "updateMany")
         .mockResolvedValue({ count: 1 });
@@ -1112,6 +1395,23 @@ describe("Cơ chế xử lý giao dịch treo / chưa xác nhận", () => {
       );
 
       expect(result.status).toBe(TRANSACTION_STATUS.CANCELLED);
+      expect(transactionUpdateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: stuckTx.id,
+            status: {
+              in: [
+                TRANSACTION_STATUS.IN_PROGRESS,
+                TRANSACTION_STATUS.DISPUTED,
+              ],
+            },
+          },
+          data: expect.objectContaining({
+            status: TRANSACTION_STATUS.CANCELLED,
+            resolutionType: TRANSACTION_RESOLUTION_TYPE.ADMIN_CANCELLED,
+          }),
+        }),
+      );
       expect(listingUpdateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: "listing-stuck", status: LISTING_STATUS.IN_TRANSACTION },
@@ -1129,6 +1429,144 @@ describe("Cơ chế xử lý giao dịch treo / chưa xác nhận", () => {
         }),
       );
       expect(notifCreateMany).toHaveBeenCalledOnce();
+    });
+
+    it("Admin có thể hủy giao dịch DISPUTED và lưu resolution ADMIN_CANCELLED", async () => {
+      const disputed = {
+        id: "tx-admin-cancel-disputed",
+        type: TRANSACTION_TYPE.PURCHASE,
+        listingId: "listing-disputed",
+        secondaryListingId: null,
+        buyerId: "buyer-1",
+        sellerId: "seller-1",
+        status: TRANSACTION_STATUS.DISPUTED,
+        listing: {
+          id: "listing-disputed",
+          title: "Phone bị tranh chấp",
+          status: LISTING_STATUS.IN_TRANSACTION,
+        },
+        secondaryListing: null,
+      };
+      vi.spyOn(prisma, "$transaction").mockImplementation(async (cb) =>
+        cb(prisma),
+      );
+      vi.spyOn(prisma.transaction, "findUnique")
+        .mockResolvedValueOnce(disputed as never)
+        .mockResolvedValueOnce({
+          ...disputed,
+          status: TRANSACTION_STATUS.CANCELLED,
+          resolutionType: TRANSACTION_RESOLUTION_TYPE.ADMIN_CANCELLED,
+          resolutionReason: "Không đủ bằng chứng giao dịch hoàn tất.",
+        } as never);
+      const transactionUpdateMany = vi
+        .spyOn(prisma.transaction, "updateMany")
+        .mockResolvedValue({ count: 1 });
+      vi.spyOn(prisma.listing, "updateMany").mockResolvedValue({ count: 1 });
+      vi.spyOn(prisma.adminAuditLog, "create").mockResolvedValue({
+        id: "audit-cancel-disputed",
+      } as never);
+      vi.spyOn(prisma.notification, "createMany").mockResolvedValue({
+        count: 2,
+      });
+
+      const result = await cancelTransactionByAdmin(
+        "admin-1",
+        disputed.id,
+        "Không đủ bằng chứng giao dịch hoàn tất.",
+      );
+
+      expect(result.status).toBe(TRANSACTION_STATUS.CANCELLED);
+      expect(transactionUpdateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: disputed.id,
+            status: {
+              in: [
+                TRANSACTION_STATUS.IN_PROGRESS,
+                TRANSACTION_STATUS.DISPUTED,
+              ],
+            },
+          },
+          data: expect.objectContaining({
+            resolutionType: TRANSACTION_RESOLUTION_TYPE.ADMIN_CANCELLED,
+            resolutionReason: "Không đủ bằng chứng giao dịch hoàn tất.",
+          }),
+        }),
+      );
+    });
+
+    it("Admin phân xử DISPUTED theo hướng hoàn tất và chốt listing PURCHASE là SOLD", async () => {
+      const disputed = {
+        id: "tx-admin-complete-1",
+        type: TRANSACTION_TYPE.PURCHASE,
+        listingId: "listing-disputed",
+        secondaryListingId: null,
+        buyerId: "buyer-1",
+        sellerId: "seller-1",
+        status: TRANSACTION_STATUS.DISPUTED,
+        listing: {
+          id: "listing-disputed",
+          title: "Phone bị tranh chấp",
+          status: LISTING_STATUS.IN_TRANSACTION,
+        },
+        secondaryListing: null,
+      };
+      vi.spyOn(prisma, "$transaction").mockImplementation(async (cb) =>
+        cb(prisma),
+      );
+      vi.spyOn(prisma.transaction, "findUnique")
+        .mockResolvedValueOnce(disputed as never)
+        .mockResolvedValueOnce({
+          ...disputed,
+          status: TRANSACTION_STATUS.COMPLETED,
+          resolutionType: TRANSACTION_RESOLUTION_TYPE.ADMIN_COMPLETED,
+          resolutionReason: "Đã xác minh hoàn tất bàn giao.",
+        } as never);
+      const transactionUpdateMany = vi
+        .spyOn(prisma.transaction, "updateMany")
+        .mockResolvedValue({ count: 1 });
+      const listingUpdateMany = vi
+        .spyOn(prisma.listing, "updateMany")
+        .mockResolvedValue({ count: 1 });
+      vi.spyOn(prisma.adminAuditLog, "create").mockResolvedValue({
+        id: "audit-complete",
+      } as never);
+      const notificationCreateMany = vi
+        .spyOn(prisma.notification, "createMany")
+        .mockResolvedValue({ count: 2 });
+
+      const result = await completeTransactionByAdmin(
+        "admin-1",
+        disputed.id,
+        "Đã xác minh hoàn tất bàn giao.",
+      );
+
+      expect(result.status).toBe(TRANSACTION_STATUS.COMPLETED);
+      expect(transactionUpdateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: disputed.id,
+            status: TRANSACTION_STATUS.DISPUTED,
+          },
+          data: expect.objectContaining({
+            status: TRANSACTION_STATUS.COMPLETED,
+            buyerConfirmed: true,
+            sellerConfirmed: true,
+            resolutionType: TRANSACTION_RESOLUTION_TYPE.ADMIN_COMPLETED,
+            resolutionReason: "Đã xác minh hoàn tất bàn giao.",
+          }),
+        }),
+      );
+      expect(listingUpdateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: "listing-disputed",
+            status: LISTING_STATUS.IN_TRANSACTION,
+          },
+          data: { status: LISTING_STATUS.SOLD },
+        }),
+      );
+      expect(notificationCreateMany).toHaveBeenCalledOnce();
     });
   });
 });
