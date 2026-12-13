@@ -1,6 +1,6 @@
 # SRS — Module Auth & Hồ sơ cá nhân (TV1)
 
-Phiên bản 1.2 · Bàn giao Auth Sprint 1–2 · TV1: PM / Scrum Master, Auth Owner.
+Phiên bản 1.3 · Bàn giao Auth Sprint 1–3 · TV1: PM / Scrum Master, Auth Owner.
 
 ## 1. Mục tiêu
 
@@ -8,6 +8,7 @@ Xác thực cho Elade (ElectroSwap C2C) chạy local bằng Next.js App Router, 
 Sprint 1 triển khai đăng ký, đăng nhập, đăng xuất, đọc người dùng hiện tại và helper phân quyền.
 Sprint 2 bổ sung sửa hồ sơ tại PATCH /api/auth/me và giao diện /profile.
 Navbar đã đồng bộ qua AppSessionProvider; form phát notifyAuthChanged sau khi lưu.
+Sprint 3 bổ sung đổi mật khẩu tại `/profile` qua `PATCH /api/auth/password`.
 Mỗi API vẫn kiểm tra phiên và quyền phía server. Không thay schema hay UI dùng chung.
 
 Actor toàn hệ thống: Guest, Registered User (đồng thời mua/bán/trao đổi), Admin.
@@ -129,6 +130,31 @@ Phiên dùng JWT stateless. Một bản sao token còn hạn có thể tiếp t�
 | 3a | Người dùng | Nếu chỉ xem hồ sơ, Use Case kết thúc sau bước 2. |
 | 4a | Hệ thống | JSON hỏng, payload rỗng, trường cấm hoặc thuộc tính sai trả `400`. |
 | 4b | Hệ thống | Origin khác hoặc tài khoản bị khóa trả `403`. |
+
+### UC-F01-05 — Đổi mật khẩu tài khoản
+
+| Mục | Nội dung |
+|---|---|
+| Tác nhân chính | Tài khoản `USER`, `SELLER` hoặc `ADMIN` đang `ACTIVE` |
+| Tiền điều kiện | Người dùng có phiên hợp lệ và biết mật khẩu hiện tại. |
+| Hậu điều kiện thành công | Mật khẩu mới có hiệu lực. Cookie phiên trên trình duyệt gửi yêu cầu hết hạn và người dùng đăng nhập lại bằng mật khẩu mới. |
+| Hậu điều kiện thất bại | Yêu cầu bị từ chối không ghi mật khẩu hoặc xóa cookie. |
+
+| STT | Thực hiện bởi | Hành động |
+|---|---|---|
+| 1 | Người dùng | Mở `/profile` và nhập mật khẩu hiện tại, mật khẩu mới và xác nhận mật khẩu mới. |
+| 2 | Hệ thống | Gửi `PATCH /api/auth/password` với JSON gồm ba trường chuỗi `currentPassword`, `newPassword`, `confirmPassword`. Route gọi `assertSameOrigin` rồi `requireUser` trước khi đọc dữ liệu. |
+| 3 | Hệ thống | Kiểm tra mật khẩu hiện tại không rỗng và tối đa 72 byte UTF-8. Mật khẩu mới có ít nhất 8 ký tự, tối đa 72 byte UTF-8, khác mật khẩu hiện tại và trùng với xác nhận. Mật khẩu được giữ nguyên khoảng trắng. |
+| 4 | Hệ thống | Đọc hash của tài khoản trong phiên và kiểm tra mật khẩu hiện tại bằng `bcryptjs.compare`. Dùng bcrypt cost 10 để hash mật khẩu mới và chỉ ghi khi tài khoản còn `ACTIVE` và hash cũ vẫn khớp với giá trị vừa đọc. |
+| 5 | Hệ thống | Trả `200` với `{ "data": { "reloginRequired": true } }`, `Cache-Control: no-store` và `Set-Cookie` làm hết hạn cookie phiên. Giao diện chuyển về `/login?passwordChanged=1` để báo thành công và yêu cầu đăng nhập lại. |
+
+| Bước | Phản hồi ngoại lệ |
+|---|---|
+| 2 | `403 FORBIDDEN` nếu khác origin hoặc tài khoản bị khóa. `401 UNAUTHENTICATED` nếu thiếu phiên hợp lệ. |
+| 3 | `400 VALIDATION_ERROR` nếu JSON hoặc mật khẩu không hợp lệ. |
+| 4 | `401 UNAUTHENTICATED` nếu mật khẩu hiện tại không khớp. `403 FORBIDDEN` nếu không còn tìm thấy tài khoản đang hoạt động trước bước đối chiếu. `409 CONFLICT` nếu trạng thái hoặc hash thay đổi khiến điều kiện ghi không còn đúng. |
+
+Phản hồi lỗi dùng `{ "error": { "code": "...", "message": "..." } }` và có `Cache-Control: no-store`. JWT đã cấp dùng cơ chế stateless và có thể còn hiệu lực đến khi hết hạn nếu tài khoản vẫn hoạt động.
 
 ### Hình F01.1 — Activity Diagram đăng nhập và kiểm tra khóa tài khoản
 
@@ -307,8 +333,9 @@ Phiên cung cấp ID người dùng. Điều kiện ghi kiểm tra lại trạng
 | FR-1.07 | /profile hiển thị tài khoản, vai trò và nút đăng xuất |
 | FR-1.08 | PATCH /api/auth/me sửa fullName/phone/avatarUrl của chính user |
 | FR-1.09 | Form sửa hồ sơ có loading, lỗi, xác nhận thành công và đồng bộ Navbar |
+| FR-1.10 | `PATCH /api/auth/password` đổi mật khẩu của chính tài khoản trong phiên và yêu cầu đăng nhập lại |
 
-API thành công: `{ data: user }`, riêng logout `{ data: { message } }`.
+Đăng ký, đăng nhập và API hồ sơ trả `{ data: user }` khi thành công. Đăng xuất trả `{ data: { message } }`, đổi mật khẩu trả `{ data: { reloginRequired: true } }`.
 Lỗi: `{ error: { code, message } }`; code theo AGENTS.md.
 User gồm id, email, fullName, phone, avatarUrl, role, status, createdAt, updatedAt và shop (nếu có).
 GET/PATCH me trả cùng cấu trúc; shop là thông tin đọc, không được sửa qua profile API.
@@ -323,7 +350,7 @@ Không trả passwordHash hoặc JWT trong JSON.
 - JWT_SECRET lấy từ .env, không hardcode hoặc commit. Giá trị mẫu trong .env.example
   cần được thay bằng secret ngẫu nhiên ít nhất 32 byte trước khi chạy Auth.
 - Không lưu token trong localStorage/sessionStorage; response Auth có Cache-Control: no-store.
-- POST Auth kiểm tra Origin khi có và chặn Sec-Fetch-Site=cross-site.
+- POST và PATCH của Auth kiểm tra Origin khi có và chặn Sec-Fetch-Site=cross-site.
 - Đọc status/role từ DB mỗi lần dùng phiên để khóa tài khoản/đổi quyền có hiệu lực ngay.
 - Giới hạn Sprint 1: chưa có rate limit hoặc thu hồi JWT riêng lẻ; không tuyên bố đã hỗ trợ.
 
@@ -351,10 +378,12 @@ Không trả passwordHash hoặc JWT trong JSON.
 - me có cookie: đúng user và không lộ hash; thiếu/giả/hết hạn cookie: 401.
 - User không được requireAdmin; thay quyền/khóa trong DB ảnh hưởng phiên đã cấp.
 - Logout: cookie hết hạn; trình duyệt sau logout gọi me nhận 401.
-- POST khác origin: 403. Không có token hoặc passwordHash trong JSON.
+- POST hoặc PATCH khác origin trả 403. Không có token hoặc passwordHash trong JSON.
 - Sửa hồ sơ: 200, lưu đúng user của phiên, giữ nguyên email/role/status; User/Seller/Admin đều sửa hồ sơ riêng.
 - Trường cấm và URL nguy hiểm trả 400; thiếu/giả phiên trả 401; LOCKED/cross-origin trả 403.
 - Lưu xong hiển thị thông báo, reload vẫn còn dữ liệu mới, Navbar đổi tên.
+- Đổi mật khẩu thành công trả 200 và xóa cookie phiên. Mật khẩu mới đăng nhập được và mật khẩu cũ trả 401.
+- Dữ liệu đổi mật khẩu sai trả 400, thiếu phiên hoặc sai mật khẩu hiện tại trả 401, khác origin hoặc tài khoản khóa trả 403. Hai yêu cầu đổi từ cùng mật khẩu hiện tại chỉ có tối đa một lần ghi thành công.
 - npm run check và npm run build phải pass trước khi sẵn sàng merge.
 
 ## 8. Truy vết
@@ -369,6 +398,7 @@ Không trả passwordHash hoặc JWT trong JSON.
 | FR-1.07 | src/app/profile/page.tsx | Chạy thử /profile và logout |
 | FR-1.08 | src/app/api/auth/me/route.ts, profile-validation.ts | tests/auth.test.ts: Profile API |
 | FR-1.09 | src/features/auth/components/ProfileForm.tsx | [Bộ ca kiểm thử UI F01](../testing/ui-auth-profile.md), lưu hồ sơ, Navbar và reload |
+| FR-1.10 · UC-F01-05 | [Route đổi mật khẩu](../../src/app/api/auth/password/route.ts), [kiểm tra dữ liệu](../../src/features/auth/password-validation.ts), [biểu mẫu](../../src/features/auth/components/ChangePasswordForm.tsx) | [Spec F01](../../specs/001-auth/spec.md) và [kiểm thử Auth](../../tests/auth.test.ts) bao phủ `AC-F01-05-01-01` đến `AC-F01-05-01-05`. |
 
 ## 9. Điểm cần phối hợp
 
