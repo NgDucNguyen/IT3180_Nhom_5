@@ -13,7 +13,7 @@ import {
 import {
   canTransitionListing,
   canTransitionPurchaseRequest,
-  canTransitionTransaction,
+  isTransactionOpenForParticipants,
   isTransactionReadyToComplete,
 } from "@/lib/listing-state";
 
@@ -87,9 +87,25 @@ export function checkCanActOnTransaction(params: {
   if (params.actorId !== params.buyerId && params.actorId !== params.sellerId) {
     return deny("FORBIDDEN", 403, "Bạn không thuộc giao dịch này");
   }
-  // Quy tắc 8: COMPLETED và CANCELLED là trạng thái cuối
-  if (!canTransitionTransaction(params.status, TRANSACTION_STATUS.COMPLETED)) {
-    return deny("CONFLICT", 409, "Giao dịch không còn ở trạng thái IN_PROGRESS");
+  if (!isTransactionOpenForParticipants(params.status)) {
+    return deny(
+      "CONFLICT",
+      409,
+      params.status === TRANSACTION_STATUS.DISPUTED
+        ? "Giao dịch đang tranh chấp; bạn không thể thao tác cho tới khi Admin phân xử."
+        : "Giao dịch không còn ở trạng thái IN_PROGRESS.",
+    );
+  }
+  return allowed;
+}
+
+/** Lý do báo tranh chấp bắt buộc và giới hạn 500 ký tự. */
+export function checkDisputeReason(reason: unknown): RuleResult {
+  if (typeof reason !== "string" || reason.trim().length === 0) {
+    return deny("VALIDATION_ERROR", 400, "Vui lòng nhập lý do báo tranh chấp.");
+  }
+  if (reason.trim().length > 500) {
+    return deny("VALIDATION_ERROR", 400, "Lý do tối đa 500 ký tự.");
   }
   return allowed;
 }

@@ -27,9 +27,11 @@ import {
   PURCHASE_REQUEST_STATUS,
   isTransactionStatus,
   isTransactionType,
+  TRANSACTION_RESOLUTION_TYPE,
   TRANSACTION_STATUS,
   TRANSACTION_TIMEOUT_MS,
   TRANSACTION_TYPE,
+  type TransactionResolutionType,
   type TransactionStatus,
   type TransactionType,
 } from "@/lib/constants";
@@ -57,6 +59,15 @@ function formatRemainingDuration(ms: number): string {
   return `${minutes} phút`;
 }
 
+const resolutionLabels: Record<TransactionResolutionType, string> = {
+  [TRANSACTION_RESOLUTION_TYPE.MUTUAL_CONFIRMED]: "Hai bên cùng xác nhận",
+  [TRANSACTION_RESOLUTION_TYPE.AUTO_COMPLETED]: "Tự động hoàn tất",
+  [TRANSACTION_RESOLUTION_TYPE.USER_CANCELLED]: "Thành viên hủy",
+  [TRANSACTION_RESOLUTION_TYPE.AUTO_CANCELLED]: "Tự động hủy",
+  [TRANSACTION_RESOLUTION_TYPE.ADMIN_CANCELLED]: "Admin hủy",
+  [TRANSACTION_RESOLUTION_TYPE.ADMIN_COMPLETED]: "Admin phân xử hoàn tất",
+};
+
 export function TransactionsWorkspace({
   currentUserId,
   initialIncomingRequests,
@@ -77,6 +88,9 @@ export function TransactionsWorkspace({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmTxId, setConfirmTxId] = useState<string | null>(null);
   const [cancelTxId, setCancelTxId] = useState<string | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [disputeTxId, setDisputeTxId] = useState<string | null>(null);
+  const [disputeReason, setDisputeReason] = useState("");
   const [pendingRequestAction, setPendingRequestAction] = useState<{
     id: string;
     action: "accept" | "reject";
@@ -214,12 +228,18 @@ export function TransactionsWorkspace({
 
   async function handleCancelTransaction() {
     if (!cancelTxId || busyId) return;
+    if (cancellationPartnerConfirmed && !cancelReason.trim()) {
+      setError("Vui lòng nhập lý do vì đối tác đã xác nhận giao dịch.");
+      return;
+    }
     setBusyId(cancelTxId);
     setError("");
     try {
       const res = await fetch(`/api/transactions/${cancelTxId}/cancel`, {
         method: "PATCH",
         credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: cancelReason }),
       });
       const body = (await res.json()) as {
         data?: TransactionDTO;
@@ -233,6 +253,44 @@ export function TransactionsWorkspace({
         prev.map((item) => (item.id === cancelTxId ? body.data! : item)),
       );
       setCancelTxId(null);
+      setCancelReason("");
+    } catch {
+      setError("Không thể kết nối máy chủ.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleDisputeTransaction() {
+    if (!disputeTxId || busyId) return;
+    if (!disputeReason.trim()) {
+      setError("Vui lòng nhập lý do báo tranh chấp.");
+      return;
+    }
+    setBusyId(disputeTxId);
+    setError("");
+    setNotice("");
+    try {
+      const res = await fetch(`/api/transactions/${disputeTxId}/dispute`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: disputeReason }),
+      });
+      const body = (await res.json()) as {
+        data?: TransactionDTO;
+        error?: { message?: string };
+      };
+      if (!res.ok || !body.data) {
+        setError(body.error?.message ?? "Không thể báo tranh chấp.");
+        return;
+      }
+      setTransactions((prev) =>
+        prev.map((item) => (item.id === disputeTxId ? body.data! : item)),
+      );
+      setDisputeTxId(null);
+      setDisputeReason("");
+      setNotice("Đã báo tranh chấp. Giao dịch được đóng băng để Admin xử lý.");
     } catch {
       setError("Không thể kết nối máy chủ.");
     } finally {
@@ -263,6 +321,14 @@ export function TransactionsWorkspace({
   const cancellingTransaction = transactions.find(
     (item) => item.id === cancelTxId,
   );
+  const disputingTransaction = transactions.find(
+    (item) => item.id === disputeTxId,
+  );
+  const cancellationPartnerConfirmed = cancellingTransaction
+    ? cancellingTransaction.buyerId === currentUserId
+      ? cancellingTransaction.sellerConfirmed
+      : cancellingTransaction.buyerConfirmed
+    : false;
 
   return (
     <div className="space-y-5">
@@ -509,6 +575,7 @@ export function TransactionsWorkspace({
                 ? tx.sellerConfirmed
                 : tx.buyerConfirmed;
               const inProgress = tx.status === TRANSACTION_STATUS.IN_PROGRESS;
+              const disputed = tx.status === TRANSACTION_STATUS.DISPUTED;
               const completed = tx.status === TRANSACTION_STATUS.COMPLETED;
               const isBusy = busyId === tx.id;
               const cover = resolveListingImages(undefined, tx.listing.imagesJson)[0];
@@ -551,7 +618,13 @@ export function TransactionsWorkspace({
 
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <StatusBadge status={tx.status} entity="transaction" />
+                          {disputed ? (
+                            <span className="rounded-full bg-rose-100 px-2.5 py-1 text-[11px] font-bold text-rose-800">
+                              Đang tranh chấp
+                            </span>
+                          ) : (
+                            <StatusBadge status={tx.status} entity="transaction" />
+                          )}
                           <span
                             className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                               amIBuyer
@@ -693,6 +766,31 @@ export function TransactionsWorkspace({
                             </strong>
                           </p>
                         )}
+                        {disputed && (
+                          <div className="max-w-2xl rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900">
+                            <p className="font-bold">
+                              Đếm ngược đã tạm dừng trong khi Admin xử lý tranh chấp.
+                            </p>
+                            {tx.disputeReason && (
+                              <p className="mt-1">Lý do: {tx.disputeReason}</p>
+                            )}
+                          </div>
+                        )}
+                        {tx.resolutionType && (
+                          <div className="max-w-2xl rounded-lg bg-[#faf7f4] px-3 py-2 text-xs text-[#57493f]">
+                            <strong>
+                              Kết quả:{" "}
+                              {resolutionLabels[
+                                tx.resolutionType as TransactionResolutionType
+                              ] ?? tx.resolutionType}
+                            </strong>
+                            {tx.resolutionReason && (
+                              <p className="mt-1">
+                                Lý do: {tx.resolutionReason}
+                              </p>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -745,6 +843,17 @@ export function TransactionsWorkspace({
                             onClick={() => setCancelTxId(tx.id)}
                           >
                             Hủy giao dịch
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={isBusy}
+                            onClick={() => {
+                              setDisputeTxId(tx.id);
+                              setDisputeReason("");
+                            }}
+                          >
+                            Báo tranh chấp
                           </Button>
                         </>
                       )}
@@ -828,14 +937,69 @@ export function TransactionsWorkspace({
         onConfirm={() => void handleCancelTransaction()}
         title="Hủy giao dịch đang tiến hành?"
         description={
-          cancellingTransaction?.type === TRANSACTION_TYPE.EXCHANGE
-            ? "Giao dịch sẽ chuyển sang Đã hủy và cả hai thiết bị sẽ được mở lại trạng thái Đang bán."
-            : "Giao dịch sẽ chuyển sang Đã hủy và thiết bị liên quan sẽ được mở lại trạng thái Đang bán."
+          cancellationPartnerConfirmed
+            ? "Đối tác đã xác nhận phần giao dịch của họ. Việc hủy có thể ảnh hưởng đến giao dịch đã thực hiện; hãy nhập lý do bắt buộc."
+            : cancellingTransaction?.type === TRANSACTION_TYPE.EXCHANGE
+              ? "Giao dịch sẽ chuyển sang Đã hủy và cả hai thiết bị sẽ được mở lại trạng thái Đang bán."
+              : "Giao dịch sẽ chuyển sang Đã hủy và thiết bị liên quan sẽ được mở lại trạng thái Đang bán."
         }
         confirmLabel="Xác nhận hủy giao dịch"
         confirmVariant="danger"
         isLoading={Boolean(busyId)}
-      />
+      >
+        <div className="space-y-3">
+          <p>
+            {cancellationPartnerConfirmed
+              ? "Đối tác đã xác nhận. Cần nêu rõ lý do trước khi hủy."
+              : "Bạn có thể cung cấp lý do để đối tác nắm được việc hủy giao dịch."}
+          </p>
+          <textarea
+            value={cancelReason}
+            onChange={(event) => setCancelReason(event.target.value)}
+            maxLength={500}
+            rows={3}
+            aria-label="Lý do hủy giao dịch"
+            className="w-full rounded-xl border border-[#d8cec5] bg-white p-3 text-sm text-[#3e2723] outline-none focus:border-[#7c4a2d]"
+            placeholder="Nhập lý do hủy (tối đa 500 ký tự)"
+          />
+          {cancellationPartnerConfirmed && !cancelReason.trim() && (
+            <p className="text-rose-700">Lý do bắt buộc khi đối tác đã xác nhận.</p>
+          )}
+        </div>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={Boolean(disputeTxId)}
+        onClose={() => setDisputeTxId(null)}
+        onConfirm={() => void handleDisputeTransaction()}
+        title="Báo tranh chấp giao dịch?"
+        description="Giao dịch sẽ bị đóng băng, tạm dừng bộ đếm tự động và chuyển Admin xử lý."
+        confirmLabel="Gửi báo cáo"
+        confirmVariant="danger"
+        isLoading={Boolean(busyId)}
+      >
+        <div className="space-y-3">
+          <p>
+            Hãy nêu rõ vấn đề để Admin xem xét. Sau khi gửi, hai bên không thể
+            xác nhận, hủy hoặc nhắc đối tác cho đến khi có kết quả xử lý.
+          </p>
+          <textarea
+            value={disputeReason}
+            onChange={(event) => setDisputeReason(event.target.value)}
+            maxLength={500}
+            rows={4}
+            required
+            aria-label="Lý do báo tranh chấp"
+            className="w-full rounded-xl border border-[#d8cec5] bg-white p-3 text-sm text-[#3e2723] outline-none focus:border-[#7c4a2d]"
+            placeholder="Bắt buộc, tối đa 500 ký tự"
+          />
+          {disputingTransaction && (
+            <p className="text-[11px] text-[#6b5e55]">
+              Giao dịch: {disputingTransaction.listing.title}
+            </p>
+          )}
+        </div>
+      </ConfirmDialog>
 
       {reviewTarget && (
         <ReviewModal
