@@ -1,85 +1,48 @@
-# Kế hoạch kỹ thuật F07 — TV7
+# Kế hoạch kỹ thuật và kiểm chứng F07 - TV7
 
-## Phạm vi thực hiện
+## 1. Phạm vi và hồ sơ nguồn
 
-T001–T008 đã được thực hiện trong Sprint 2 và merge vào main qua PR #10. Sprint 3 rà soát đặc tả, biểu đồ, hồ sơ kiểm thử và kết quả truy vết trên nhánh feat/tv7-final-deliverables.
+Phân hệ gồm gửi/xem/hủy đề nghị tại UC-21 và chấp nhận/từ chối tại UC-22. Nhánh rà soát tài liệu: `docs/tv7-exchange-docs-review`; snapshot kiểm chứng `b49baa1`, code nghiệp vụ cùng nền main `e75cda5`.
 
-## Kiến trúc
+- [Đặc tả UC-21](../../01-phantich/use-cases/UC-21-gui-va-huy-de-nghi-trao-doi/dac-ta.md), [đặc tả UC-22](../../01-phantich/use-cases/UC-22-chap-nhan-tu-choi-de-nghi-trao-doi/dac-ta.md).
+- [SRS TV7](../../srs/module-tv7-exchange.md), [API TV7](../../02-thietke/_api-tv7-exchange.md), [spec kế thừa F07](spec.md).
+- [Biên bản kiểm chứng](verification.md) lưu kết quả, số lượng và phạm vi nghiệm thu.
 
-- Next.js 16 Route Handlers, params bất đồng bộ, Prisma 6 và SQLite.
-- `src/features/exchange/service.ts`: tạo, phân trang, chấp nhận,
-  từ chối và hủy; tái sử dụng validation Sprint 1.
-- Giữ ExchangeError và ánh xạ HTTP/AuthError trong service hiện có.
-- Route chỉ xác thực bằng requireUser, đọc đầu vào rồi gọi service.
-- Dùng select tường minh, không trả passwordHash; response riêng tư no-store.
-- Không đổi schema, dependency hoặc code thành viên khác.
+## 2. Kiến trúc và quyền truy cập
 
-## Tính nguyên tử
+- Next.js Route Handler xác thực bằng `requireUser`, chặn ADMIN bằng `assertExchangeMember`; endpoint ghi kiểm tra `assertSameOrigin` trước khi đọc đầu vào.
+- Service nằm trong `src/features/exchange/service.ts`; validation thuần tại `validation.ts`. Dùng Prisma singleton, select tường minh và response no-store; không trả passwordHash.
+- Dùng constants, helper trạng thái và helper thông báo hiện có. Không đổi schema, dependency hoặc code ngoài phân hệ TV7 trong đợt sửa tài liệu.
 
-- Tạo đề nghị: kiểm tra dữ liệu và trùng PENDING trong transaction.
-- Chấp nhận: đọc lại quyền/trạng thái, kiểm tra điều kiện X/Y, khóa có điều kiện
-  hai tin và kiểm tra count, cập nhật có điều kiện offer, auto-reject mọi offer
-  và yêu cầu mua PENDING khác liên quan hai tin, tạo Transaction EXCHANGE.
-- Mọi lỗi rollback; xung đột ghi SQLite trả CONFLICT để người dùng tải lại.
-- Từ chối/hủy chỉ cập nhật offer PENDING đúng quyền, không sửa tin.
-- Dùng assertExchangeOfferTransition thay cho tên assertRequestTransition
-  trong task vì helper thực tế của TV2 là assertExchangeOfferTransition.
+## 3. Quy tắc và ranh giới transaction
 
-## Hợp đồng
+- Khi tạo: X/Y ACTIVE, khác nhau và đúng chủ; chỉ X cần nhận đổi. Kiểm tra cặp PENDING cả hai chiều và giới hạn 5 đề nghị trên Y trong cùng transaction tạo.
+- `cashTopUp` là số nguyên VND 0..2147483647, theo chiều B trả A; message trim tối đa 500 ký tự. Hệ thống ghi nhận thỏa thuận, không thanh toán.
+- Trước đọc danh sách/tạo/accept/reject/cancel, đối soát PENDING đủ 7 ngày của người tham gia. Chuyển CANCELLED và báo hai bên cùng transaction đối soát riêng; không có tác vụ nền.
+- Accept: kiểm tra receiver/chủ X, chủ Y, hạn và trạng thái; khóa có điều kiện từng tin, mỗi count=1; chuyển offer ACCEPTED, từ chối các offer/purchase PENDING cạnh tranh, tạo một Transaction EXCHANGE và thông báo cùng transaction.
+- Reject/cancel: đúng receiver/proposer, PENDING chưa hết hạn; cập nhật có điều kiện và thông báo cùng transaction, không thay đổi tin đăng.
+- Lỗi rollback transaction đang xử lý. Kết quả đối soát đã commit trước đó vẫn giữ khi nghiệp vụ tiếp theo trả 409. Lỗi tranh chấp Prisma được ánh xạ CONFLICT.
+- Sau ACCEPTED, xác nhận/hủy/tranh chấp Transaction thuộc TV6; ExchangeOffer vẫn ở trạng thái cuối ACCEPTED.
 
-- POST /api/exchange-offers: targetListingId, offeredListingId,
-  cashTopUp mặc định 0, message tùy chọn; trả 201.
-- GET /api/exchange-offers?box=sent|received|all&page=1&limit=20:
-  mặc định sent; trả items, page, limit, total của user hiện tại.
-- POST /api/exchange-offers/[id]/accept|reject|cancel; giữ PATCH tương thích UI.
-- Giữ includeOwn=true và danh sách thiết bị của người dùng cho form đã có.
-- Phần tải lại danh sách UI đọc đủ các trang và cập nhật bộ đếm theo state mới.
-- Danh tính proposer lấy từ cookie, receiver lấy từ chủ X.
+## 4. Hợp đồng và giao diện
 
-## Giao diện Phase 3
+- `GET /api/exchange-offers`: box sent/received/all, mặc định sent; page/limit theo helper. includeOwn=true trả thêm ownListings ACTIVE của người gọi.
+- `POST /api/exchange-offers`: tạo đề nghị, trả 201; proposer từ phiên, receiver từ chủ X.
+- `POST /api/exchange-offers/[id]/accept|reject|cancel`: trả 200; PATCH là alias tương thích.
+- `/exchanges` và `/exchange` dùng cùng giao diện, có tab tất cả/gửi/nhận, bộ chọn tối đa 50 máy mục tiêu và modal trao đổi; tải lại danh sách đọc đủ các trang.
+- Request ghi dùng timeout 15 giây và khóa nút chống gửi lặp. Khi lỗi, nhả nút, giữ nội dung nếu hộp còn mở; hướng dẫn kiểm tra danh sách trước khi thử lại vì server có thể đã commit.
 
-- Giữ hai tab gửi/nhận và tab tất cả hiện có, cập nhật số chờ theo state mới.
-- Mọi thao tác chấp nhận/từ chối/hủy dùng ConfirmDialog chung.
-- ExchangeOfferModal thuộc TV7 nhận X qua props, nạp Y qua includeOwn=true,
-  gửi POST, báo lỗi và cập nhật danh sách; tái sử dụng Modal/Select/Input/Textarea.
-- /exchanges cung cấp bộ chọn tối đa 50 tin ACTIVE nhận trao đổi mới nhất
-  của người khác; liên kết Khám phá để xem thêm. /exchange dùng cùng trang.
-- Trang chi tiết tin dùng modal ở Slot 2 trong ListingActionSlots. Trang /exchanges dùng ExchangeOfferModal qua ExchangesWorkspace.
-- Test render server kiểm tra nội dung/quyền; test API kiểm tra danh sách Y.
-- Đã thử trình duyệt Edge headless: tạo, hủy, từ chối, chấp nhận qua alias,
-  không có Y; kiểm tra dữ liệu khóa hai tin và chụp ảnh desktop/mobile.
+## 5. Cách kiểm chứng và kết quả
 
-## Kiểm thử API
-
-Vitest gọi route thật với cookie ký bằng helper TV1 và fixture DB riêng TV7.
-Kiểm tra gửi, phân trang, phân quyền, đầu vào, accept, auto-reject, rollback,
-chặn xử lý lại, reject/cancel không đổi tin. Dọn theo ID fixture, không xóa seed.
-Mỗi test có TC-F07 và AC-F07 tương ứng trong spec.
-
-## Xác minh
-
-Chạy npm run check, npm run build và node scripts/trace-specs.mjs.
-Chỉ đánh Pass các TC đã có bằng chứng chạy thành công.
-
-## Kết quả xác minh Sprint 3
-
-| Kiểm tra | Kết quả |
+| Kiểm tra | Kết quả ngày 14/12/2026 |
 |---|---|
-| `npm.cmd run check` | TypeScript đạt. 12/12 file và 277/277 lượt test đạt với bản sao SQLite cục bộ. |
-| `npm.cmd run test -- tests/exchange.test.ts` | 39/39 lượt test F07 đạt. |
-| `node scripts/trace-specs.mjs --feature F07` | 14/14 mã TC được gắn với Vitest. |
-| Kiểm thử UI thủ công | Có 10 ca và hai ảnh minh họa sẵn có. Chưa chạy lại các ca thủ công trong đợt này. |
+| `npm run check` | TypeScript đạt; 16/16 tệp, 546/546 lượt test đạt |
+| `tests/exchange.test.ts` trong lệnh check | 91/91 lượt đạt, gồm validation, API/service, render tĩnh và các ca tham số hóa |
+| `npm run build` | Thành công; 3 cảnh báo tracing filesystem tại image-cleanup/upload thuộc phân hệ Đăng tin |
+| Truy vết tài liệu | 5 US, 25/25 AC có TC; 96 TC: 67 UC-21 và 29 UC-22; mọi mã Vitest được dẫn đều có trong test nguồn |
+| Liên kết và sơ đồ | 23 sơ đồ trong hai đặc tả, SRS và bộ Sequence Diagram được kiểm tra cú pháp; liên kết trong hồ sơ TV7 được đối chiếu với cây thư mục |
+| UI/browser | Giữ kết quả nghiệm thu trước đợt chỉnh docs có nguồn tại d1722d4; chưa chạy lại tương tác UI trong đợt này |
 
-Chi tiết truy vết ở [spec.md](spec.md), trạng thái đầu việc ở [tasks.md](tasks.md).
+Test chạy trên bản sao có mã nguồn/test/cấu hình giống nhánh hiện tại và DATABASE_URL trỏ CSDL riêng; fixture được tạo/dọn theo ID, không tác động dữ liệu demo. Không dùng số lượt test tự động để xác nhận lại kết quả UI.
 
-
-## Sprint 3 Wave 1 — Thông báo trao đổi
-
-- Thêm UC-F07-04 trước khi triển khai. Tái sử dụng `createNotification`, `createNotifications` và `NOTIFICATION_TYPE` từ Wave 0 của TV2.
-- `createExchangeOffer` tạo đề nghị và thông báo RECEIVED cho chủ X trong cùng transaction.
-- `acceptExchangeOffer` khóa X/Y, cập nhật đề nghị được chọn và đọc ID/người gửi của các đề nghị hoặc yêu cầu mua cạnh tranh PENDING. Chỉ cập nhật các ID đã đọc với điều kiện PENDING, kiểm tra số bản ghi và rollback khi có xung đột.
-- Tạo giao dịch EXCHANGE, báo ACCEPTED cho proposer và báo REJECTED cho từng yêu cầu thực sự bị từ chối. Các thông báo có thể có chung người nhận nếu người đó có nhiều yêu cầu, mỗi thông báo tương ứng một yêu cầu.
-- `updateExchangeOfferStatus` xử lý reject/cancel qua helper và trạng thái có điều kiện hiện có, gửi thông báo cho đối phương sau khi cập nhật thành công.
-- Tất cả helper nhận `tx` của nghiệp vụ, vì vậy lỗi ghi thông báo làm rollback cả thao tác. Xử lý lại đề nghị đã kết thúc hoặc gửi trùng không tạo thông báo mới.
-- Các ca TC-F07-04 kiểm tra chính xác người nhận, loại, link, isRead=false, auto-reject ở bốn vị trí X/Y, quyền, lặp thao tác và rollback từng hành động khi helper lỗi.
-- Kết quả: 54/54 lượt test F07, 309/309 toàn repo và production build mặc định đạt. Bộ Sequence Diagram có SD-09 về phát/đọc thông báo và SD-10 về upload/lưu gallery. API đọc/chuông/upload thuộc hợp đồng của TV3/TV4/TV5 và chờ tích hợp Wave 2.
+Repository hiện không có `scripts/trace-specs.mjs`. Thay vì ghi nhận lệnh không thể chạy, kiểm chứng trực tiếp các mã trong đặc tả, hai bảng TC và `tests/exchange.test.ts`; ma trận kết quả nằm trong [verification.md](verification.md).

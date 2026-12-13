@@ -1,6 +1,6 @@
 # 04. Hợp đồng API - Phần đóng góp TV7: Đề nghị Trao đổi
 
-> Theo Template 6. File để TV2 hợp nhất vào Mục 9 của `04-hop-dong-api.md`; TV7 chỉ đặc tả endpoint mình sở hữu, không viết lại API của các thành viên khác.
+> Theo Template 6. Phần API TV7 đã được tổng hợp vào [Mục 9 của hợp đồng API chung](./04-hop-dong-api.md). File này giữ đặc tả chi tiết trong vùng TV7; kết quả kiểm chứng được ghi tại [verification.md](../specs/007-exchange/verification.md).
 
 ## 1. Quy ước chung (API Conventions)
 
@@ -11,7 +11,7 @@
 - `POST` là hợp đồng chính cho accept/reject/cancel; `PATCH` là alias tương thích có cùng auth, CSRF, hành vi và response. Không có DELETE hoặc GET theo ID trong phân hệ này.
 - Không có thanh toán online. `cashTopUp` chỉ ghi nhận số VND B bù A, không phải số tiền server tự chuyển.
 
-- X và Y khác nhau, đều `ACTIVE`; X thuộc A và bật `allowExchange=true`; Y thuộc B, **không bắt buộc** bật `allowExchange`.
+- Khi tạo hoặc chấp nhận: X/Y khác nhau và ACTIVE; X thuộc A, bật allowExchange=true; Y thuộc B, không bắt buộc bật allowExchange. Reject/cancel chỉ yêu cầu đúng receiver/proposer và đề nghị PENDING chưa hết hạn, không yêu cầu tin còn ACTIVE.
 - `cashTopUp` là số nguyên VND từ `0` đến `2.147.483.647`, luôn do **B trả A**. Không cho nhập số âm để đảo chiều. Nếu B muốn nhận tiền bù: hủy đề nghị cũ nếu còn `PENDING`, bật Nhận trao đổi cho Y, nhờ A gửi đề nghị ngược lại và nhập khoản A bù. Giá niêm yết không tự quyết định tiền bù; ứng dụng không thu hoặc thanh toán tiền.
 - Mỗi cặp X/Y có tối đa một đề nghị `PENDING`, kiểm tra **cả hai chiều**. Mỗi `offeredListingId` có tối đa **5** đề nghị `PENDING`; đếm và tạo trong cùng DB transaction.
 - Đề nghị có thời hạn **7 × 24 giờ từ `createdAt`**. Đủ hạn (`now >= createdAt + 7 ngày`) chuyển `PENDING -> CANCELLED`, thông báo hai bên. Chỉ đối soát đề nghị có người truy cập là proposer hoặc receiver, trước đọc danh sách/tạo/chấp nhận/từ chối/hủy. Đây là **đối soát khi truy cập**, không phải cron hay timer nền; khi không có truy cập, DB có thể tạm còn `PENDING` quá hạn nhưng không được chấp nhận thành giao dịch.
@@ -108,7 +108,7 @@ Trong cùng transaction: X/Y ACTIVE -> IN_TRANSACTION với count=1 mỗi tin; o
 
 `buyerId=proposerId`, `sellerId=receiverId`: dùng cho xác nhận hai chiều/review của TV6/TV4; không tự sang COMPLETED. SQLite không có SELECT FOR UPDATE; cơ chế là transaction cộng cập nhật có điều kiện và kiểm tra count, không mô tả hai câu UPDATE chạy song song.
 
-**Lỗi:** 401/403/404; 409 offer đã xử lý/hết hạn, chủ sở hữu/allowExchange thay đổi, tin không ACTIVE, count sai, unique hoặc lỗi tranh chấp Prisma P2034/P1008/P2028; 500 helper lỗi. Rollback cả hai tin, offer, hai nhóm cạnh tranh, Transaction và Notification. Đối soát quá hạn chạy trước đã commit vẫn giữ CANCELLED khi accept trả 409.
+**Lỗi:** 401/404; 403 khi sai receiver, A không còn là chủ X, ADMIN/tài khoản khóa hoặc lỗi nguồn; 409 khi offer đã xử lý/hết hạn, Y đổi chủ, X không nhận đổi, tin không ACTIVE, count sai, unique hoặc tranh chấp Prisma P2034/P1008/P2028; 500 helper lỗi. Rollback cả hai tin, offer, hai nhóm cạnh tranh, Transaction và Notification. Đối soát quá hạn chạy trước đã commit vẫn giữ CANCELLED khi accept trả 409.
 
 ### 9.4. `POST /api/exchange-offers/[id]/reject` (`UC-22`)
 

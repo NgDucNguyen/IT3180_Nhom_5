@@ -1,6 +1,6 @@
-# Tasks Sprint 2: F07 — Đề nghị Trao đổi thiết bị (TV7)
+# Tasks F07 - Đề nghị Trao đổi thiết bị (TV7), Sprint 2 và Sprint 3
 
-- **Feature**: `F07` · **Owner**: TV7 · **Nhánh hiện thực Sprint 2**: `feat/tv7-sprint2-exchange-api` · **Nhánh hồ sơ Sprint 3**: `feat/tv7-final-deliverables`
+- **Feature**: `F07` · **Owner**: TV7 · **Nhánh hiện thực Sprint 2**: `feat/tv7-sprint2-exchange-api` · **Nhánh hồ sơ hiện tại**: `docs/tv7-exchange-docs-review`
 - **Spec**: [spec.md](spec.md)
 - **Vùng được phép sửa (AGENTS.md)**: `src/features/exchange/**`, `src/app/api/exchange-offers/**`, `src/app/exchanges/**`, `src/app/exchange/**`, `docs/srs/module-tv7-exchange.md`, `tests/exchange.test.ts`, `docs/specs/007-exchange/**`.
 
@@ -24,8 +24,8 @@
 
 ### Phase 4 — Kiểm thử & Truy vết (`AC` → `TC`)
 - [X] **T006** `[TC-F07-02-01-01-1]` `[TC-F07-02-01-01-2]` `[TC-F07-02-01-02-1]` Viết test tích hợp cho `accept` (khóa 2 tin, auto-reject đề nghị/yêu cầu `PENDING` khác, rollback khi Y đã bị khóa), `reject`, `cancel` trong `tests/exchange.test.ts`.
-- [X] **T007** `[F07]` Gắn mã `TC-F07-... [AC-F07-...]` vào toàn bộ `it(...)` trong `tests/exchange.test.ts` khớp 100% với `docs/specs/007-exchange/spec.md`.
-- [X] **T008** `[F07]` Đổi trạng thái các TC trong `docs/specs/007-exchange/spec.md` sang `Pass`, chạy `npm run check`, `npm run build` và `node scripts/trace-specs.mjs`.
+- [X] **T007** `[F07]` Gắn mã TC/AC cho test kế thừa trong `tests/exchange.test.ts`; các test bổ sung dùng TC-21/TC-22 và được ánh xạ trong hai bảng test chuẩn.
+- [X] **T008** `[F07]` Chỉ ghi Pass cho phạm vi có bằng chứng, chạy check/build và đối chiếu truy vết AC/TC với công cụ có trong repository. Kết quả hiện hành nằm trong [verification.md](verification.md).
 
 ## Checklist rà soát Sprint 3
 
@@ -33,7 +33,7 @@
 - [x] Tài liệu [Sequence Diagram](../../diagrams/sequence-diagram.md) có SD-07 cho thao tác chấp nhận trao đổi.
 - [x] Hoàn tất [CFG, phân lớp tương đương và giá trị biên](../../testing/whitebox-blackbox-exchange.md).
 - [x] Viết [10 ca kiểm thử UI](../../testing/ui-exchange.md) và liên kết hai ảnh sẵn có.
-- [x] Đối chiếu `spec.md` và `plan.md`. Xác nhận 14/14 mã TC F07 liên kết với Vitest, 39/39 lượt test F07 và 277/277 lượt test toàn repo đạt trên bản sao SQLite cục bộ.
+- [x] Đối chiếu `spec.md`, `plan.md` và hai bảng test UC-21/UC-22; số liệu hiện hành và phạm vi UI được ghi trong [biên bản kiểm chứng](verification.md).
 
 ## Sprint 3 Wave 1 — UC-F07-04
 
@@ -42,5 +42,13 @@
 - [x] **T010** `[US-F07-04-01]` Tích hợp helper thông báo đúng loại, đúng người, đúng link trong transaction gửi/chấp nhận/từ chối/hủy.
 - [x] **T011** `[US-F07-04-02]` Thông báo cho proposer/buyer của các đề nghị và yêu cầu mua PENDING cạnh tranh trên X/Y thực sự bị từ chối tự động.
 - [x] **T012** `[UC-F07-04]` Bổ sung test API/SQLite cho thông báo, chống lặp, phân quyền và rollback khi helper lỗi.
-- [x] **T013** `[UC-F07-04]` Thêm SD-09 phát/đọc thông báo và SD-10 upload/lưu gallery theo contract Sprint 3. Ghi rõ phần đang chờ TV3/TV4/TV5 tích hợp.
-- [x] **T014** `[UC-F07-04]` Chạy check, build và trace; chỉ chuyển các TC mới sang Pass khi đã kiểm chứng.
+- [x] **T013** `[UC-F07-04]` Thêm SD-09 phát/đọc thông báo và SD-10 upload/lưu gallery; đối chiếu với hợp đồng API tích hợp, ghi rõ quyền sở hữu TV3/TV4/TV5/TV7.
+- [x] **T014** `[UC-F07-04]` Chạy check/build, đối chiếu trực tiếp truy vết và chỉ ghi Pass khi có bằng chứng; không ghi nhận chạy lại script truy vết đã không còn trong repo.
+
+## Chốt hồ sơ ba giai đoạn UC-21/UC-22
+
+- [x] **T015** Đồng bộ đặc tả, Activity/Sequence/State Machine với nghiệp vụ; có nhánh auto-reject từ yêu cầu mua của TV6.
+- [x] **T016** Đồng bộ SRS: cặp hai chiều, tối đa 5 đề nghị, đối soát 7 ngày, timeout 15 giây và thông báo nguyên tử; sửa liên kết tài liệu.
+- [x] **T017** Đối chiếu 5 User Story, 25 AC, 96 dòng TC và tên test nguồn; tách 87 dòng ánh xạ Vitest với 9 dòng UI dùng kết quả nghiệm thu trước đợt chỉnh docs.
+- [x] **T018** Chạy lại check/build trên snapshot b49baa1: 546/546 test toàn dự án, 91/91 TV7; ghi rõ cảnh báo build và phạm vi chưa chạy lại UI.
+- [x] **T019** Ghi ma trận 25 AC và nguồn kiểm chứng trong [verification.md](verification.md); không sửa ma trận tổng hợp của TV8.
