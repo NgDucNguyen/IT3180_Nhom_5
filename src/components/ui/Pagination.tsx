@@ -27,9 +27,25 @@ function buildPageUrl(
   return qs ? `${basePath}?${qs}` : basePath;
 }
 
+function getVisiblePages(currentPage: number, totalPages: number): Array<number | "..."> {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  }
+  const pages: Array<number | "..."> = [1];
+  const start = Math.max(2, currentPage - 1);
+  const end = Math.min(totalPages - 1, currentPage + 1);
+
+  if (start > 2) pages.push("...");
+  for (let p = start; p <= end; p++) {
+    pages.push(p);
+  }
+  if (end < totalPages - 1) pages.push("...");
+  pages.push(totalPages);
+  return pages;
+}
+
 /**
- * Pagination — Phân trang chuẩn dựa trên URL query string (?page=...).
- * Chủ sở hữu: TV4 (UI/UX Lead).
+ * Pagination — Phân trang có cửa sổ rút gọn dấu "..." tông Nâu Ấm.
  */
 export function Pagination({
   currentPage,
@@ -41,7 +57,7 @@ export function Pagination({
     return null;
   }
 
-  const pages = Array.from({ length: totalPages }, (_, index) => index + 1);
+  const visiblePages = getVisiblePages(currentPage, totalPages);
 
   return (
     <nav
@@ -51,43 +67,49 @@ export function Pagination({
       {currentPage > 1 ? (
         <Link
           href={buildPageUrl(basePath, currentPage - 1, searchParams)}
-          className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-indigo-300 hover:text-indigo-600"
+          className="rounded-xl border border-[#e7dfd8] bg-white px-3 py-1.5 text-xs font-semibold text-[#3e2723] transition hover:border-[#7c4a2d] hover:text-[#7c4a2d]"
         >
           ← Trước
         </Link>
       ) : (
-        <span className="cursor-not-allowed rounded-lg border border-slate-100 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-400">
+        <span className="cursor-not-allowed rounded-xl border border-[#efeae6] bg-[#faf7f4] px-3 py-1.5 text-xs font-medium text-[#a8988b]">
           ← Trước
         </span>
       )}
 
-      {pages.map((page) => {
-        const active = page === currentPage;
-        return (
+      {visiblePages.map((entry, idx) =>
+        entry === "..." ? (
+          <span
+            key={`ellipsis-${idx}`}
+            className="px-2 py-1.5 text-xs font-semibold text-[#8c7a6b]"
+          >
+            …
+          </span>
+        ) : (
           <Link
-            key={page}
-            href={buildPageUrl(basePath, page, searchParams)}
-            aria-current={active ? "page" : undefined}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-              active
-                ? "bg-indigo-600 text-white shadow-xs"
-                : "border border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:text-indigo-600"
+            key={entry}
+            href={buildPageUrl(basePath, entry, searchParams)}
+            aria-current={entry === currentPage ? "page" : undefined}
+            className={`min-w-8 rounded-xl px-3 py-1.5 text-center text-xs font-bold transition ${
+              entry === currentPage
+                ? "bg-[#7c4a2d] text-white shadow-xs"
+                : "border border-[#e7dfd8] bg-white text-[#3e2723] hover:border-[#7c4a2d] hover:text-[#7c4a2d]"
             }`}
           >
-            {page}
+            {entry}
           </Link>
-        );
-      })}
+        ),
+      )}
 
       {currentPage < totalPages ? (
         <Link
           href={buildPageUrl(basePath, currentPage + 1, searchParams)}
-          className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-indigo-300 hover:text-indigo-600"
+          className="rounded-xl border border-[#e7dfd8] bg-white px-3 py-1.5 text-xs font-semibold text-[#3e2723] transition hover:border-[#7c4a2d] hover:text-[#7c4a2d]"
         >
           Sau →
         </Link>
       ) : (
-        <span className="cursor-not-allowed rounded-lg border border-slate-100 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-400">
+        <span className="cursor-not-allowed rounded-xl border border-[#efeae6] bg-[#faf7f4] px-3 py-1.5 text-xs font-medium text-[#a8988b]">
           Sau →
         </span>
       )}

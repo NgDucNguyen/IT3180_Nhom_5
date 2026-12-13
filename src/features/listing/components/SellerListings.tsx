@@ -4,23 +4,30 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, ConfirmDialog, EmptyState, Modal, Pagination, PriceText, StatusBadge, getStatusBadgeMeta } from "@/components/ui";
+import { ClipboardIcon } from "@/components/ui/Icons";
 import { LISTING_STATUS, LISTING_STATUS_VALUES, type ListingStatus } from "@/lib/constants";
 import { isListingEditable } from "@/lib/listing-state";
 import { listingApi } from "../api";
 import type { SellerListing, SellerListingsResult } from "../types";
 import { ListingForm } from "./ListingForm";
 
-export function SellerListings({ result, status, created = false }: {
+export function SellerListings({ result, status, createdMode }: {
   result: SellerListingsResult;
   status?: ListingStatus;
-  created?: boolean;
+  createdMode?: "auto" | "pending";
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState<SellerListing | null>(null);
   const [visibilityTarget, setVisibilityTarget] = useState<SellerListing | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState(created ? "Đã tạo tin đăng. Tin đang chờ quản trị viên duyệt." : "");
+  const [notice, setNotice] = useState(
+    createdMode === "auto"
+      ? "Tin đăng đạt tiêu chuẩn an toàn và đã được hệ thống tự động duyệt hiển thị công khai ngay!"
+      : createdMode === "pending"
+        ? "Đã tạo tin đăng. Tin cần kiểm tra bổ sung nên đang chờ quản trị viên duyệt."
+        : "",
+  );
 
   function saved(listing: SellerListing) {
     const submittedForReview = listing.status === LISTING_STATUS.PENDING
@@ -53,32 +60,24 @@ export function SellerListings({ result, status, created = false }: {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">Góc người bán</p>
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Tin đăng của tôi</h1>
-          <p className="mt-2 text-sm text-slate-500">Theo dõi trạng thái và quản lý các thiết bị bạn đã đăng.</p>
-        </div>
-        <Link href="/listings/create" className="inline-flex rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-indigo-500">
-          + Đăng tin mới
-        </Link>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <nav aria-label="Lọc trạng thái tin đăng" className="flex flex-wrap gap-2">
+          {[undefined, ...LISTING_STATUS_VALUES].map((value) => (
+            <Link key={value ?? "all"} href={value ? `/seller/listings?status=${value}` : "/seller/listings"}
+              aria-current={status === value ? "page" : undefined}
+              className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${status === value
+                ? "border-[#7c4a2d] bg-[#7c4a2d] text-white" : "border-[#e7dfd8] bg-white text-[#57493f] hover:border-[#7c4a2d] hover:text-[#7c4a2d]"}`}>
+              {value ? getStatusBadgeMeta(value, "listing").label : "Tất cả"}
+            </Link>
+          ))}
+        </nav>
+        <p className="text-xs font-semibold text-[#6b5e55]">{result.total} tin đăng{status ? ` · ${getStatusBadgeMeta(status, "listing").label}` : ""}</p>
       </div>
-      <nav aria-label="Lọc trạng thái tin đăng" className="flex flex-wrap gap-2">
-        {[undefined, ...LISTING_STATUS_VALUES].map((value) => (
-          <Link key={value ?? "all"} href={value ? `/seller/listings?status=${value}` : "/seller/listings"}
-            aria-current={status === value ? "page" : undefined}
-            className={`rounded-full border px-3.5 py-2 text-xs font-semibold transition ${status === value
-              ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-indigo-300"}`}>
-            {value ? getStatusBadgeMeta(value, "listing").label : "Tất cả"}
-          </Link>
-        ))}
-      </nav>
       {notice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
       {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
-      <p className="text-sm text-slate-500">{result.total} tin đăng{status ? ` · ${getStatusBadgeMeta(status, "listing").label}` : ""}</p>
       {result.items.length === 0 ? (
-        <EmptyState icon="📋" title={status ? "Chưa có tin ở trạng thái này" : "Chưa có tin đăng"}
+        <EmptyState icon={<ClipboardIcon className="h-7 w-7 text-[#7c4a2d]" />} title={status ? "Chưa có tin ở trạng thái này" : "Chưa có tin đăng"}
           description={status ? "Chọn trạng thái khác để xem tin đăng của bạn." : "Đăng thiết bị đầu tiên để bắt đầu bán hoặc nhận đề nghị trao đổi."}
           actionLabel={status ? "Xem tất cả tin" : "Đăng tin đầu tiên"} actionHref={status ? "/seller/listings" : "/listings/create"} />
       ) : (
@@ -103,7 +102,7 @@ export function SellerListings({ result, status, created = false }: {
                     {!editable && <p className="text-xs text-slate-500">Tin đang giao dịch hoặc đã hoàn tất nên không thể sửa/ẩn.</p>}
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    {canViewPublic && <Link href={`/listings/${listing.id}`} className="rounded-xl px-3 py-2 text-xs font-semibold text-indigo-600 hover:bg-indigo-50">Xem tin</Link>}
+                    {canViewPublic && <Link href={`/listings/${listing.id}`} className="rounded-xl px-3 py-2 text-xs font-semibold text-[#7c4a2d] hover:bg-[#f5ece4]">Xem tin</Link>}
                     {editable && <Button variant="outline" size="sm" disabled={busy} onClick={() => { setError(""); setEditing(listing); }}>Sửa tin</Button>}
                     {canToggle && <Button variant="outline" size="sm" disabled={busy} onClick={() => setVisibilityTarget(listing)}>
                       {listing.status === LISTING_STATUS.HIDDEN ? "Bỏ ẩn" : "Ẩn tin"}

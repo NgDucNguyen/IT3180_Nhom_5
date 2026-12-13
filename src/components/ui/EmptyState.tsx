@@ -1,8 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { EmptyUfoIllustration } from "./EmptyUfoIllustration";
 
 export interface EmptyStateProps {
-  icon?: string;
+  /** Giữ tương thích ngược với các màn hình hiện tại; mặc định hiển thị hình minh họa SVG đĩa bay Elade. */
+  icon?: ReactNode | string;
   title: string;
   description: string;
   actionLabel?: string;
@@ -11,11 +13,10 @@ export interface EmptyStateProps {
 }
 
 /**
- * EmptyState — Hiển thị khi danh sách rỗng hoặc không tìm thấy kết quả lọc.
- * Chủ sở hữu: TV4 (UI/UX Lead).
+ * EmptyState — Hiển thị khi danh sách rỗng hoặc không tìm thấy kết quả.
+ * Sử dụng thống nhất hình minh họa SVG đĩa bay Elade kèm tiêu đề và mô tả bên dưới.
  */
 export function EmptyState({
-  icon = "🔍",
   title,
   description,
   actionLabel,
@@ -23,16 +24,16 @@ export function EmptyState({
   children,
 }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-2xl">
-        <span aria-hidden>{icon}</span>
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#dfd5cc] bg-white px-6 py-10 text-center">
+      <div className="animate-elade-fade-up">
+        <EmptyUfoIllustration size="md" />
       </div>
-      <h3 className="mt-4 text-base font-bold text-slate-900">{title}</h3>
-      <p className="mt-1.5 max-w-md text-sm text-slate-600">{description}</p>
+      <h3 className="mt-4 text-base font-extrabold text-[#222222]">{title}</h3>
+      <p className="mt-1.5 max-w-md text-sm text-[#6b5e55]">{description}</p>
       {actionLabel && actionHref && (
         <Link
           href={actionHref}
-          className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-500"
+          className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-[#7c4a2d] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#633922]"
         >
           <span>{actionLabel}</span>
         </Link>

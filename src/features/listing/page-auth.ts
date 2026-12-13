@@ -7,7 +7,6 @@ export async function requireListingPageUser() {
   try {
     const user = await requireUser();
     if (user.role === ROLES.ADMIN) redirect("/admin");
-    if (user.role !== ROLES.SELLER) redirect("/seller/upgrade");
     return user;
   } catch (error) {
     if (error instanceof AuthError) redirect("/login");

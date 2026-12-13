@@ -1,4 +1,4 @@
-# AGENTS.md — LUẬT DÀNH CHO AI AGENT CỦA CẢ 8 THÀNH VIÊN
+# AGENTS.md - LUẬT DÀNH CHO AI AGENT CỦA CẢ 8 THÀNH VIÊN
 
 > **Đọc file này TRƯỚC khi viết bất kỳ dòng code nào.**
 > Mỗi thành viên dùng AI Agent riêng (Cursor, Copilot, Antigravity, Claude Code…).
@@ -8,15 +8,41 @@
 
 ## 0. BẠN ĐANG LÀM VIỆC TRONG DỰ ÁN NÀO
 
-**Electronics Trading & Exchange Marketplace** — sàn C2C cho phép người dùng
-đăng tin **mua bán** và **trao đổi** thiết bị điện tử mới/đã qua sử dụng.
+**Elade** - nền tảng C2C cho phép người dùng đăng tin **mua bán**, **trao đổi**, **trò chuyện trực tiếp** và **đánh giá uy tín** thiết bị điện tử mới/đã qua sử dụng.
 
-- **Nhóm 5** — học phần Nhập môn Công nghệ phần mềm (IT3180)
+- **Nhóm 5** - học phần Nhập môn Công nghệ phần mềm (IT3180)
 - Chạy **hoàn toàn trên máy local**, không deploy, không CI/CD
-- 8 thành viên, mỗi người sở hữu 1 phân hệ dọc (FE + API + Test)
+- 8 thành viên, mỗi người sở hữu 1 phân hệ dọc (FE + API + Test + Docs)
 
-**Ngoài phạm vi (KHÔNG tự thêm):** thanh toán online, vận chuyển, ký quỹ,
-chat, đánh giá/rating, đấu giá, AI gợi ý.
+**Trong phạm vi hiện tại:**
+- Đăng ký / Đăng nhập / Hồ sơ cá nhân (kèm khu vực `city`) & Hồ sơ công khai (`/users/[id]`)
+- Đăng tin & quản lý tin đăng (hỗ trợ tự nhập Danh mục mới, Thương hiệu mới, Tình trạng chi tiết)
+- Khám phá, tìm kiếm, bộ lọc ngang + Modal lọc nâng cao, chế độ Lưới/Danh sách, So sánh cấu hình, **Tin đã lưu (`/saved`, alias `/cart`)**
+- Yêu cầu mua, giao dịch xác nhận 2 chiều, Đề nghị trao đổi
+- **Trò chuyện 1-1 theo tin đăng (`/chat`)** (near-realtime polling)
+- **Đánh giá sao (1-5 sao) & thẻ nhận xét nhanh** sau giao dịch hoàn tất
+- Báo cáo vi phạm, kiểm duyệt & quản trị hệ thống (`/admin`)
+- Giao diện Warm Brown + **Dark/Light Mode**, bộ nhận diện SVG ELADE & hệ thống SVG icon tự vẽ
+
+**Ngoài phạm vi (KHÔNG tự thêm):** thanh toán online, vận chuyển, ký quỹ, đấu giá, AI gợi ý.
+
+---
+
+## 0.1 PHÂN QUYỀN & TÀI KHOẢN DEMO (MÔ HÌNH 2 NHÓM VAI TRÒ)
+
+Hệ thống đã **bỏ hoàn toàn bước bắt buộc "Nâng cấp lên Shop"**:
+
+| Vai trò | Quyền hạn |
+|---|---|
+| **Thành viên (`USER`, giữ tương thích ngược `SELLER`)** | Toàn quyền mua hàng, đăng bán, tự nhập danh mục/thương hiệu/tình trạng, quản lý tin đăng, lưu tin (`/saved`), nhận & gửi yêu cầu mua, trao đổi thiết bị, trò chuyện trực tiếp (`/chat`) và đánh giá đối tác sau giao dịch hoàn tất. |
+| **Quản trị viên (`ADMIN`)** | Kiểm duyệt tin đăng, xử lý báo cáo vi phạm, quản lý danh mục/thương hiệu, khóa/mở khóa tài khoản và xem nhật ký kiểm duyệt (`/admin`). Không thực hiện đăng bán, mua hàng hay lưu tin. |
+
+**Tài khoản mẫu sau khi chạy `npx prisma db seed` (mật khẩu chung: `123456`):**
+- `admin@nhom5.vn` - Quản trị viên (`ADMIN`)
+- `mua@nhom5.vn` - Phạm Minh Mua (`USER`, Hà Nội)
+- `an@nhom5.vn` - Nguyễn Văn An (`USER`, Hà Nội)
+- `binh@nhom5.vn` - Trần Thị Bình (`USER`, TP. Hồ Chí Minh)
+- `chi@nhom5.vn` - Lê Minh Chi (`USER`, Đà Nẵng)
 
 ---
 
@@ -26,15 +52,14 @@ chat, đánh giá/rating, đấu giá, AI gợi ý.
 |---|---|---|
 | Framework | **Next.js 16 (App Router)** | Server Components mặc định |
 | Ngôn ngữ | **TypeScript** `strict: true` | **Cấm `any`** |
-| UI | **Tailwind CSS v4** | Không dùng thư viện UI khác nếu chưa được duyệt |
+| UI | **Tailwind CSS v4** | Hỗ trợ Light (Warm Brown) & Dark (Warm Espresso) |
 | ORM | **Prisma 6** | Client singleton tại `src/lib/prisma.ts` |
-| Database | **SQLite** (`prisma/dev.db`) | Không cần cài DB server |
+| Database | **SQLite** (`prisma/dev.db`) | 15 bảng, không cần cài DB server |
 | Auth | JWT trong **httpOnly cookie** | **Cấm** lưu token vào localStorage |
 | Hash | **bcryptjs** | Cost 10 |
-| Test | **Vitest** (`/tests`) | Chạy `npm test` |
+| Test | **Vitest** (`/tests`) | Chạy `npm test` (15 file / 376 tests) |
 
-**Cấm thêm dependency mới** khi chưa được TV1 (PM) duyệt. Không thêm
-Redux, axios, react-query, UI kit khác, state library…
+**Cấm thêm dependency mới** khi chưa được TV1 (PM) duyệt. Không thêm Redux, axios, react-query, UI kit khác, state library…
 
 ---
 
@@ -48,33 +73,32 @@ npx prisma generate    # sinh lại Prisma Client (sau khi schema đổi)
 npm run dev            # chạy dev server: http://localhost:3000
 npm run build          # build production (phải pass trước khi merge)
 npm run check          # typecheck + test (BẮT BUỘC chạy trước khi commit)
-npm run db:reset       # xoá DB + tạo lại + seed
+npm run db:reset       # xóa DB + tạo lại + seed
 ```
 
 **Trước khi kết thúc task, AI phải chạy:** `npm run check` và báo lại kết quả.
 
 ---
 
-## 3. PHÂN VÙNG SỞ HỮU — AI TUYỆT ĐỐI KHÔNG SỬA NGOÀI VÙNG
+## 3. PHÂN VÙNG SỞ HỮU - AI TUYỆT ĐỐI KHÔNG SỬA NGOÀI VÙNG
 
 > Đây là phần **quan trọng nhất** của file. Nếu task yêu cầu sửa file ngoài vùng
-> của bạn → **DỪNG LẠI**, báo người dùng mở issue/liên hệ chủ sở hữu.
+> của bạn -> **DỪNG LẠI**, báo người dùng mở issue/liên hệ chủ sở hữu.
 
 | TV | Mũ 1 (CNPM) | Mũ 2 (Module code) | **Vùng được sửa (write)** |
 |---|---|---|---|
-| **TV1** | PM / Scrum Master | Auth & Hồ sơ | `src/features/auth/**`, `src/app/api/auth/**`, `src/app/(auth)/**`, `src/app/profile/**`, `src/lib/auth.ts`, `docs/srs/module-tv1-auth.md`, `docs/product-vision.md`, `docs/agile/**`, `docs/presentation-outline.md`, `specs/001-auth/**`, `tests/auth.test.ts` |
-| **TV2** | System / DB Architect | Base Setup & Danh mục | `prisma/**`, `src/lib/prisma.ts`, `src/lib/constants.ts`, `src/lib/api-response.ts`, `src/lib/listing-state.ts`, `src/lib/notifications.ts`, `src/lib/audit-log.ts`, `src/features/catalog/**`, `src/app/api/categories/**`, `src/app/api/brands/**`, `docs/diagrams/**`, `docs/design-patterns.md`, `docs/deployment-guide.md`, `docs/srs/module-tv2-catalog.md`, `specs/002-catalog/**`, `tests/listing-state.test.ts`, `tests/api-catalog.test.ts`, `AGENTS.md`, `README.md`, `.env.example`, `.gitignore`, `public/uploads/listings/.gitkeep` |
-| **TV3** | BA Lead | Đăng tin & Quản lý tin bán | `src/features/listing/**`, `src/app/api/listings/**`, `src/app/listings/create/**`, `src/app/seller/listings/**`, `src/app/my-listings/**`, `public/uploads/listings/**`, `docs/srs/README.md`, `docs/srs/overview.md`, `docs/srs/user-stories.md`, `docs/srs/module-tv3-listing.md`, `specs/003-listing/**`, `tests/listing.test.ts` |
-| **TV4** | UI/UX Lead | Khám phá, Tìm kiếm, Shop & Giỏ hàng | `src/features/discovery/**`, `src/features/shop/**`, `src/features/cart/**`, `src/components/layout/**`, `src/components/ui/**`, `src/app/page.tsx`, `src/app/listings/page.tsx`, `src/app/listings/loading.tsx`, `src/app/listings/error.tsx`, `src/app/listings/[id]/**`, `src/app/compare/**`, `src/app/shops/**`, `src/app/seller/shop/**`, `src/app/seller/upgrade/**`, `src/app/cart/**`, `src/app/api/shop/**`, `src/app/api/shops/**`, `src/app/api/cart/**`, `src/app/layout.tsx`, `src/app/globals.css`, `docs/srs/module-tv4-discovery.md`, `docs/srs/tv4-ui-and-discovery.md`, `docs/ui/**`, `docs/screenshots/**`, `specs/004-discovery/**`, `tests/discovery.test.ts`, `tests/cart.test.ts`, `tests/shop.test.ts` |
-| **TV5** | Workflow Analyst (Mua) | Yêu cầu mua — phía người mua | `src/features/purchase/**`, `src/features/notification/**`, `src/app/api/purchase-requests/route.ts`, `src/app/api/purchase-requests/[id]/cancel/**`, `src/app/api/notifications/**`, `src/app/buyer/requests/**`, `src/app/my-requests/**`, `docs/srs/module-tv5-purchase.md`, `specs/005-purchase/**`, `tests/purchase.test.ts`, `tests/notification.test.ts` |
-| **TV6** | Workflow Analyst (Giao dịch) | Xử lý đơn mua & Lịch sử giao dịch | `src/features/transaction/**`, `src/app/api/transactions/**`, `src/app/transactions/**`, `src/app/my-transactions/**`, `src/app/api/purchase-requests/[id]/accept/**`, `src/app/api/purchase-requests/[id]/reject/**`, `docs/srs/module-tv6-transaction.md`, `docs/diagrams/activity-diagram.md`, `docs/demo-script.md`, `specs/006-transaction/**`, `tests/transaction.test.ts` |
-| **TV7** | BA/Designer (Trao đổi) | Đề nghị Trao đổi | `src/features/exchange/**`, `src/app/api/exchange-offers/**`, `src/app/exchanges/**`, `src/app/exchange/**`, `docs/srs/module-tv7-exchange.md`, `docs/diagrams/sequence-diagram.md`, `specs/007-exchange/**`, `tests/exchange.test.ts` |
-| **TV8** | QA / Test Lead | Báo cáo vi phạm & Admin | `src/features/report/**`, `src/features/admin/**`, `src/app/api/reports/**`, `src/app/api/admin/**`, `src/app/admin/**`, `tests/README.md`, `tests/report-admin.test.ts`, `tests/three-actors.test.ts`, `tests/e2e-sprint3.mjs`, `docs/srs/test-plan.md`, `docs/srs/module-tv8-admin-report.md`, `docs/bug-report.md`, `docs/evidence.md`, `docs/regression-checklist.md`, `docs/test-execution-report.md`, `docs/testing/**`, `specs/008-admin-report/**` |
+| **TV1** | PM / Scrum Master | Auth & Hồ sơ | `src/features/auth/**`, `src/app/api/auth/**`, `src/app/(auth)/**`, `src/app/profile/**`, `src/lib/auth.ts`, `docs/srs/module-tv1-auth.md`, `docs/product-vision.md`, `docs/agile/**`, `docs/presentation-outline.md`, `docs/specs/001-auth/**`, `tests/auth.test.ts` |
+| **TV2** | System / DB Architect | Base Setup & Danh mục | `prisma/**`, `src/lib/prisma.ts`, `src/lib/constants.ts`, `src/lib/api-response.ts`, `src/lib/listing-state.ts`, `src/lib/notifications.ts`, `src/lib/audit-log.ts`, `src/features/catalog/**`, `src/app/api/categories/**`, `src/app/api/brands/**`, `docs/diagrams/**`, `docs/design-patterns.md`, `docs/deployment-guide.md`, `docs/srs/module-tv2-catalog.md`, `docs/specs/002-catalog/**`, `tests/listing-state.test.ts`, `tests/api-catalog.test.ts`, `AGENTS.md`, `README.md`, `.env.example`, `.gitignore`, `public/uploads/listings/.gitkeep` |
+| **TV3** | BA Lead | Đăng tin & Quản lý tin bán | `src/features/listing/**`, `src/app/api/listings/**`, `src/app/listings/create/**`, `src/app/seller/listings/**`, `src/app/my-listings/**`, `public/uploads/listings/**`, `docs/srs/README.md`, `docs/srs/overview.md`, `docs/srs/module-tv3-listing.md`, `docs/specs/003-listing/**`, `tests/listing.test.ts` |
+| **TV4** | UI/UX Lead | Khám phá, Tin đã lưu, Hồ sơ công khai, Chat & Đánh giá | `src/features/discovery/**`, `src/features/cart/**`, `src/features/chat/**`, `src/features/review/**`, `src/features/shop/**`, `src/components/layout/**`, `src/components/ui/**`, `src/app/page.tsx`, `src/app/listings/page.tsx`, `src/app/listings/loading.tsx`, `src/app/listings/error.tsx`, `src/app/listings/[id]/**`, `src/app/compare/**`, `src/app/saved/**`, `src/app/cart/**`, `src/app/chat/**`, `src/app/users/**`, `src/app/shops/**`, `src/app/seller/shop/**`, `src/app/seller/upgrade/**`, `src/app/api/cart/**`, `src/app/api/conversations/**`, `src/app/api/reviews/**`, `src/app/api/shop/**`, `src/app/api/shops/**`, `src/app/layout.tsx`, `src/app/globals.css`, `src/app/icon.svg`, `public/images/elade-*.svg`, `docs/srs/module-tv4-discovery.md`, `docs/ui/**`, `docs/screenshots/**`, `docs/specs/004-discovery/**`, `tests/discovery.test.ts`, `tests/cart.test.ts`, `tests/chat.test.ts`, `tests/review.test.ts`, `tests/shop.test.ts` |
+| **TV5** | Workflow Analyst (Mua) | Yêu cầu mua & Thông báo | `src/features/purchase/**`, `src/features/notification/**`, `src/app/api/purchase-requests/route.ts`, `src/app/api/purchase-requests/[id]/cancel/**`, `src/app/api/notifications/**`, `src/app/buyer/requests/**`, `src/app/my-requests/**`, `docs/srs/module-tv5-purchase.md`, `docs/specs/005-purchase/**`, `tests/purchase.test.ts`, `tests/notification.test.ts` |
+| **TV6** | Workflow Analyst (Giao dịch) | Xử lý đơn mua & Lịch sử giao dịch | `src/features/transaction/**`, `src/app/api/transactions/**`, `src/app/transactions/**`, `src/app/my-transactions/**`, `src/app/api/purchase-requests/[id]/accept/**`, `src/app/api/purchase-requests/[id]/reject/**`, `docs/srs/module-tv6-transaction.md`, `docs/diagrams/activity-diagram.md`, `docs/demo-script.md`, `docs/specs/006-transaction/**`, `tests/transaction.test.ts` |
+| **TV7** | BA/Designer (Trao đổi) | Đề nghị Trao đổi | `src/features/exchange/**`, `src/app/api/exchange-offers/**`, `src/app/exchanges/**`, `src/app/exchange/**`, `docs/srs/module-tv7-exchange.md`, `docs/diagrams/sequence-diagram.md`, `docs/specs/007-exchange/**`, `tests/exchange.test.ts` |
+| **TV8** | QA / Test Lead | Báo cáo vi phạm & Admin | `src/features/report/**`, `src/features/admin/**`, `src/app/api/reports/**`, `src/app/api/admin/**`, `src/app/admin/**`, `tests/README.md`, `tests/report-admin.test.ts`, `tests/three-actors.test.ts`, `tests/e2e-sprint3.mjs`, `docs/srs/module-tv8-admin-report.md`, `docs/testing/**`, `docs/specs/008-admin-report/**` |
 
-**Được ĐỌC (read-only) tất cả các vùng còn lại.** Muốn dùng hàm của người khác →
-import, không copy-paste và không sửa.
+**Được ĐỌC (read-only) tất cả các vùng còn lại.** Muốn dùng hàm của người khác -> import, không copy-paste và không sửa.
 
-### File dùng chung — chỉ đúng người được sửa
+### File dùng chung - chỉ đúng người được sửa
 
 | File | Chủ sở hữu | Người khác |
 |---|---|---|
@@ -82,13 +106,14 @@ import, không copy-paste và không sửa.
 | `src/lib/prisma.ts` | **TV2** | Chỉ import `{ prisma }` |
 | `src/lib/constants.ts` | **TV2** | Import giá trị, không tự định nghĩa lại |
 | `src/lib/listing-state.ts` | **TV2** | Import hàm `canTransition*` |
+| `src/lib/auto-moderation.ts` | **TV2** | Import `evaluateListingAutoModeration`, `evaluateListingContentRisk`, `AUTO_MODERATION_THRESHOLDS` |
 | `src/lib/api-response.ts` | **TV2** | Import `ok/fail/handleApiError` |
 | `src/lib/notifications.ts` | **TV2** | Import `createNotification`, `createNotifications` |
 | `src/lib/audit-log.ts` | **TV2** | Import `recordAdminAudit` |
 | `src/app/layout.tsx`, `globals.css` | **TV4** | Không sửa |
-| `src/app/page.tsx` | **TV4** | Không sửa (trang tạm của TV2 sẽ bị thay) |
-| `src/components/ui/**` | **TV4** | Không sửa, chỉ import |
-| `docs/srs/module-tvX-*.md` | **TV1–TV8** | Mỗi TV chỉ tạo/sửa file SRS của module mình; `README.md` và `overview.md` do TV3 chủ trì |
+| `src/app/page.tsx` | **TV4** | Không sửa |
+| `src/components/ui/**` | **TV4** | Không sửa, chỉ import (kể cả `Icons.tsx`) |
+| `docs/srs/module-tvX-*.md` | **TV1-TV8** | Mỗi TV chỉ sửa file SRS của module mình; `README.md` và `overview.md` do TV3 chủ trì |
 | `tests/<module>.test.ts` | Người tạo file | Không sửa test của người khác |
 
 ---
@@ -96,7 +121,7 @@ import, không copy-paste và không sửa.
 ## 4. QUY TẮC GỌI PRISMA (BẮT BUỘC)
 
 ```ts
-// ✅ ĐÚNG
+// ĐÚNG
 import { prisma } from "@/lib/prisma";
 
 const listings = await prisma.listing.findMany({
@@ -104,7 +129,7 @@ const listings = await prisma.listing.findMany({
   take: 20,
 });
 
-// ❌ SAI — tạo client mới, sẽ làm hỏng kết nối SQLite
+// SAI - tạo client mới, sẽ làm hỏng kết nối SQLite
 import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
 ```
@@ -112,10 +137,9 @@ const prisma = new PrismaClient();
 **Bốn điều cấm khi dùng Prisma:**
 
 1. Cấm `new PrismaClient()` ngoài `src/lib/prisma.ts`.
-2. Cấm `$queryRaw` / `$executeRaw` (SQL thô) — muốn dùng phải xin TV2.
+2. Cấm `$queryRaw` / `$executeRaw` (SQL thô) - muốn dùng phải xin TV2.
 3. Cấm trả thẳng object Prisma ra client nếu có `passwordHash` (phải `select`).
-4. Cấm gọi Prisma trong Client Component (`"use client"`). Chỉ Server Component,
-   Route Handler, Server Action.
+4. Cấm gọi Prisma trong Client Component (`"use client"`). Chỉ Server Component, Route Handler, Server Action.
 
 **Luôn `select` đúng cột cần dùng**, không `findMany()` rồi trả cả object.
 
@@ -157,14 +181,13 @@ export async function GET(req: Request) {
 }
 ```
 
-**Phân trang chuẩn:** `?page=1&limit=20` → trả `{ data: { items, page, limit, total } }`.
+**Phân trang chuẩn:** `?page=1&limit=20` -> trả `{ data: { items, page, limit, total } }`.
 
 ---
 
 ## 6. QUY TẮC CHUYỂN TRẠNG THÁI (STATE MACHINE)
 
-SQLite **không hỗ trợ enum** → trạng thái là `String`, giá trị hợp lệ nằm trong
-`src/lib/constants.ts`. **Không hardcode chuỗi trạng thái.**
+SQLite **không hỗ trợ enum** -> trạng thái là `String`, giá trị hợp lệ nằm trong `src/lib/constants.ts`. **Không hardcode chuỗi trạng thái.**
 
 ### 6.1 Listing
 
@@ -195,10 +218,13 @@ REJECTED --Người bán sửa tin-->           PENDING   (bắt buộc duyệt 
 | `EXCHANGED` | *(kết thúc)* |
 
 **Bất biến:**
-- `SOLD` / `EXCHANGED` là trạng thái cuối — không được chuyển ra.
+- `SOLD` / `EXCHANGED` là trạng thái cuối - không được chuyển ra.
 - Một listing chỉ được nằm trong **tối đa 1 giao dịch** `IN_TRANSACTION`.
 - Chỉ `ACTIVE` mới nhận được `PurchaseRequest` / `ExchangeOffer` mới.
-- Sửa nội dung listing đã `ACTIVE` → phải đưa về `PENDING`.
+- Sửa nội dung listing đã `ACTIVE` -> phải đưa về `PENDING`.
+- **Kiểm duyệt tự động 2 lớp (`src/lib/auto-moderation.ts`)**:
+  - **Lớp 1 (Tiền kiểm tự động khi đăng tin)**: hệ thống chấm điểm rủi ro (`0..100`) theo từ khóa/link cấm, mặt bằng giá danh mục, ảnh thật, độ dài mô tả, lịch sử uy tín tài khoản và chống spam trùng lặp. Tin sạch từ thành viên uy tín (`riskScore <= 29`) tự duyệt sang `ACTIVE` ngay kèm thông báo; tin rủi ro (`riskScore >= 30`) vào `PENDING` kèm danh sách lý do gắn cờ cho Admin.
+  - **Lớp 2 (Hậu kiểm cộng đồng)**: tin `ACTIVE` nhận đủ `>= 3` báo cáo `PENDING` độc lập sẽ tự động chuyển `ACTIVE -> PENDING` để Admin kiểm tra và thông báo cho chủ tin.
 
 ### 6.2 Transaction
 
@@ -210,24 +236,15 @@ IN_PROGRESS --một bên hủy------------------------> CANCELLED
 | Từ | Sang (hợp lệ) |
 |---|---|
 | `IN_PROGRESS` | `COMPLETED`, `CANCELLED` |
-| `COMPLETED` | *(kết thúc)* |
+| `COMPLETED` | *(kết thúc; mở quyền gửi Review 1 lần mỗi bên)* |
 | `CANCELLED` | *(kết thúc)* |
 
 **Bất biến:**
 - Không `COMPLETED` nếu thiếu 1 trong 2 cờ xác nhận.
-- Khi `COMPLETED`: `Listing.status` → `SOLD` (mua) hoặc `EXCHANGED` (trao đổi),
-  `completedAt` được set.
+- Khi `COMPLETED`: `Listing.status` -> `SOLD` (mua) hoặc `EXCHANGED` (trao đổi), `completedAt` được set.
 - Khi `CANCELLED`: listing liên quan quay lại `ACTIVE` (nếu chưa SOLD/EXCHANGED).
 - Mỗi `PurchaseRequest` / `ExchangeOffer` chỉ sinh ra **tối đa 1** Transaction.
-
-**Luôn dùng hàm có sẵn, đừng tự so sánh chuỗi:**
-
-```ts
-import { canTransitionListing, assertListingTransition } from "@/lib/listing-state";
-import { LISTING_STATUS } from "@/lib/constants";
-
-assertListingTransition(listing.status as ListingStatus, LISTING_STATUS.SOLD);
-```
+- Mỗi thành viên trong giao dịch `COMPLETED` chỉ được gửi **tối đa 1** `Review` cho đối tác (`@@unique([transactionId, reviewerId])`).
 
 ### 6.3 PurchaseRequest / ExchangeOffer
 
@@ -236,43 +253,55 @@ assertListingTransition(listing.status as ListingStatus, LISTING_STATUS.SOLD);
 | `PENDING` | `ACCEPTED`, `REJECTED`, `CANCELLED` |
 | `ACCEPTED` / `REJECTED` / `CANCELLED` | *(kết thúc)* |
 
-Bất biến: không ai gửi yêu cầu/đề nghị trên tin của chính mình; không gửi trùng
-khi đã có yêu cầu `PENDING` trên cùng listing.
+Bất biến: không ai gửi yêu cầu/đề nghị trên tin của chính mình; không gửi trùng khi đã có yêu cầu `PENDING` trên cùng listing.
 
 ---
 
-## 7. QUY ƯỚC CODE
+## 7. QUY ƯỚC CODE & CẤU TRÚC THƯ MỤC
 
 ```
 src/
 ├─ app/                    # Next.js App Router (routes + API)
-│  ├─ api/<domain>/        # Route Handlers - chia theo phân vùng ở mục 3
+│  ├─ api/<domain>/        # Route Handlers (listings, conversations, reviews, purchase-requests, transactions, exchange-offers, reports, admin, notifications, cart, categories, brands, auth)
 │  ├─ (auth)/              # TV1: login, register
-│  ├─ profile/             # TV1: hồ sơ cá nhân
-│  ├─ listings/            # TV4: khám phá, chi tiết & /compare (riêng listings/create thuộc TV3)
-│  ├─ compare/             # TV4: so sánh cấu hình thiết bị (specsJson)
-│  ├─ shops/               # TV4: danh sách & gian hàng công khai (/shops, /shops/[slug])
-│  ├─ cart/                # TV4: giỏ hàng lưu tin quan tâm
-│  ├─ seller/              # TV3: seller/listings (+ my-listings/) | TV4: seller/shop, seller/upgrade
-│  ├─ buyer/requests/      # TV5: yêu cầu mua (kèm my-requests/)
-│  ├─ transactions/        # TV6: đơn bán & lịch sử giao dịch (kèm my-transactions/)
-│  ├─ exchanges/           # TV7: đề nghị trao đổi (kèm exchange/)
+│  ├─ profile/             # TV1: cài đặt hồ sơ cá nhân
+│  ├─ listings/            # TV4: khám phá, chi tiết (riêng listings/create thuộc TV3)
+│  ├─ compare/             # TV4: so sánh cấu hình thiết bị
+│  ├─ saved/  cart/        # TV4: tin đã lưu (trái tim)
+│  ├─ chat/                # TV4: trò chuyện trực tiếp 1-1 theo tin đăng
+│  ├─ users/[id]/          # TV4: trang cá nhân công khai & đánh giá sao
+│  ├─ seller/listings/     # TV3: quản lý tin đăng (+ my-listings/)
+│  ├─ buyer/requests/      # TV5: yêu cầu mua (+ my-requests/)
+│  ├─ transactions/        # TV6: đơn bán, giao dịch 2 chiều & gửi đánh giá (+ my-transactions/)
+│  ├─ exchanges/           # TV7: đề nghị trao đổi (+ exchange/)
 │  └─ admin/               # TV8: quản trị & xử lý báo cáo
 ├─ components/
-│  ├─ layout/              # TV4: Navbar, Footer
-│  └─ ui/                  # TV4: Button, Card, Input… (dùng chung)
+│  ├─ layout/              # TV4: Navbar, Footer, EladeLogo, NotificationBell, ThemeToggle
+│  └─ ui/                  # TV4: Button, Card, Input, Modal, Icons (bộ SVG tự vẽ)...
 ├─ features/
 │  ├─ auth/                # TV1
 │  ├─ catalog/             # TV2
 │  ├─ listing/             # TV3
-│  ├─ discovery/           # TV4
-│  ├─ shop/  cart/         # TV4
-│  ├─ purchase/            # TV5
-│  ├─ notification/        # TV5 (API thông báo cá nhân)
+│  ├─ discovery/ cart/ chat/ review/  # TV4
+│  ├─ purchase/ notification/         # TV5
 │  ├─ transaction/         # TV6
 │  ├─ exchange/            # TV7
-│  ├─ report/  admin/      # TV8
+│  └─ report/ admin/       # TV8
 └─ lib/                    # TV2: prisma, constants, api-response, listing-state, notifications, audit-log | TV1: auth
+
+docs/
+├─ agile/                  # TV1: product-backlog.md, sprint-backlogs.md
+├─ diagrams/               # TV2, TV6, TV7: architecture, erd, class, sequence, activity, deployment
+├─ srs/                    # TV1-TV8: README.md, overview.md, module-tv1..tv8.md
+├─ ui/                     # TV4: wireframes-and-screens.md
+├─ testing/                # TV8: test-plan, test-execution-report, regression-checklist, bug-report, evidence, ui-*.md, whitebox-blackbox-*.md
+├─ screenshots/            # Ảnh chụp màn hình giao diện Elade mới
+├─ specs/                  # Hồ sơ đặc tả Spec-Kit đã gộp từ gốc repo
+├─ product-vision.md       # TV1
+├─ presentation-outline.md # TV1
+├─ demo-script.md          # TV6
+├─ design-patterns.md      # TV2
+└─ deployment-guide.md     # TV2
 ```
 
 **Đặt tên:**
@@ -282,25 +311,23 @@ src/
 | Component | `PascalCase.tsx` | `ListingCard.tsx` |
 | Hook | `use-kebab-case.ts` + `useXxx` | `use-listing-filters.ts` |
 | Hàm/thư viện | `kebab-case.ts` | `listing-state.ts` |
-| API route | danh từ số nhiều | `/api/listings`, `/api/purchase-requests` |
-| Cột DB | `camelCase` trong schema, `snake_case` dưới bảng (@@map) | `sellerId` → `seller_id` |
+| API route | danh từ số nhiều | `/api/listings`, `/api/conversations`, `/api/reviews` |
+| Cột DB | `camelCase` trong schema, `snake_case` dưới bảng (`@@map`) | `sellerId` -> `seller_id` |
 
-**Cấm:** `any`, `@ts-ignore`, `console.log` sót lại, `dangerouslySetInnerHTML`.
+**Cấm:** `any`, `@ts-ignore`, `console.log` sót lại, `dangerouslySetInnerHTML`, emoji thô thay cho SVG icon trong UI (dùng `@/components/ui/Icons`), dấu `—` trong chuỗi hiển thị giao diện (dùng `-`).
 
 ---
 
-## 8. QUY TẮC DÙNG AI AGENT (CHO CHÍNH AI ĐANG ĐỌC FILE NÀY)
+## 8. QUY TẮC DÙNG AI AGENT
 
-1. **Trước khi code:** kiểm tra task có thuộc vùng của bạn không (mục 3).
-   Nếu không → dừng, hỏi người dùng.
-2. **Không tự mở rộng phạm vi:** không thêm bảng, không thêm route, không thêm
-   dependency, không "tiện tay refactor" file khác.
+1. **Trước khi code:** kiểm tra task có thuộc vùng của bạn không (mục 3). Nếu không -> dừng, hỏi người dùng.
+2. **Không tự mở rộng phạm vi:** không thêm bảng, không thêm route, không thêm dependency, không "tiện tay refactor" file khác.
 3. **Sửa ít nhất có thể:** chỉ file thật sự cần cho task.
-4. **Không đổi schema DB.** Cần cột mới → báo TV2.
+4. **Không đổi schema DB.** Cần cột mới -> báo TV2.
 5. **Không tạo Prisma Client mới.** Import từ `@/lib/prisma`.
 6. **Luôn kết thúc bằng:** `npm run check` và tóm tắt file đã sửa.
-7. **Nếu test fail do phần của người khác** → báo, không tự sửa code họ.
-8. **Không xoá code người khác** dù thấy "không dùng".
+7. **Nếu test fail do phần của người khác** -> báo, không tự sửa code họ.
+8. **Không xóa code người khác** dù thấy "không dùng".
 9. **Comment tiếng Việt** cho logic nghiệp vụ; tên biến/hàm tiếng Anh.
 10. **Không bịa API đã có.** Kiểm tra `src/app/api/**` trước khi gọi.
 
@@ -318,14 +345,14 @@ git checkout -b feat/tv3-listing-create
 git add .
 git commit -m "feat(listing): API tạo tin đăng [TV3]"
 git push origin feat/tv3-listing-create
-# → mở Pull Request vào main, nhờ 1 người khác review và dùng "Create a merge commit" (KHÔNG Squash)
+# -> mở Pull Request vào main, nhờ 1 người khác review và dùng "Create a merge commit" (KHÔNG Squash)
 ```
 
-**Nhánh:** `main` (tích hợp & demo), `feat/tvX-<mô-tả>` (cá nhân).
+**Nhánh:** `main` (tích hợp & demo), `feat/tvX-<mô-tả>` / `docs/tvX-<mô-tả>` (cá nhân).
 
 **Commit:** `feat|fix|docs|test|chore(<module>): <mô tả> [TVx]`
 
-**Không ai push trực tiếp lên `main`.** PR phải có ≥1 người approve và merge bằng **Create a merge commit** để giữ nguyên lịch sử commit từng thành viên.
+**Không ai push trực tiếp lên `main`.** PR phải có >= 1 người approve và merge bằng **Create a merge commit** để giữ nguyên lịch sử commit từng thành viên.
 
 ---
 
@@ -335,8 +362,8 @@ git push origin feat/tv3-listing-create
 - [ ] `npm run check` xanh (typecheck + test)
 - [ ] `npm run build` pass (với task có UI/route mới)
 - [ ] Có test cho happy path + ít nhất 1 case lỗi
-- [ ] Không có `any`, không `console.log`
-- [ ] Đã chạy thử tay trên `npm run dev`
+- [ ] Không có `any`, không `console.log`, không dùng emoji thô thay SVG icon trên UI
+- [ ] Đã chạy thử tay trên `npm run dev` (cả Light & Dark Mode với UI)
 - [ ] PR có mô tả + ảnh chụp (nếu là UI)
 
 ---
@@ -344,23 +371,22 @@ git push origin feat/tv3-listing-create
 ## 11. DANH SÁCH FILE KHÔNG ĐƯỢC CHẠM (mọi TV)
 
 ```
-package.json / package-lock.json   → chỉ TV2 + TV1
-prisma/schema.prisma               → chỉ TV2
-prisma/seed.ts                     → chỉ TV2
-tsconfig.json, next.config.ts      → chỉ TV2
-vitest.config.ts                   → chỉ TV2
+package.json / package-lock.json   -> chỉ TV2 + TV1
+prisma/schema.prisma               -> chỉ TV2
+prisma/seed.ts                     -> chỉ TV2
+tsconfig.json, next.config.ts      -> chỉ TV2
+vitest.config.ts                   -> chỉ TV2
 src/lib/prisma.ts, constants.ts,
   api-response.ts, listing-state.ts,
-  notifications.ts, audit-log.ts   → chỉ TV2
-src/app/layout.tsx, globals.css    → chỉ TV4
-src/app/page.tsx                   → chỉ TV4
-.env, .env.local                   → không ai commit
+  notifications.ts, audit-log.ts   -> chỉ TV2
+src/app/layout.tsx, globals.css    -> chỉ TV4
+src/app/page.tsx                   -> chỉ TV4
+.env, .env.local                   -> không ai commit
 ```
 
 ---
 
-*Cập nhật lần cuối: Sprint 3 (Wave 0) — TV2 (System/DB Architect).*
-*Muốn sửa file này: đề xuất với TV2, cả nhóm thống nhất rồi mới đổi.*
+*Cập nhật lần cuối: Bản Elade v2 (bỏ nâng cấp Shop, bổ sung Chat 1-1, Đánh giá sao, Tin đã lưu, Dark/Light Mode, SVG Icon System và gộp `docs/specs/`).*
 
 <!-- BEGIN:nextjs-agent-rules -->
 

@@ -74,3 +74,15 @@ flowchart LR
 
 - **Kiểm thử đơn vị và tích hợp (Vitest)**: `tests/report-admin.test.ts` đạt `14/14` tests Pass và `tests/three-actors.test.ts` đạt `11/11` tests Pass (`18/18` Test Cases của `F08` đã gắn trong `specs/traceability-matrix.md`, `AC thiếu TC: 0`).
 - **Kiểm thử E2E (`E2E-01..E2E-04`)**: Bao phủ luồng phối hợp ba tác nhân (người mua, người bán, quản trị viên) từ gửi báo cáo vi phạm, xử lý báo cáo/khóa tài khoản trên `/admin`, ghi nhận `AdminAuditLog` đến phát thông báo cho người dùng liên quan.
+
+## 5. Bổ sung Elade v2 — Kiểm duyệt lai (Auto-Moderation) & Hậu kiểm tự động
+
+Phân hệ `F08` phối hợp với `src/lib/auto-moderation.ts` để tối ưu vai trò Quản trị viên theo mô hình **Hybrid Moderation**:
+
+1. **Hàng chờ duyệt thông minh trên `/admin`**:
+   - Hệ thống tự động duyệt (`ACTIVE`) các tin sạch từ thành viên uy tín (`riskScore <= 29`).
+   - Những tin bị giữ ở `PENDING` hiển thị kèm **Điểm rủi ro (`riskScore/100`)** và **thẻ lý do gắn cờ** (từ khóa rủi ro, giá bất thường, thiếu ảnh thật, tài khoản mới, số báo cáo chờ xử lý) ngay trên tab **Kiểm duyệt tin đăng** của `AdminDashboard.tsx`.
+2. **Lớp 2 — Hậu kiểm tự động theo báo cáo cộng đồng**:
+   - Trong `createListingReport` (`src/features/admin/service.ts`), khi một tin `ACTIVE` tích lũy đủ **`>= 3` báo cáo `PENDING` độc lập** (`AUTO_MODERATION_THRESHOLDS.COMMUNITY_REPORT_HOLD_COUNT`), hệ thống tự động thực hiện chuyển trạng thái hợp lệ `ACTIVE -> PENDING` trong cùng transaction và phát thông báo tới chủ tin đăng.
+   - Quản trị viên xem xét lý do báo cáo trên `/admin` để quyết định duyệt mở lại (`ACTIVE`) hoặc từ chối/gỡ tin (`REJECTED`) kèm khóa tài khoản nếu phát hiện gian lận.
+3. **Kiểm thử bổ sung**: `tests/auto-moderation.test.ts` kiểm chứng cả Lớp 1 (tự duyệt tin sạch, giữ tin rủi ro/tài khoản mới) và Lớp 2 (ngưỡng 3 báo cáo tự động tạm dừng tin).

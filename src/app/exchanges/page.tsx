@@ -38,9 +38,9 @@ export default async function ExchangesPage() {
             </p>
             <Link
               href="/admin"
-              className="mt-4 inline-flex rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white"
+              className="mt-4 inline-flex rounded-xl bg-[#7c4a2d] px-4 py-2 text-xs font-bold text-white"
             >
-              Về trang Admin →
+              Về trang Quản trị →
             </Link>
           </Card>
         </Container>
@@ -55,19 +55,10 @@ export default async function ExchangesPage() {
   return (
     <main className="py-8 sm:py-10">
       <Container>
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-              Trao đổi thiết bị C2C
-            </p>
-            <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900">
-              Đề nghị Trao đổi
-            </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Đổi trực tiếp 1 thiết bị ACTIVE của Shop bạn lấy thiết bị từ Shop
-              khác kèm tiền bù minh bạch.
-            </p>
-          </div>
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#222222]">
+            Đề nghị Trao đổi
+          </h1>
           <Link
             href="/transactions"
             className="inline-flex items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"

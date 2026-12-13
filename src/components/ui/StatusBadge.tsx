@@ -40,7 +40,7 @@ const TONE_STYLES: Record<BadgeTone, { badgeClass: string; dotClass: string }> =
     dotClass: "bg-emerald-500",
   },
   warning: {
-    badgeClass: "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/25",
+    badgeClass: "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/25",
     dotClass: "bg-amber-500",
   },
   danger: {
@@ -48,16 +48,16 @@ const TONE_STYLES: Record<BadgeTone, { badgeClass: string; dotClass: string }> =
     dotClass: "bg-rose-500",
   },
   info: {
-    badgeClass: "bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-600/20",
-    dotClass: "bg-indigo-500",
+    badgeClass: "bg-[#f5ece4] text-[#7c4a2d] ring-1 ring-inset ring-[#7c4a2d]/20",
+    dotClass: "bg-[#7c4a2d]",
   },
   exchange: {
     badgeClass: "bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-600/25",
     dotClass: "bg-violet-500",
   },
   neutral: {
-    badgeClass: "bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-500/20",
-    dotClass: "bg-slate-400",
+    badgeClass: "bg-stone-100 text-stone-700 ring-1 ring-inset ring-stone-500/20",
+    dotClass: "bg-stone-400",
   },
 };
 
@@ -69,15 +69,10 @@ function createMeta(label: string, tone: BadgeTone): StatusBadgeMeta {
   };
 }
 
-/**
- * Tra cứu nhãn tiếng Việt & màu sắc chuẩn cho mọi trạng thái trong hệ thống.
- * Dùng các hằng số từ `@/lib/constants` để đảm bảo tính nhất quán.
- */
 export function getStatusBadgeMeta(
   status: string,
   entity?: StatusEntity,
 ): StatusBadgeMeta {
-  // 1. Nhãn tình trạng phần cứng (Condition)
   if (
     entity === "condition" ||
     status === CONDITION.NEW ||
@@ -85,21 +80,12 @@ export function getStatusBadgeMeta(
     status === CONDITION.GOOD ||
     status === CONDITION.FAIR
   ) {
-    if (status === CONDITION.NEW) {
-      return createMeta(CONDITION_LABEL_VI.NEW, "success");
-    }
-    if (status === CONDITION.LIKE_NEW) {
-      return createMeta(CONDITION_LABEL_VI.LIKE_NEW, "info");
-    }
-    if (status === CONDITION.GOOD) {
-      return createMeta(CONDITION_LABEL_VI.GOOD, "neutral");
-    }
-    if (status === CONDITION.FAIR) {
-      return createMeta(CONDITION_LABEL_VI.FAIR, "warning");
-    }
+    if (status === CONDITION.NEW) return createMeta(CONDITION_LABEL_VI.NEW, "success");
+    if (status === CONDITION.LIKE_NEW) return createMeta(CONDITION_LABEL_VI.LIKE_NEW, "info");
+    if (status === CONDITION.GOOD) return createMeta(CONDITION_LABEL_VI.GOOD, "neutral");
+    if (status === CONDITION.FAIR) return createMeta(CONDITION_LABEL_VI.FAIR, "warning");
   }
 
-  // 2. Nhãn trạng thái theo từng thực thể cụ thể
   if (entity === "purchaseRequest") {
     switch (status) {
       case PURCHASE_REQUEST_STATUS.PENDING:
@@ -109,7 +95,7 @@ export function getStatusBadgeMeta(
       case PURCHASE_REQUEST_STATUS.REJECTED:
         return createMeta("Từ chối yêu cầu", "danger");
       case PURCHASE_REQUEST_STATUS.CANCELLED:
-        return createMeta("Đã huỷ yêu cầu", "neutral");
+        return createMeta("Đã hủy yêu cầu", "neutral");
     }
   }
 
@@ -122,7 +108,7 @@ export function getStatusBadgeMeta(
       case EXCHANGE_OFFER_STATUS.REJECTED:
         return createMeta("Từ chối trao đổi", "danger");
       case EXCHANGE_OFFER_STATUS.CANCELLED:
-        return createMeta("Đã huỷ đề nghị", "neutral");
+        return createMeta("Đã hủy đề nghị", "neutral");
     }
   }
 
@@ -133,7 +119,7 @@ export function getStatusBadgeMeta(
       case TRANSACTION_STATUS.COMPLETED:
         return createMeta("Giao dịch hoàn tất", "success");
       case TRANSACTION_STATUS.CANCELLED:
-        return createMeta("Giao dịch đã huỷ", "danger");
+        return createMeta("Giao dịch đã hủy", "danger");
     }
   }
 
@@ -151,13 +137,12 @@ export function getStatusBadgeMeta(
   if (entity === "user") {
     switch (status) {
       case USER_STATUS.ACTIVE:
-        return createMeta("Tài khoản hoạt động", "success");
+        return createMeta("Đang hoạt động", "success");
       case USER_STATUS.LOCKED:
-        return createMeta("Tài khoản bị khoá", "danger");
+        return createMeta("Tài khoản bị khóa", "danger");
     }
   }
 
-  // 3. Mặc định hoặc entity === "listing" (đồng thời fallback cho mọi status chung)
   switch (status) {
     case LISTING_STATUS.ACTIVE:
       return createMeta("Đang bán", "success");
@@ -176,7 +161,7 @@ export function getStatusBadgeMeta(
     case PURCHASE_REQUEST_STATUS.ACCEPTED:
       return createMeta("Đã chấp nhận", "success");
     case PURCHASE_REQUEST_STATUS.CANCELLED:
-      return createMeta("Đã huỷ", "neutral");
+      return createMeta("Đã hủy", "neutral");
     case TRANSACTION_STATUS.IN_PROGRESS:
       return createMeta("Đang thực hiện", "info");
     case TRANSACTION_STATUS.COMPLETED:
@@ -186,7 +171,7 @@ export function getStatusBadgeMeta(
     case REPORT_STATUS.DISMISSED:
       return createMeta("Đã bỏ qua", "neutral");
     case USER_STATUS.LOCKED:
-      return createMeta("Đã khoá", "danger");
+      return createMeta("Đã khóa", "danger");
     default:
       return createMeta(status, "neutral");
   }
@@ -201,12 +186,6 @@ export interface StatusBadgeProps {
   className?: string;
 }
 
-/**
- * StatusBadge — Component hiển thị nhãn màu sắc thống nhất cho mọi trạng thái
- * của Listing, PurchaseRequest, ExchangeOffer, Transaction, Report, Condition và User.
- *
- * Chủ sở hữu: TV4 (UI/UX Lead).
- */
 export function StatusBadge({
   status,
   entity,

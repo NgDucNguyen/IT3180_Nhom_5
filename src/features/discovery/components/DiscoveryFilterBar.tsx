@@ -1,263 +1,687 @@
-import Link from "next/link";
-import { CONDITION_LABEL_VI, CONDITION_VALUES } from "@/lib/constants";
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Button, Modal } from "@/components/ui";
+import {
+  CategoryIcon,
+  CloseXIcon,
+  ExchangeSwapIcon,
+  FilterSlidersIcon,
+  GridViewIcon,
+  ListViewIcon,
+  LocationPinIcon,
+  SearchIcon,
+} from "@/components/ui/Icons";
+import {
+  CONDITION_LABEL_VI,
+  CONDITION_VALUES,
+  VIETNAM_CITIES,
+  type Condition,
+} from "@/lib/constants";
 import type {
   CatalogBrandItem,
   CatalogCategoryItem,
   DiscoveryFilterParams,
+  SortOption,
+  ViewMode,
 } from "../types";
 
 export interface DiscoveryFilterBarProps {
   categories: CatalogCategoryItem[];
   brands: CatalogBrandItem[];
-  filters: DiscoveryFilterParams;
+  appliedFilters: DiscoveryFilterParams;
+  totalResults: number;
 }
 
 const PRICE_PRESETS = [
-  { label: "Dưới 5 triệu", min: undefined, max: 5000000 },
-  { label: "5 – 15 triệu", min: 5000000, max: 15000000 },
-  { label: "15 – 25 triệu", min: 15000000, max: 25000000 },
-  { label: "Trên 25 triệu", min: 25000000, max: undefined },
+  { label: "Dưới 5 triệu", min: undefined, max: 5_000_000 },
+  { label: "5 – 15 triệu", min: 5_000_000, max: 15_000_000 },
+  { label: "15 – 30 triệu", min: 15_000_000, max: 30_000_000 },
+  { label: "Trên 30 triệu", min: 30_000_000, max: undefined },
 ] as const;
 
+function buildUrl(next: Partial<DiscoveryFilterParams>): string {
+  const params = new URLSearchParams();
+  if (next.q) params.set("q", next.q);
+  if (next.category) params.set("category", next.category);
+  if (next.brand) params.set("brand", next.brand);
+  if (next.city) params.set("city", next.city);
+  if (next.condition) params.set("condition", next.condition);
+  if (next.minPrice !== undefined) params.set("minPrice", String(next.minPrice));
+  if (next.maxPrice !== undefined) params.set("maxPrice", String(next.maxPrice));
+  if (next.allowExchange) params.set("allowExchange", "true");
+  if (next.sort && next.sort !== "newest") params.set("sort", next.sort);
+  if (next.view && next.view !== "grid") params.set("view", next.view);
+  const qs = params.toString();
+  return qs ? `/listings?${qs}` : "/listings";
+}
+
 /**
- * Bộ lọc đa tiêu chí (Sidebar Filter) cho trang Khám phá (/listings).
- * Sử dụng GET form thuần chuẩn App Router để đồng bộ 100% với URL searchParams.
- *
- * Chủ sở hữu: TV4 (UI/UX Lead & Module Discovery).
+ * Thanh bộ lọc ngang + Modal Lọc Nâng Cao tông Nâu Ấm.
+ * Thay thế hoàn toàn sidebar trái truyền thống để dành 100% chiều ngang cho lưới sản phẩm.
  */
 export function DiscoveryFilterBar({
   categories,
   brands,
-  filters,
+  appliedFilters,
+  totalResults,
 }: DiscoveryFilterBarProps) {
+  const router = useRouter();
+  const [modalOpen, setModalOpen] = useState(false);
+  const [searchInput, setSearchInput] = useState(appliedFilters.q ?? "");
+
+  useEffect(() => {
+    setSearchInput(appliedFilters.q ?? "");
+  }, [appliedFilters.q]);
+
+  // State tạm cho Modal lọc nâng cao
+  const [draftCategory, setDraftCategory] = useState(appliedFilters.category ?? "");
+  const [draftBrand, setDraftBrand] = useState(appliedFilters.brand ?? "");
+  const [draftCity, setDraftCity] = useState(appliedFilters.city ?? "");
+  const [draftCondition, setDraftCondition] = useState<string>(
+    appliedFilters.condition ?? "",
+  );
+  const [draftMinPrice, setDraftMinPrice] = useState(
+    appliedFilters.minPrice !== undefined ? String(appliedFilters.minPrice) : "",
+  );
+  const [draftMaxPrice, setDraftMaxPrice] = useState(
+    appliedFilters.maxPrice !== undefined ? String(appliedFilters.maxPrice) : "",
+  );
+  const [draftAllowExchange, setDraftAllowExchange] = useState(
+    Boolean(appliedFilters.allowExchange),
+  );
+
+  function openFilterModal() {
+    setDraftCategory(appliedFilters.category ?? "");
+    setDraftBrand(appliedFilters.brand ?? "");
+    setDraftCity(appliedFilters.city ?? "");
+    setDraftCondition(appliedFilters.condition ?? "");
+    setDraftMinPrice(
+      appliedFilters.minPrice !== undefined ? String(appliedFilters.minPrice) : "",
+    );
+    setDraftMaxPrice(
+      appliedFilters.maxPrice !== undefined ? String(appliedFilters.maxPrice) : "",
+    );
+    setDraftAllowExchange(Boolean(appliedFilters.allowExchange));
+    setModalOpen(true);
+  }
+
+  function pushPatch(patch: Partial<DiscoveryFilterParams>) {
+    const merged: Partial<DiscoveryFilterParams> = {
+      ...appliedFilters,
+      ...patch,
+    };
+    router.push(buildUrl(merged));
+  }
+
+  function handleApplyModal() {
+    const minNum = draftMinPrice.trim() ? Number(draftMinPrice.trim()) : undefined;
+    const maxNum = draftMaxPrice.trim() ? Number(draftMaxPrice.trim()) : undefined;
+    setModalOpen(false);
+    pushPatch({
+      category: draftCategory || undefined,
+      brand: draftBrand || undefined,
+      city: draftCity || undefined,
+      condition: (draftCondition || undefined) as Condition | undefined,
+      minPrice: minNum !== undefined && Number.isFinite(minNum) && minNum >= 0 ? minNum : undefined,
+      maxPrice: maxNum !== undefined && Number.isFinite(maxNum) && maxNum >= 0 ? maxNum : undefined,
+      allowExchange: draftAllowExchange ? true : undefined,
+    });
+  }
+
+  function handleResetModal() {
+    setDraftCategory("");
+    setDraftBrand("");
+    setDraftCity("");
+    setDraftCondition("");
+    setDraftMinPrice("");
+    setDraftMaxPrice("");
+    setDraftAllowExchange(false);
+  }
+
+  const activeFilterCount = [
+    appliedFilters.category,
+    appliedFilters.brand,
+    appliedFilters.city,
+    appliedFilters.condition,
+    appliedFilters.minPrice !== undefined ? "min" : undefined,
+    appliedFilters.maxPrice !== undefined ? "max" : undefined,
+    appliedFilters.allowExchange ? "exchange" : undefined,
+  ].filter(Boolean).length;
+
+  const currentView: ViewMode = appliedFilters.view === "list" ? "list" : "grid";
+
+  const activeCategoryName = categories.find(
+    (c) => c.slug === appliedFilters.category || c.id === appliedFilters.category,
+  )?.name;
+  const activeBrandName = brands.find(
+    (b) => b.slug === appliedFilters.brand || b.id === appliedFilters.brand,
+  )?.name;
+
+  function handleInlineSearchSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    pushPatch({ q: searchInput.trim() || undefined });
+  }
+
   return (
-    <aside className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-      <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
-        <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-slate-900">
-          <span aria-hidden>🎛️</span>
-          <span>Bộ lọc tìm kiếm</span>
-        </h2>
-        <Link
-          href="/listings"
-          className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 hover:underline"
-        >
-          Đặt lại
-        </Link>
-      </div>
-
-      <form action="/listings" method="GET" className="mt-4 space-y-5">
-        {/* 1. Từ khoá tìm kiếm */}
-        <div>
-          <label
-            htmlFor="filter-q"
-            className="block text-xs font-semibold text-slate-700"
+    <div className="space-y-4">
+      {/* 1. Khung tìm kiếm & bộ lọc ngang hợp nhất */}
+      <div
+        id="listings-search-filter-sentinel"
+        className="rounded-2xl border border-[#e7dfd8] bg-white p-3.5 shadow-2xs"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Thanh tìm kiếm gộp trực tiếp vào khung lọc */}
+          <form
+            onSubmit={handleInlineSearchSubmit}
+            role="search"
+            className="flex min-w-[240px] flex-1 items-center gap-1.5 rounded-full border border-[#dfd5cc] bg-[#faf7f4] py-1 pl-3.5 pr-1 transition focus-within:border-[#7c4a2d] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#7c4a2d]/15"
           >
-            Từ khoá thiết bị
-          </label>
-          <input
-            id="filter-q"
-            type="search"
-            name="q"
-            defaultValue={filters.q ?? ""}
-            placeholder="VD: iPhone 15, RTX 4060, M3..."
-            className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50/60 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 transition focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-          />
-        </div>
+            <SearchIcon className="h-4 w-4 shrink-0 text-[#8c7a6b]" />
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Tìm sản phẩm..."
+              aria-label="Tìm kiếm thiết bị điện tử"
+              className="w-full bg-transparent text-xs text-[#222222] placeholder:text-[#8c7a6b] focus:outline-none sm:text-sm"
+            />
+            <button
+              type="submit"
+              aria-label="Tìm kiếm"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#7c4a2d] text-white transition hover:bg-[#633922]"
+            >
+              <SearchIcon className="h-3.5 w-3.5" />
+            </button>
+          </form>
 
-        {/* 2. Danh mục sản phẩm (Category) */}
-        <div>
-          <label
-            htmlFor="filter-category"
-            className="block text-xs font-semibold text-slate-700"
+          {/* Nút Lọc Nâng Cao */}
+          <button
+            type="button"
+            onClick={openFilterModal}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition ${
+              activeFilterCount > 0
+                ? "border-[#7c4a2d] bg-[#f5ece4] text-[#7c4a2d]"
+                : "border-[#dfd5cc] bg-white text-[#3e2723] hover:border-[#7c4a2d] hover:text-[#7c4a2d]"
+            }`}
           >
-            Danh mục thiết bị
-          </label>
+            <FilterSlidersIcon className="h-3.5 w-3.5" />
+            <span>Lọc</span>
+            {activeFilterCount > 0 && (
+              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#7c4a2d] px-1 text-[10px] font-bold text-white">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+
+          {/* Dropdown nhanh Khu vực */}
+          <div className="relative inline-flex items-center">
+            <LocationPinIcon className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#7c4a2d]" />
+            <select
+              aria-label="Lọc theo khu vực"
+              value={appliedFilters.city ?? ""}
+              onChange={(e) => pushPatch({ city: e.target.value || undefined })}
+              className="rounded-full border border-[#dfd5cc] bg-[#faf7f4] py-2 pl-8 pr-3 text-xs font-semibold text-[#3e2723] focus:border-[#7c4a2d] focus:outline-none"
+            >
+              <option value="">Toàn quốc</option>
+              {VIETNAM_CITIES.map((city) => (
+                <option key={city} value={city}>
+                  {city}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Dropdown nhanh Thương hiệu */}
           <select
-            id="filter-category"
-            name="category"
-            defaultValue={filters.category ?? ""}
-            className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            aria-label="Lọc theo thương hiệu"
+            value={appliedFilters.brand ?? ""}
+            onChange={(e) => pushPatch({ brand: e.target.value || undefined })}
+            className="rounded-full border border-[#dfd5cc] bg-[#faf7f4] px-3 py-2 text-xs font-semibold text-[#3e2723] focus:border-[#7c4a2d] focus:outline-none"
           >
-            <option value="">Tất cả danh mục</option>
-            {categories.map((cat) => (
-              <option key={cat.id} value={cat.slug}>
-                {cat.icon ? `${cat.icon} ` : ""}
-                {cat.name} ({cat.activeCount})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* 3. Thương hiệu (Brand) */}
-        <div>
-          <label
-            htmlFor="filter-brand"
-            className="block text-xs font-semibold text-slate-700"
-          >
-            Thương hiệu (Hãng)
-          </label>
-          <select
-            id="filter-brand"
-            name="brand"
-            defaultValue={filters.brand ?? ""}
-            className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-          >
-            <option value="">Tất cả thương hiệu</option>
+            <option value="">Tất cả hãng</option>
             {brands.map((brand) => (
               <option key={brand.id} value={brand.slug}>
                 {brand.name} ({brand.activeCount})
               </option>
             ))}
           </select>
-        </div>
 
-        {/* 4. Tình trạng thiết bị (Condition) */}
-        <div>
-          <label
-            htmlFor="filter-condition"
-            className="block text-xs font-semibold text-slate-700"
-          >
-            Tình trạng máy
-          </label>
+          {/* Dropdown nhanh Tình trạng */}
           <select
-            id="filter-condition"
-            name="condition"
-            defaultValue={filters.condition ?? ""}
-            className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            aria-label="Lọc theo tình trạng"
+            value={appliedFilters.condition ?? ""}
+            onChange={(e) =>
+              pushPatch({
+                condition: (e.target.value || undefined) as Condition | undefined,
+              })
+            }
+            className="rounded-full border border-[#dfd5cc] bg-[#faf7f4] px-3 py-2 text-xs font-semibold text-[#3e2723] focus:border-[#7c4a2d] focus:outline-none"
           >
-            <option value="">Mọi tình trạng</option>
+            <option value="">Tình trạng</option>
             {CONDITION_VALUES.map((cond) => (
               <option key={cond} value={cond}>
                 {CONDITION_LABEL_VI[cond]}
               </option>
             ))}
           </select>
+
+          {/* Pill bật/tắt nhanh Nhận trao đổi */}
+          <button
+            type="button"
+            onClick={() =>
+              pushPatch({
+                allowExchange: appliedFilters.allowExchange ? undefined : true,
+              })
+            }
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition ${
+              appliedFilters.allowExchange
+                ? "border-violet-600 bg-violet-600 text-white"
+                : "border-[#dfd5cc] bg-white text-[#57493f] hover:border-violet-400 hover:text-violet-700"
+            }`}
+          >
+            <ExchangeSwapIcon className="h-3.5 w-3.5" />
+            <span>Nhận trao đổi</span>
+          </button>
         </div>
 
-        {/* 5. Khoảng giá (VNĐ) */}
-        <div>
-          <span className="block text-xs font-semibold text-slate-700">
-            Khoảng giá (VNĐ)
-          </span>
-          <div className="mt-1.5 grid grid-cols-2 gap-2">
-            <div>
-              <label htmlFor="filter-min-price" className="sr-only">
-                Giá tối thiểu
-              </label>
-              <input
-                id="filter-min-price"
-                type="number"
-                name="minPrice"
-                min={0}
-                step={100000}
-                defaultValue={filters.minPrice ?? ""}
-                placeholder="Từ (₫)"
-                className="w-full rounded-xl border border-slate-300 bg-slate-50/60 px-2.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
-              />
-            </div>
-            <div>
-              <label htmlFor="filter-max-price" className="sr-only">
-                Giá tối đa
-              </label>
-              <input
-                id="filter-max-price"
-                type="number"
-                name="maxPrice"
-                min={0}
-                step={100000}
-                defaultValue={filters.maxPrice ?? ""}
-                placeholder="Đến (₫)"
-                className="w-full rounded-xl border border-slate-300 bg-slate-50/60 px-2.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
-              />
-            </div>
-          </div>
-
-          {/* Gợi ý mức giá nhanh */}
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {PRICE_PRESETS.map((preset) => {
-              const params = new URLSearchParams();
-              if (filters.q) params.set("q", filters.q);
-              if (filters.category) params.set("category", filters.category);
-              if (filters.brand) params.set("brand", filters.brand);
-              if (filters.condition) params.set("condition", filters.condition);
-              if (filters.allowExchange) params.set("allowExchange", "true");
-              if (preset.min !== undefined) {
-                params.set("minPrice", String(preset.min));
-              }
-              if (preset.max !== undefined) {
-                params.set("maxPrice", String(preset.max));
-              }
-
-              const active =
-                filters.minPrice === preset.min &&
-                filters.maxPrice === preset.max;
-
-              return (
-                <Link
-                  key={preset.label}
-                  href={`/listings?${params.toString()}`}
-                  className={`rounded-lg px-2 py-1 text-[11px] font-medium transition ${
-                    active
-                      ? "bg-indigo-600 text-white"
-                      : "bg-slate-100 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700"
+        {/* Hàng biểu tượng danh mục tối giản */}
+        <div className="mt-3 flex items-center gap-2 overflow-x-auto border-t border-[#f2ece7] pt-3 pb-0.5">
+          <button
+            type="button"
+            onClick={() => pushPatch({ category: undefined })}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition ${
+              !appliedFilters.category
+                ? "bg-[#7c4a2d] text-white"
+                : "bg-[#f6f4f2] text-[#3e2723] hover:bg-[#efeae6]"
+            }`}
+          >
+            <span>Tất cả</span>
+          </button>
+          {categories.map((cat) => {
+            const active =
+              appliedFilters.category === cat.slug ||
+              appliedFilters.category === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() =>
+                  pushPatch({ category: active ? undefined : cat.slug })
+                }
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                  active
+                    ? "bg-[#7c4a2d] text-white"
+                    : "bg-[#f6f4f2] text-[#3e2723] hover:bg-[#f5ece4] hover:text-[#7c4a2d]"
+                }`}
+              >
+                <CategoryIcon
+                  slugOrIcon={cat.slug || cat.icon}
+                  className="h-3.5 w-3.5 shrink-0"
+                />
+                <span>{cat.name}</span>
+                <span
+                  className={`text-[10px] ${
+                    active ? "text-amber-100" : "text-[#8c7a6b]"
                   }`}
                 >
-                  {preset.label}
-                </Link>
-              );
-            })}
+                  ({cat.activeCount})
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 2. Feed Toolbar: Số kết quả + Sắp xếp + Chuyển dạng Lưới/Danh sách */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e7dfd8] bg-white px-4 py-2.5">
+        <div className="flex items-center gap-4 text-xs sm:text-sm">
+          <span className="font-semibold text-[#57493f]">
+            Tìm thấy{" "}
+            <strong className="font-extrabold text-[#222222]">
+              {totalResults}
+            </strong>{" "}
+            tin đăng
+            {appliedFilters.q ? (
+              <span>
+                {" "}
+                cho{" "}
+                <strong className="text-[#7c4a2d]">
+                  &ldquo;{appliedFilters.q}&rdquo;
+                </strong>
+              </span>
+            ) : null}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="Sắp xếp tin đăng"
+            value={appliedFilters.sort}
+            onChange={(e) => pushPatch({ sort: e.target.value as SortOption })}
+            className="rounded-xl border border-[#dfd5cc] bg-[#faf7f4] px-3 py-1.5 text-xs font-semibold text-[#3e2723] focus:border-[#7c4a2d] focus:outline-none"
+          >
+            <option value="newest">Tin mới nhất</option>
+            <option value="price_asc">Giá thấp đến cao</option>
+            <option value="price_desc">Giá cao đến thấp</option>
+          </select>
+
+          <div
+            className="inline-flex rounded-xl border border-[#dfd5cc] bg-[#faf7f4] p-0.5"
+            role="group"
+            aria-label="Chế độ hiển thị"
+          >
+            <button
+              type="button"
+              onClick={() => pushPatch({ view: "grid" })}
+              title="Dạng lưới"
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                currentView === "grid"
+                  ? "bg-white text-[#7c4a2d] shadow-2xs"
+                  : "text-[#8c7a6b] hover:text-[#3e2723]"
+              }`}
+            >
+              <GridViewIcon className="h-3.5 w-3.5" />
+              <span>Lưới</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => pushPatch({ view: "list" })}
+              title="Dạng danh sách"
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                currentView === "list"
+                  ? "bg-white text-[#7c4a2d] shadow-2xs"
+                  : "text-[#8c7a6b] hover:text-[#3e2723]"
+              }`}
+            >
+              <ListViewIcon className="h-3.5 w-3.5" />
+              <span>Danh sách</span>
+            </button>
           </div>
         </div>
+      </div>
 
-        {/* 6. Lọc tin Nhận trao đổi (allowExchange) */}
-        <div className="rounded-xl border border-violet-200 bg-violet-50/60 p-3">
-          <label className="flex cursor-pointer items-start gap-2.5">
+      {/* 3. Các chip bộ lọc đang áp dụng — bấm ✕ để gỡ từng bộ lọc */}
+      {(appliedFilters.q || activeFilterCount > 0) && (
+        <div className="animate-elade-fade-in flex flex-wrap items-center gap-2">
+          {appliedFilters.q && (
+            <button
+              type="button"
+              onClick={() => pushPatch({ q: undefined })}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#f5ece4] px-3 py-1 text-xs font-semibold text-[#7c4a2d] hover:bg-[#ead9c8]"
+            >
+              <span>Từ khóa: {appliedFilters.q}</span>
+              <CloseXIcon className="h-3 w-3" />
+            </button>
+          )}
+          {activeCategoryName && (
+            <button
+              type="button"
+              onClick={() => pushPatch({ category: undefined })}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#f5ece4] px-3 py-1 text-xs font-semibold text-[#7c4a2d] hover:bg-[#ead9c8]"
+            >
+              <span>Danh mục: {activeCategoryName}</span>
+              <CloseXIcon className="h-3 w-3" />
+            </button>
+          )}
+          {activeBrandName && (
+            <button
+              type="button"
+              onClick={() => pushPatch({ brand: undefined })}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#f5ece4] px-3 py-1 text-xs font-semibold text-[#7c4a2d] hover:bg-[#ead9c8]"
+            >
+              <span>Hãng: {activeBrandName}</span>
+              <CloseXIcon className="h-3 w-3" />
+            </button>
+          )}
+          {appliedFilters.city && (
+            <button
+              type="button"
+              onClick={() => pushPatch({ city: undefined })}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#f5ece4] px-3 py-1 text-xs font-semibold text-[#7c4a2d] hover:bg-[#ead9c8]"
+            >
+              <span className="inline-flex items-center gap-1">
+                <LocationPinIcon className="h-3.5 w-3.5" />
+                <span>{appliedFilters.city}</span>
+              </span>
+              <CloseXIcon className="h-3 w-3" />
+            </button>
+          )}
+          {appliedFilters.condition && (
+            <button
+              type="button"
+              onClick={() => pushPatch({ condition: undefined })}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#f5ece4] px-3 py-1 text-xs font-semibold text-[#7c4a2d] hover:bg-[#ead9c8]"
+            >
+              <span>{CONDITION_LABEL_VI[appliedFilters.condition]}</span>
+              <CloseXIcon className="h-3 w-3" />
+            </button>
+          )}
+          {(appliedFilters.minPrice !== undefined ||
+            appliedFilters.maxPrice !== undefined) && (
+            <button
+              type="button"
+              onClick={() => pushPatch({ minPrice: undefined, maxPrice: undefined })}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#f5ece4] px-3 py-1 text-xs font-semibold text-[#7c4a2d] hover:bg-[#ead9c8]"
+            >
+              <span>
+                Giá:{" "}
+                {appliedFilters.minPrice !== undefined
+                  ? `${appliedFilters.minPrice.toLocaleString("vi-VN")} ₫`
+                  : "0 ₫"}{" "}
+                –{" "}
+                {appliedFilters.maxPrice !== undefined
+                  ? `${appliedFilters.maxPrice.toLocaleString("vi-VN")} ₫`
+                  : "Trở lên"}
+              </span>
+              <CloseXIcon className="h-3 w-3" />
+            </button>
+          )}
+          {appliedFilters.allowExchange && (
+            <button
+              type="button"
+              onClick={() => pushPatch({ allowExchange: undefined })}
+              className="inline-flex items-center gap-1.5 rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold text-violet-700 hover:bg-violet-200"
+            >
+              <span className="inline-flex items-center gap-1">
+                <ExchangeSwapIcon className="h-3.5 w-3.5" />
+                <span>Nhận trao đổi</span>
+              </span>
+              <CloseXIcon className="h-3 w-3" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => router.push("/listings")}
+            className="text-xs font-bold text-[#8c7a6b] underline hover:text-[#3e2723]"
+          >
+            Xóa tất cả bộ lọc
+          </button>
+        </div>
+      )}
+
+      {/* 4. Modal Lọc Nâng Cao */}
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title="Bộ lọc nâng cao"
+        description="Lọc thiết bị theo khoảng giá, danh mục, hãng, khu vực và tình trạng máy."
+        size="md"
+        footer={
+          <>
+            <Button variant="outline" size="md" onClick={handleResetModal}>
+              Đặt lại
+            </Button>
+            <Button variant="primary" size="md" onClick={handleApplyModal}>
+              Áp dụng bộ lọc
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-5">
+          {/* Khoảng giá nhanh & nhập tay */}
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-[#6b5e55]">
+              Khoảng giá (VNĐ)
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {PRICE_PRESETS.map((preset) => {
+                const selected =
+                  draftMinPrice === (preset.min ? String(preset.min) : "") &&
+                  draftMaxPrice === (preset.max ? String(preset.max) : "");
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setDraftMinPrice(preset.min ? String(preset.min) : "");
+                      setDraftMaxPrice(preset.max ? String(preset.max) : "");
+                    }}
+                    className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                      selected
+                        ? "border-[#7c4a2d] bg-[#7c4a2d] text-white"
+                        : "border-[#dfd5cc] bg-[#faf7f4] text-[#3e2723] hover:border-[#7c4a2d]"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <input
+                type="number"
+                min={0}
+                step={100000}
+                value={draftMinPrice}
+                onChange={(e) => setDraftMinPrice(e.target.value)}
+                placeholder="Giá tối thiểu"
+                className="rounded-xl border border-[#dfd5cc] px-3 py-2 text-sm text-[#222222] focus:border-[#7c4a2d] focus:outline-none"
+              />
+              <input
+                type="number"
+                min={0}
+                step={100000}
+                value={draftMaxPrice}
+                onChange={(e) => setDraftMaxPrice(e.target.value)}
+                placeholder="Giá tối đa"
+                className="rounded-xl border border-[#dfd5cc] px-3 py-2 text-sm text-[#222222] focus:border-[#7c4a2d] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Khu vực */}
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#6b5e55]">
+              Khu vực
+            </label>
+            <select
+              value={draftCity}
+              onChange={(e) => setDraftCity(e.target.value)}
+              className="mt-1.5 w-full rounded-xl border border-[#dfd5cc] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#7c4a2d] focus:outline-none"
+            >
+              <option value="">Toàn quốc</option>
+              {VIETNAM_CITIES.map((city) => (
+                <option key={city} value={city}>
+                  {city}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Danh mục & Thương hiệu */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-[#6b5e55]">
+                Danh mục
+              </label>
+              <select
+                value={draftCategory}
+                onChange={(e) => setDraftCategory(e.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-[#dfd5cc] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#7c4a2d] focus:outline-none"
+              >
+                <option value="">Tất cả danh mục</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.slug}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-[#6b5e55]">
+                Thương hiệu
+              </label>
+              <select
+                value={draftBrand}
+                onChange={(e) => setDraftBrand(e.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-[#dfd5cc] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#7c4a2d] focus:outline-none"
+              >
+                <option value="">Tất cả thương hiệu</option>
+                {brands.map((brand) => (
+                  <option key={brand.id} value={brand.slug}>
+                    {brand.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Tình trạng thiết bị */}
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-[#6b5e55]">
+              Tình trạng thiết bị
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setDraftCondition("")}
+                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                  draftCondition === ""
+                    ? "border-[#7c4a2d] bg-[#7c4a2d] text-white"
+                    : "border-[#dfd5cc] bg-[#faf7f4] text-[#3e2723]"
+                }`}
+              >
+                Tất cả
+              </button>
+              {CONDITION_VALUES.map((cond) => (
+                <button
+                  key={cond}
+                  type="button"
+                  onClick={() => setDraftCondition(cond)}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                    draftCondition === cond
+                      ? "border-[#7c4a2d] bg-[#7c4a2d] text-white"
+                      : "border-[#dfd5cc] bg-[#faf7f4] text-[#3e2723]"
+                  }`}
+                >
+                  {CONDITION_LABEL_VI[cond]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Tùy chọn trao đổi */}
+          <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#e7dfd8] bg-[#faf7f4] px-4 py-3">
+            <div>
+              <p className="text-sm font-bold text-[#3e2723]">
+                Chỉ hiển thị tin nhận trao đổi
+              </p>
+              <p className="text-xs text-[#6b5e55]">
+                Lọc các thiết bị hỗ trợ giao lưu đổi máy trực tiếp
+              </p>
+            </div>
             <input
               type="checkbox"
-              name="allowExchange"
-              value="true"
-              defaultChecked={Boolean(filters.allowExchange)}
-              className="mt-0.5 h-4 w-4 rounded border-violet-300 text-violet-600 focus:ring-violet-500"
+              checked={draftAllowExchange}
+              onChange={(e) => setDraftAllowExchange(e.target.checked)}
+              className="h-4 w-4 accent-[#7c4a2d]"
             />
-            <span className="text-xs leading-snug text-slate-800">
-              <strong className="font-semibold text-violet-900">
-                🔄 Chỉ hiện máy nhận trao đổi
-              </strong>
-              <span className="mt-0.5 block text-[11px] text-slate-600">
-                Cho phép đổi thiết bị của bạn kèm bù trừ tiền hợp lý
-              </span>
-            </span>
           </label>
         </div>
-
-        {/* 7. Thứ tự sắp xếp */}
-        <div>
-          <label
-            htmlFor="filter-sort"
-            className="block text-xs font-semibold text-slate-700"
-          >
-            Sắp xếp theo
-          </label>
-          <select
-            id="filter-sort"
-            name="sort"
-            defaultValue={filters.sort}
-            className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-          >
-            <option value="newest">Mới đăng gần nhất</option>
-            <option value="price_asc">Giá: Thấp đến Cao</option>
-            <option value="price_desc">Giá: Cao đến Thấp</option>
-          </select>
-        </div>
-
-        {/* Nút Áp dụng bộ lọc */}
-        <button
-          type="submit"
-          className="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-500"
-        >
-          Áp dụng bộ lọc
-        </button>
-      </form>
-    </aside>
+      </Modal>
+    </div>
   );
 }

@@ -1,19 +1,123 @@
-# ELADE (ElectroSwap C2C) — Electronics Trading & Exchange Marketplace
+# ELADE - Sàn thương mại điện tử C2C mua bán & trao đổi thiết bị điện tử
 
-> **IT3180 — Nhóm 5** · Sàn thương mại điện tử C2C mua bán & trao đổi thiết bị điện tử
-> Next.js 16 (App Router) · React 19 · TypeScript (`strict: true`) · Tailwind CSS v4 · Prisma 6 · **SQLite 3**
+**Elade** là nền tảng C2C chạy trực tiếp trên web cho phép người dùng đăng tin **mua bán**, **trao đổi**, **trò chuyện 1-1 trực tiếp** và **đánh giá uy tín** thiết bị điện tử mới/đã qua sử dụng (điện thoại, laptop, máy tính bảng, tai nghe, đồng hồ thông minh, linh kiện & phụ kiện).
+
+## Truy cập trực tiếp
+https://elade.onrender.com
 
 ---
 
-## 📦 HỒ SƠ BÀN GIAO ĐỒ ÁN (KÊNH GIAO NỘP)
+## ✨ CÁC CHỨC NĂNG CHÍNH CỦA HỆ THỐNG
 
-| Tài liệu / Kênh | Đường dẫn / Liên kết | Ghi chú |
+1. **Đăng ký & Trang cá nhân**
+   - Tạo tài khoản, đăng nhập, đổi mật khẩu và cập nhật thông tin liên hệ, khu vực sinh sống.
+   - Tải lên và thay đổi ảnh đại diện, ảnh bìa ngay trên trang cá nhân.
+   - Xem hồ sơ công khai của người bán gồm các thiết bị đang bán, đã bán và đánh giá từ những người đã giao dịch trước đó.
+
+2. **Tìm kiếm, So sánh & Lưu tin yêu thích**
+   - Tìm nhanh điện thoại, laptop, máy tính bảng, tai nghe, phụ kiện theo từ khóa, khu vực, hãng, tình trạng máy, mức giá và các tin có hỗ trợ đổi máy.
+   - So sánh trực tiếp thông số và giá của tối đa 3 thiết bị cùng lúc để dễ chọn mua.
+   - Lưu lại các tin đăng quan tâm để xem sau, đồng thời chuyển đổi linh hoạt giữa chế độ giao diện Sáng và Tối.
+
+3. **Đăng bán & Quản lý tin đăng**
+   - Mọi thành viên đều có thể đăng tin bán thiết bị ngay mà không cần mở cửa hàng riêng.
+   - Đăng kèm nhiều hình ảnh thực tế, mô tả, thông số máy, tùy chọn nhận trao đổi và có thể tự nhập thêm danh mục, thương hiệu hoặc tình trạng máy nếu chưa có sẵn.
+   - **Tự động duyệt tin sạch**: Tin đăng rõ ràng, đầy đủ ảnh thật, giá hợp lý từ thành viên uy tín sẽ được hệ thống tự động duyệt và hiển thị lên sàn ngay mà không phải chờ đợi.
+   - Dễ dàng theo dõi, chỉnh sửa hoặc tạm ẩn/hiện lại các tin mình đã đăng.
+
+4. **Mua hàng & Trao đổi thiết bị**
+   - Gửi yêu cầu mua theo giá người bán đưa ra hoặc đề xuất mức giá muốn thương lượng.
+   - Gửi đề nghị đổi máy bằng chính thiết bị bạn đang đăng bán (có thể kèm thêm tiền bù chênh lệch).
+   - Người bán chủ động xem, chấp nhận hoặc từ chối các yêu cầu nhận được.
+
+5. **Giao dịch xác nhận 2 chiều**
+   - Khi hai bên đồng ý mua bán hoặc trao đổi, thiết bị sẽ được giữ riêng cho giao dịch đó để tránh bán trùng cho người khác.
+   - Giao dịch chỉ hoàn tất khi cả người mua và người bán cùng bấm xác nhận đã giao - nhận máy. Nếu một bên hủy, tin đăng sẽ tự động mở bán trở lại.
+
+6. **Nhắn tin trực tiếp & Đánh giá uy tín**
+   - Nhắn tin trực tiếp 1-1 với người bán ngay trên cửa sổ trò chuyện nổi ở góc màn hình (tự động đính kèm sản phẩm đang hỏi) hoặc mở rộng toàn màn hình để xem toàn bộ lịch sử trò chuyện giữa hai người.
+   - Sau khi giao dịch thành công, cả hai bên có thể chấm điểm từ 1 đến 5 sao và để lại nhận xét giúp cộng đồng giao dịch an tâm hơn.
+
+7. **Thông báo, Báo cáo vi phạm & Kiểm duyệt thông minh**
+   - Nhận thông báo kịp thời khi tin được duyệt tự động, khi có người hỏi mua, đề nghị đổi máy, nhắn tin mới hoặc đánh giá mới.
+   - Hệ thống tự động chặn các tin có dấu hiệu rủi ro (từ khóa lừa đảo, link lạ, giá bất thường, thiếu ảnh thật, tài khoản mới) và tự động tạm dừng tin nếu nhận nhiều báo cáo từ cộng đồng (từ 3 báo cáo trở lên) để chuyển cho Quản trị viên xử lý.
+   - Quản trị viên tập trung duyệt các tin bị gắn cờ rủi ro, xử lý báo cáo vi phạm, quản lý danh mục và khóa tài khoản xấu để giữ môi trường mua bán an toàn.
+
+---
+
+## 👥 DANH SÁCH CÁC ACTOR
+
+| Actor | Vai trò trong hệ thống | Mô tả & Quyền hạn chính |
 |---|---|---|
-| **Kho mã nguồn GitHub** | `main` + Pull Requests + Baseline Tag `v1.0.0` | Mã nguồn `src/`, `prisma/`, `tests/`, `docs/`, `specs/` |
-| **Thư mục Google Drive chung** | `IT3180_Nhom05_ElectroSwap_Final` *(Bổ sung link Drive công khai khi nộp bài)* | Chứa Checklist Excel, Slide báo cáo, Video demo |
-| **Slide thuyết trình** | `SE_05_Slide_BaoCao.pptx` / `.pdf` *(Kênh Google Drive)* | Khung đề cương tại `docs/presentation-outline.md` |
-| **Video Demo hệ thống** | `SE_05_Video_Demo.mp4` *(Kênh Google Drive / YouTube Unlisted)* | Kịch bản demo chi tiết tại `docs/demo-script.md` |
-| **Hướng dẫn triển khai chi tiết** | [`docs/deployment-guide.md`](./docs/deployment-guide.md) | Cấu hình `.env`, Production Build, 53 APIs & Smoke Test |
+| **Khách vãng lai (`Guest`)** | Chưa đăng nhập | Xem trang chủ, tìm kiếm/lọc thiết bị công khai, xem chi tiết sản phẩm, so sánh cấu hình, xem trang cá nhân công khai của người bán, đăng ký và đăng nhập tài khoản. |
+| **Thành viên (`USER`, tương thích `SELLER`)** | Tài khoản `ACTIVE` | Toàn quyền tham gia thị trường C2C với 2 vai trò ngữ cảnh:<br>- **Khi mua / đổi:** lưu tin yêu thích, trò chuyện với người bán, gửi/hủy yêu cầu mua, gửi/hủy đề nghị trao đổi, xác nhận/hủy giao dịch, đánh giá đối tác và báo cáo tin vi phạm.<br>- **Khi bán:** đăng tin thiết bị, quản lý/sửa/ẩn tin đăng, chấp nhận hoặc từ chối yêu cầu mua và đề nghị trao đổi, xác nhận/hủy giao dịch, đánh giá người mua.<br>- **Cá nhân:** cập nhật hồ sơ, đổi ảnh đại diện/ảnh bìa, đổi mật khẩu và nhận thông báo. |
+| **Quản trị viên (`ADMIN`)** | Tài khoản quản trị | Kiểm duyệt tin đăng (`PENDING` -> `ACTIVE`/`REJECTED`), xử lý báo cáo vi phạm (`RESOLVED`/`DISMISSED` và gỡ tin vi phạm), thêm/sửa danh mục & thương hiệu, khóa/mở khóa tài khoản thành viên và xem nhật ký kiểm duyệt. Không thực hiện mua bán, đăng tin hay lưu tin. |
+
+---
+
+## 📋 DANH SÁCH CÁC USE CASE
+
+### Nhóm 1: Tài khoản & Hồ sơ cá nhân (Auth & Profile)
+| Mã UC | Tên Use Case | Actor | Mô tả ngắn |
+|---|---|---|---|
+| `UC-01` | Đăng ký tài khoản | Khách vãng lai | Tạo tài khoản thành viên mới bằng email, mật khẩu, họ tên và khu vực. |
+| `UC-02` | Đăng nhập / Đăng xuất | Khách vãng lai, Thành viên, Admin | Xác thực phiên làm việc bằng JWT `httpOnly` cookie và kết thúc phiên an toàn. |
+| `UC-03` | Xem & cập nhật hồ sơ cá nhân | Thành viên, Admin | Cập nhật họ tên, số điện thoại, khu vực, ảnh đại diện (`avatarUrl`) và ảnh bìa (`coverUrl`). |
+| `UC-04` | Đổi mật khẩu | Thành viên, Admin | Xác minh mật khẩu cũ, cập nhật mật khẩu mới và yêu cầu đăng nhập lại. |
+| `UC-05` | Xem trang cá nhân công khai | Khách vãng lai, Thành viên, Admin | Xem ảnh bìa, thông tin khu vực, tin đang bán/đã bán và đánh giá uy tín của thành viên. |
+
+### Nhóm 2: Danh mục & Thương hiệu (Catalog)
+| Mã UC | Tên Use Case | Actor | Mô tả ngắn |
+|---|---|---|---|
+| `UC-06` | Tra cứu danh mục & thương hiệu | Khách vãng lai, Thành viên, Admin | Xem danh sách danh mục thiết bị, thương hiệu và số lượng tin đang hoạt động. |
+| `UC-07` | Quản trị danh mục & thương hiệu | Quản trị viên | Thêm mới hoặc chỉnh sửa danh mục, thương hiệu và ghi nhận nhật ký kiểm duyệt. |
+
+### Nhóm 3: Đăng tin & Quản lý tin đăng (Listing)
+| Mã UC | Tên Use Case | Actor | Mô tả ngắn |
+|---|---|---|---|
+| `UC-08` | Đăng tin thiết bị mới (kèm tự động duyệt) | Thành viên | Tải ảnh, nhập mô tả, giá, thông số, tình trạng, danh mục/hãng (có thể tự nhập mới); hệ thống chấm điểm rủi ro để tự duyệt ngay (`ACTIVE`) hoặc đưa vào `PENDING` cho Admin kiểm tra. |
+| `UC-09` | Xem & lọc danh sách tin của tôi | Thành viên | Theo dõi tin đăng cá nhân theo từng trạng thái và phân trang. |
+| `UC-10` | Chỉnh sửa tin đăng | Thành viên | Cập nhật thông tin thiết bị; khi thay đổi nội dung tin `ACTIVE`/`HIDDEN`/`REJECTED` sẽ chuyển về `PENDING` để duyệt lại. |
+| `UC-11` | Ẩn / Bỏ ẩn tin đăng | Thành viên | Tạm ngừng hiển thị công khai (`ACTIVE` <-> `HIDDEN`) mà không cần xóa tin. |
+
+### Nhóm 4: Khám phá, So sánh, Tin đã lưu, Chat & Đánh giá (Discovery, Saved, Chat, Review)
+| Mã UC | Tên Use Case | Actor | Mô tả ngắn |
+|---|---|---|---|
+| `UC-12` | Tìm kiếm & lọc thiết bị | Khách vãng lai, Thành viên, Admin | Lọc theo từ khóa, danh mục, thương hiệu, khu vực, tình trạng, khoảng giá, nhận trao đổi; sắp xếp và chuyển chế độ Lưới/Danh sách. |
+| `UC-13` | Xem chi tiết thiết bị | Khách vãng lai, Thành viên, Admin | Xem thư viện ảnh, bảng thông số kỹ thuật, hồ sơ người bán kèm đánh giá sao và tin tương tự. |
+| `UC-14` | So sánh cấu hình thiết bị | Khách vãng lai, Thành viên | Chọn tối đa 3 thiết bị để đối chiếu giá, tình trạng và từng dòng thông số kỹ thuật. |
+| `UC-15` | Lưu / Bỏ lưu tin quan tâm | Thành viên | Lưu thiết bị vào danh sách **Tin đã lưu** (`/saved`) và gỡ bỏ khi không còn nhu cầu. |
+| `UC-16` | Trò chuyện 1-1 theo cặp người dùng | Thành viên | Mở pop-up chat đính kèm thẻ sản phẩm đang tư vấn hoặc dùng khung chat toàn màn hình (`/chat`), đánh dấu đã đọc. |
+| `UC-17` | Gửi & xem đánh giá uy tín | Thành viên | Đánh giá 1-5 sao, chọn thẻ nhận xét nhanh và bình luận cho đối tác sau khi giao dịch `COMPLETED`. |
+
+### Nhóm 5: Yêu cầu mua & Thông báo (Purchase & Notification)
+| Mã UC | Tên Use Case | Actor | Mô tả ngắn |
+|---|---|---|---|
+| `UC-18` | Gửi yêu cầu mua / trả giá | Thành viên | Gửi đề nghị mua tin `ACTIVE` của người khác kèm giá đề xuất và lời nhắn. |
+| `UC-19` | Theo dõi & hủy yêu cầu mua | Thành viên | Xem danh sách yêu cầu mua đã gửi theo trạng thái và hủy yêu cầu đang `PENDING`. |
+| `UC-20` | Xem & đánh dấu đã đọc thông báo | Thành viên, Admin | Nhận thông báo sự kiện trên thanh điều hướng, đánh dấu từng thông báo hoặc tất cả là đã đọc. |
+
+### Nhóm 6: Xử lý đơn & Giao dịch 2 chiều (Transaction)
+| Mã UC | Tên Use Case | Actor | Mô tả ngắn |
+|---|---|---|---|
+| `UC-21` | Chấp nhận / Từ chối yêu cầu mua | Thành viên | Chủ tin chấp nhận yêu cầu mua (tạo `Transaction` và khóa tin sang `IN_TRANSACTION`) hoặc từ chối. |
+| `UC-22` | Xác nhận hoàn tất giao dịch 2 chiều | Thành viên | Cả hai bên xác nhận đã giao/nhận thiết bị để hoàn tất giao dịch (`COMPLETED`) và chốt tin sang `SOLD`/`EXCHANGED`. |
+| `UC-23` | Hủy giao dịch đang tiến hành | Thành viên | Một trong hai bên hủy giao dịch `IN_PROGRESS`, tự động mở khóa thiết bị liên quan về `ACTIVE`. |
+
+### Nhóm 7: Đề nghị trao đổi (Exchange)
+| Mã UC | Tên Use Case | Actor | Mô tả ngắn |
+|---|---|---|---|
+| `UC-24` | Gửi đề nghị trao đổi thiết bị | Thành viên | Chọn một tin `ACTIVE` của mình để đề nghị đổi lấy tin `ACTIVE` có bật `allowExchange` kèm tiền bù dự kiến. |
+| `UC-25` | Chấp nhận / Từ chối / Hủy đề nghị trao đổi | Thành viên | Người nhận chấp nhận (khóa đồng thời 2 thiết bị vào giao dịch `EXCHANGE`) hoặc từ chối; người gửi có thể hủy khi đang `PENDING`. |
+
+### Nhóm 8: Báo cáo vi phạm & Quản trị hệ thống (Report & Admin)
+| Mã UC | Tên Use Case | Actor | Mô tả ngắn |
+|---|---|---|---|
+| `UC-26` | Báo cáo tin đăng vi phạm (hậu kiểm tự động) | Thành viên | Gửi báo cáo lừa đảo, hàng giả, sai thông số hoặc tin rác; nếu tin `ACTIVE` nhận đủ 3 báo cáo chờ xử lý, hệ thống tự chuyển về `PENDING` và báo chủ tin. |
+| `UC-27` | Kiểm duyệt tin đăng gắn cờ rủi ro | Quản trị viên | Xem điểm rủi ro và lý do hệ thống gắn cờ trên các tin `PENDING`, quyết định duyệt (`ACTIVE`) hoặc từ chối (`REJECTED`). |
+| `UC-28` | Xử lý báo cáo vi phạm | Quản trị viên | Đánh dấu báo cáo `RESOLVED` (kèm tùy chọn gỡ tin vi phạm) hoặc `DISMISSED` cùng ghi chú xử lý. |
+| `UC-29` | Khóa / Mở khóa tài khoản | Quản trị viên | Khóa ngay tài khoản thành viên vi phạm hoặc mở khóa lại khi hợp lệ. |
+| `UC-30` | Xem thống kê & nhật ký kiểm duyệt | Quản trị viên | Theo dõi số liệu tổng quan toàn sàn và tra cứu lịch sử thao tác quản trị (`AdminAuditLog`). |
 
 ---
 
@@ -26,7 +130,7 @@ npm install
 # 2. Tạo file biến môi trường từ mẫu (bắt buộc JWT_SECRET >= 32 ký tự)
 cp .env.example .env
 
-# 3. Tạo database SQLite từ schema (12 bảng) và nạp dữ liệu mẫu
+# 3. Tạo database SQLite từ schema (15 bảng) và nạp dữ liệu mẫu
 npx prisma db push
 npx prisma db seed
 
@@ -49,86 +153,32 @@ npm run start   # Khởi chạy server production tại http://localhost:3000
 
 ---
 
-## 👤 TÀI KHOẢN DEMO (`prisma/seed.ts`)
+## 👤 TÀI KHOẢN DEMO (`prisma/seed.ts` & `prisma/seed-catalog.ts`)
 
-| Email | Mật khẩu | Vai trò (`role`) | Ghi chú / Cửa hàng |
+Hệ thống áp dụng mô hình **2 nhóm vai trò** (`ADMIN` và `USER`, đã bỏ hoàn toàn bước nâng cấp Shop). Mọi tài khoản `USER` đều có đầy đủ quyền **mua hàng, đăng bán, quản lý tin đăng, lưu tin, trao đổi thiết bị, trò chuyện 1-1 và đánh giá uy tín**.
+
+### Tài khoản chính (dùng cho demo nhanh)
+
+| Email | Mật khẩu | Vai trò (`role`) | Quyền hạn & Khu vực |
 |---|---|---|---|
-| `admin@nhom5.vn` | `123456` | `ADMIN` | Quản trị viên toàn sàn |
-| `mua@nhom5.vn` | `123456` | `USER` | Phạm Minh Mua (Người mua mặc định) |
-| `an@nhom5.vn` | `123456` | `SELLER` | Nguyễn Văn An — **An Tech Store** (Đã xác minh) |
-| `binh@nhom5.vn` | `123456` | `SELLER` | Trần Thị Bình — **Bình Mobile & Gear** (Đã xác minh) |
-| `chi@nhom5.vn` | `123456` | `SELLER` | Lê Minh Chi — **Chi Gaming & Audio Hub** (Chưa xác minh) |
+| `admin@nhom5.vn` | `123456` | `ADMIN` | Quản trị viên toàn sàn - kiểm duyệt tin, xử lý báo cáo, quản trị danh mục/hãng, khóa tài khoản (không mua bán) |
+| `mua@nhom5.vn` | `123456` | `USER` | Thành viên (mua, bán, trao đổi, chat, đánh giá) - Phạm Minh Mua (Hà Nội) |
+| `an@nhom5.vn` | `123456` | `USER` | Thành viên (mua, bán, trao đổi, chat, đánh giá) - Nguyễn Văn An (Hà Nội) |
+| `binh@nhom5.vn` | `123456` | `USER` | Thành viên (mua, bán, trao đổi, chat, đánh giá) - Trần Thị Bình (TP. Hồ Chí Minh) |
+| `chi@nhom5.vn` | `123456` | `USER` | Thành viên (mua, bán, trao đổi, chat, đánh giá) - Lê Minh Chi (Đà Nẵng) |
 
-> Dữ liệu seed mặc định gồm: **5 người dùng**, **3 cửa hàng (Shop)**, **5 danh mục**, **6 thương hiệu**, **11 tin đăng** (`9 ACTIVE`, `1 PENDING`, `1 SOLD`), **1 yêu cầu mua**, **1 báo cáo mẫu**, **2 thông báo** và **2 nhật ký kiểm duyệt mẫu**. Mật khẩu băm `bcryptjs` (cost 10).
+### Tài khoản thành viên mở rộng (phân bổ dữ liệu theo khu vực)
 
----
+| Email | Mật khẩu | Vai trò (`role`) | Họ tên & Khu vực |
+|---|---|---|---|
+| `dung@nhom5.vn` | `123456` | `USER` | Hoàng Minh Dũng (Hà Nội) |
+| `linh@nhom5.vn` | `123456` | `USER` | Nguyễn Ngọc Linh (TP. Hồ Chí Minh) |
+| `tuan@nhom5.vn` | `123456` | `USER` | Đặng Quốc Tuấn (Hải Phòng) |
+| `huy@nhom5.vn` | `123456` | `USER` | Vũ Gia Huy (Cần Thơ) |
+| `trang@nhom5.vn` | `123456` | `USER` | Phạm Thu Trang (Bình Dương) |
+| `khanh@nhom5.vn` | `123456` | `USER` | Trịnh Bảo Khánh (Đà Nẵng) |
 
-## 🔗 DANH MỤC ĐẦY ĐỦ 53 API ENDPOINTS
-
-Response chuẩn thống nhất trên toàn hệ thống (`src/lib/api-response.ts`):
-
-```jsonc
-{ "data": { /* ... */ } }                                   // Thành công (200 / 201)
-{ "error": { "code": "VALIDATION_ERROR", "message": "…" } } // Thất bại (400/401/403/404/409/500)
-```
-
-*(43 file `route.ts` cung cấp **53 endpoints**; 3 route action của Exchange hỗ trợ đồng thời `PATCH` và alias `POST`.)*
-
-| # | Phân hệ | Method | Endpoint | Quyền / Guard | Mô tả | Owner |
-|---|---|---|---|---|---|---|
-| 1 | Auth | `POST` | `/api/auth/register` | Public + Origin | Đăng ký tài khoản `USER` mới | TV1 |
-| 2 | Auth | `POST` | `/api/auth/login` | Public + Origin | Đăng nhập, cấp JWT `httpOnly` cookie | TV1 |
-| 3 | Auth | `POST` | `/api/auth/logout` | Public + Origin | Đăng xuất, xóa cookie phiên | TV1 |
-| 4 | Auth | `GET` | `/api/auth/me` | `requireUser` | Lấy thông tin người dùng hiện tại + Shop | TV1 |
-| 5 | Auth | `PATCH` | `/api/auth/me` | `requireUser` + Origin | Cập nhật hồ sơ (`fullName`, `phone`, `avatarUrl`) | TV1 |
-| 6 | Auth | `PATCH` | `/api/auth/password` | `requireUser` + Origin | Đổi mật khẩu, xóa cookie phiên bắt đăng nhập lại | TV1 |
-| 7 | Catalog | `GET` | `/api/categories` | Public | Danh sách danh mục kèm `listingCount` | TV2 |
-| 8 | Catalog | `POST` | `/api/categories` | `requireAdmin` + Origin | Tạo danh mục mới (ghi `AdminAuditLog`) | TV2 |
-| 9 | Catalog | `PATCH` | `/api/categories/[id]` | `requireAdmin` | Cập nhật danh mục (ghi `AdminAuditLog`) | TV2 |
-| 10 | Catalog | `GET` | `/api/brands` | Public | Danh sách thương hiệu kèm `listingCount` | TV2 |
-| 11 | Catalog | `POST` | `/api/brands` | `requireAdmin` + Origin | Tạo thương hiệu mới (ghi `AdminAuditLog`) | TV2 |
-| 12 | Catalog | `PATCH` | `/api/brands/[id]` | `requireAdmin` | Cập nhật thương hiệu (ghi `AdminAuditLog`) | TV2 |
-| 13 | Listing | `GET` | `/api/listings` | `requireUser` | Lấy danh sách tin đăng của tôi (`?mine=true`) | TV3 |
-| 14 | Listing | `POST` | `/api/listings` | `requireSeller` + Origin | Đăng tin thiết bị mới (`PENDING`) | TV3 |
-| 15 | Listing | `POST` | `/api/listings/upload` | `requireSeller` + Origin | Upload tối đa 5 ảnh JPG/PNG/WebP (≤ 5MB/ảnh) vào `public/uploads/listings/` | TV3 |
-| 16 | Listing | `PATCH` | `/api/listings/[id]` | `requireUser` (Chủ tin) | Sửa tin (tin `ACTIVE`/`HIDDEN`/`REJECTED` về `PENDING`) | TV3 |
-| 17 | Listing | `PATCH` | `/api/listings/[id]/hide` | `requireUser` (Chủ tin) | Ẩn / bỏ ẩn tin đăng (`ACTIVE ↔ HIDDEN`) | TV3 |
-| 18 | Shop | `POST` | `/api/shop/upgrade` | `requireUser` + Origin | Nâng cấp tài khoản `USER → SELLER` và tạo Shop | TV4 |
-| 19 | Shop | `GET` | `/api/shop/me` | `requireUser` | Lấy hồ sơ Shop của người dùng hiện tại | TV4 |
-| 20 | Shop | `PATCH` | `/api/shop/me` | `requireSeller` + Origin | Cập nhật thông tin cửa hàng & theme banner | TV4 |
-| 21 | Shop | `GET` | `/api/shops` | Public | Danh sách cửa hàng công khai | TV4 |
-| 22 | Shop | `GET` | `/api/shops/[slug]` | Public | Chi tiết gian hàng công khai & tin đang bán | TV4 |
-| 23 | Cart | `GET` | `/api/cart` | `requireUser` | Lấy danh sách tin đã lưu trong giỏ hàng | TV4 |
-| 24 | Cart | `POST` | `/api/cart` | `requireUser` + Origin | Thêm tin `ACTIVE` vào giỏ hàng | TV4 |
-| 25 | Cart | `DELETE` | `/api/cart` | `requireUser` + Origin | Xóa toàn bộ giỏ hàng | TV4 |
-| 26 | Cart | `DELETE` | `/api/cart/[listingId]` | `requireUser` | Xóa 1 tin đăng khỏi giỏ hàng | TV4 |
-| 27 | Purchase | `GET` | `/api/purchase-requests` | `requireUser` | Danh sách yêu cầu mua (đã gửi / đã nhận) | TV5 |
-| 28 | Purchase | `POST` | `/api/purchase-requests` | `requireUser` + Origin | Gửi yêu cầu mua cho tin `ACTIVE` (kèm thông báo) | TV5 |
-| 29 | Purchase | `PATCH` | `/api/purchase-requests/[id]/cancel` | `requireUser` (Buyer) | Hủy yêu cầu mua đang `PENDING` (kèm thông báo) | TV5 |
-| 30 | Notification | `GET` | `/api/notifications` | `requireUser` | Danh sách thông báo cá nhân + `unreadCount` | TV5 |
-| 31 | Notification | `PATCH` | `/api/notifications/[id]/read` | `requireUser` + Origin | Đánh dấu đã đọc 1 thông báo của chính mình | TV5 |
-| 32 | Notification | `PATCH` | `/api/notifications/read-all` | `requireUser` + Origin | Đánh dấu tất cả thông báo cá nhân đã đọc | TV5 |
-| 33 | Purchase/Txn | `POST` | `/api/purchase-requests/[id]/accept` | `requireUser` (Seller) | Chấp nhận yêu cầu mua → tạo `Transaction` (kèm thông báo) | TV6 |
-| 34 | Purchase/Txn | `POST` | `/api/purchase-requests/[id]/reject` | `requireUser` (Seller) | Từ chối yêu cầu mua đang `PENDING` (kèm thông báo) | TV6 |
-| 35 | Exchange | `GET` | `/api/exchange-offers` | `requireUser` | Danh sách đề nghị trao đổi (`sent` / `received`) | TV7 |
-| 36 | Exchange | `POST` | `/api/exchange-offers` | `requireUser` + Origin | Tạo đề nghị trao đổi 2 thiết bị + tiền bù (kèm thông báo) | TV7 |
-| 37 | Exchange | `PATCH` *(POST)* | `/api/exchange-offers/[id]/accept` | `requireUser` (Receiver) | Chấp nhận trao đổi → khóa 2 máy & tạo `Transaction` (kèm auto-reject & thông báo) | TV7 |
-| 38 | Exchange | `PATCH` *(POST)* | `/api/exchange-offers/[id]/reject` | `requireUser` (Receiver) | Từ chối đề nghị trao đổi (kèm thông báo) | TV7 |
-| 39 | Exchange | `PATCH` *(POST)* | `/api/exchange-offers/[id]/cancel` | `requireUser` (Proposer) | Hủy đề nghị trao đổi đang `PENDING` (kèm thông báo) | TV7 |
-| 40 | Transaction | `GET` | `/api/transactions` | `requireUser` | Lịch sử & đơn giao dịch (lọc `role`, `type`, `status`) | TV6 |
-| 41 | Transaction | `PATCH` | `/api/transactions/[id]/confirm` | `requireUser` (2 bên) | Xác nhận hoàn tất (đủ 2 bên → `COMPLETED`, kèm thông báo) | TV6 |
-| 42 | Transaction | `PATCH` | `/api/transactions/[id]/cancel` | `requireUser` (2 bên) | Hủy giao dịch đang `IN_PROGRESS`, mở lại tin `ACTIVE` (kèm thông báo) | TV6 |
-| 43 | Report | `GET` | `/api/reports` | `requireAdmin` | Danh sách báo cáo vi phạm cho Admin | TV8 |
-| 44 | Report | `POST` | `/api/reports` | `requireUser` + Origin | Gửi báo cáo vi phạm đối với tin đăng | TV8 |
-| 45 | Report | `PATCH` | `/api/reports/[id]` | `requireAdmin` | Xử lý báo cáo (`RESOLVED` / `DISMISSED`, ghi `AdminAuditLog`) | TV8 |
-| 46 | Admin | `GET` | `/api/admin/listings` | `requireAdmin` | Danh sách tin đăng kiểm duyệt (`PENDING` / tất cả) | TV8 |
-| 47 | Admin | `PATCH` | `/api/admin/listings/[id]/approve` | `requireAdmin` | Duyệt tin (`PENDING → ACTIVE`, ghi audit & thông báo) | TV8 |
-| 48 | Admin | `PATCH` | `/api/admin/listings/[id]/reject` | `requireAdmin` | Từ chối / gỡ tin vi phạm (`→ REJECTED`, ghi audit & thông báo) | TV8 |
-| 49 | Admin | `GET` | `/api/admin/users` | `requireAdmin` | Danh sách người dùng trên sàn | TV8 |
-| 50 | Admin | `PATCH` | `/api/admin/users/[id]/status` | `requireAdmin` | Khóa / mở khóa tài khoản (`ACTIVE ↔ LOCKED`, ghi audit & thông báo) | TV8 |
-| 51 | Admin | `PATCH` | `/api/admin/shops/[id]/verify` | `requireAdmin` | Gắn / gỡ huy hiệu Shop Uy Tín (`isVerified`, ghi audit & thông báo) | TV8 |
-| 52 | Admin | `GET` | `/api/admin/stats` | `requireAdmin` | Thống kê tổng quan 5 nhóm số liệu cho Admin Dashboard | TV8 |
-| 53 | Admin | `GET` | `/api/admin/audit-logs` | `requireAdmin` | Tra cứu nhật ký kiểm duyệt phân trang & lọc theo `action`/`targetType` | TV8 |
+> Dữ liệu seed mặc định gồm: **11 người dùng** (`1 ADMIN`, `10 USER`), **5 danh mục**, **16 thương hiệu**, **111 tin đăng** (`102 ACTIVE`, `5 PENDING`, `3 SOLD`, `1 EXCHANGED`, trong đó **95 sản phẩm có 4-5 hình ảnh minh họa**), **1 yêu cầu mua**, **1 hội thoại trò chuyện mẫu**, **2 đánh giá sao mẫu**, **1 báo cáo mẫu**, **2 thông báo** và **1 nhật ký kiểm duyệt mẫu**. Mật khẩu băm `bcryptjs` (cost 10).
 
 ---
 
@@ -136,54 +186,61 @@ Response chuẩn thống nhất trên toàn hệ thống (`src/lib/api-response.
 
 ```text
 ├─ prisma/
-│  ├─ schema.prisma              # 12 model — CHỈ TV2 được sửa
-│  ├─ seed.ts                    # Dữ liệu mẫu 5 user, 3 shop, 5 danh mục, 6 hãng, 11 tin, 2 thông báo, 2 audit log
-│  └─ dev.db                     # SQLite 3 (tự sinh, KHÔNG commit)
+│  ├─ schema.prisma
+│  ├─ seed.ts
+│  ├─ seed-catalog.ts
+│  └─ dev.db
 ├─ public/
-│  ├─ images/                    # 12 ảnh tĩnh & placeholder mặc định
-│  └─ uploads/listings/          # Ảnh người bán upload trực tiếp (git ignore ảnh, giữ .gitkeep)
+│  ├─ images/
+│  └─ uploads/
+│     ├─ listings/
+│     └─ profiles/
 ├─ src/
-│  ├─ app/                       # 22 route pages + 53 API endpoints
-│  │  ├─ layout.tsx, globals.css, page.tsx
-│  │  ├─ (auth)/, profile/       # TV1
-│  │  ├─ listings/, compare/     # TV4 (listings/create thuộc TV3)
-│  │  ├─ shops/, cart/, seller/shop/, seller/upgrade/ # TV4
-│  │  ├─ seller/listings/, my-listings/               # TV3
-│  │  ├─ buyer/requests/, my-requests/                # TV5
-│  │  ├─ transactions/, my-transactions/              # TV6
-│  │  ├─ exchanges/, exchange/                        # TV7
-│  │  ├─ admin/                                       # TV8
-│  │  └─ api/**                  # 43 route.ts (53 endpoints)
+│  ├─ app/
+│  │  ├─ layout.tsx, globals.css, icon.svg, not-found.tsx, page.tsx
+│  │  ├─ (auth)/, profile/
+│  │  ├─ listings/, compare/, saved/, chat/, users/
+│  │  ├─ seller/listings/
+│  │  ├─ buyer/requests/
+│  │  ├─ transactions/
+│  │  ├─ exchanges/
+│  │  ├─ admin/
+│  │  └─ api/**
 │  ├─ components/
-│  │  ├─ layout/                 # TV4: Navbar, NotificationBell, Footer, Container, EladeLogo
-│  │  └─ ui/                     # TV4: Button, Card, Input, ListingCard, StatusBadge…
+│  │  ├─ layout/
+│  │  └─ ui/
 │  ├─ features/
-│  │  ├─ auth/                   # TV1
-│  │  ├─ catalog/                # TV2
-│  │  ├─ listing/                # TV3
-│  │  ├─ discovery/, shop/, cart/# TV4
-│  │  ├─ purchase/, notification/# TV5
-│  │  ├─ transaction/            # TV6
-│  │  ├─ exchange/               # TV7
-│  │  └─ report/, admin/         # TV8
+│  │  ├─ auth/
+│  │  ├─ catalog/
+│  │  ├─ listing/
+│  │  ├─ discovery/, cart/, chat/, review/, shop/
+│  │  ├─ purchase/, notification/
+│  │  ├─ transaction/
+│  │  ├─ exchange/
+│  │  └─ admin/
 │  └─ lib/
-│     ├─ prisma.ts               # Prisma Client singleton (TV2)
-│     ├─ constants.ts            # Trạng thái, vai trò & cấu hình upload (TV2)
-│     ├─ listing-state.ts        # State Machine dùng chung (TV2)
-│     ├─ api-response.ts         # Format response chuẩn (TV2)
-│     ├─ notifications.ts        # Helper tạo thông báo dùng chung (TV2)
-│     ├─ audit-log.ts            # Helper ghi AdminAuditLog dùng chung (TV2)
-│     └─ auth.ts                 # JWT HS256 & RBAC Guards (TV1)
+│     ├─ prisma.ts
+│     ├─ constants.ts
+│     ├─ listing-state.ts
+│     ├─ auto-moderation.ts
+│     ├─ api-response.ts
+│     ├─ notifications.ts
+│     ├─ audit-log.ts
+│     └─ auth.ts
 ├─ docs/
-│  ├─ diagrams/                  # ERD, Architecture/Component/Package, Class, Deployment, Use Case, Activity, Sequence
-│  ├─ design-patterns.md         # Báo cáo Design Patterns áp dụng trong dự án (TV2)
-│  ├─ deployment-guide.md        # Hướng dẫn cài đặt, build & vận hành local (TV2)
-│  └─ srs/, ui/, testing/        # Đặc tả SRS, Wireframe & Báo cáo kiểm thử
-├─ specs/                        # Spec-kit (001-auth .. 008-admin-report + traceability-matrix)
-├─ tests/                        # 13 file kiểm thử Vitest (367 tests) + script E2E trình duyệt
-├─ AGENTS.md                     # Luật phân vùng sở hữu cho 8 thành viên
-├─ General_GUIDE.md              # Hướng dẫn chung toàn nhóm
-└─ MEMBER-GUIDEBOOK.md           # Sổ tay phân công 8 thành viên
+│  ├─ agile/
+│  ├─ diagrams/
+│  ├─ specs/
+│  ├─ srs/
+│  ├─ testing/
+│  ├─ ui/
+│  ├─ demo-script.md
+│  ├─ deployment-guide.md
+│  ├─ design-patterns.md
+│  ├─ presentation-outline.md
+│  └─ product-vision.md
+├─ tests/
+└─ AGENTS.md
 ```
 
 ---
@@ -201,52 +258,6 @@ Response chuẩn thống nhất trên toàn hệ thống (`src/lib/api-response.
 | `npm run db:push` | Đồng bộ `prisma/schema.prisma` → `prisma/dev.db` |
 | `npm run db:seed` | Nạp dữ liệu mẫu idempotent |
 | `npm run db:reset` | Xóa DB + tạo lại + seed |
-| `npm run db:studio` | Mở Prisma Studio xem dữ liệu 12 bảng |
+| `npm run db:studio` | Mở Prisma Studio xem dữ liệu 15 bảng |
 
 ---
-
-## 🌿 QUY TRÌNH GIT
-
-```bash
-git checkout main
-git pull origin main
-git checkout -b feat/tv3-listing-create
-
-# code...
-
-npm run check
-git add .
-git commit -m "feat(listing): API tạo tin đăng [TV3]"
-git push origin feat/tv3-listing-create
-```
-
-- `main` → nhánh tích hợp & demo ổn định (tag phát hành `v1.0.0`).
-- `feat/tvX-<mô-tả>` → nhánh làm việc cá nhân.
-- Mở **Pull Request** vào `main`, cần ≥ 1 thành viên approve và chọn **Create a merge commit** (không Squash để giữ nguyên lịch sử đóng góp từng thành viên).
-- **Không push trực tiếp lên `main`.**
-
----
-
-## ⚠️ TRƯỚC KHI VIẾT CODE
-
-1. Đọc **[`AGENTS.md`](./AGENTS.md)** — luật phân vùng file cho 8 người.
-2. Đọc **[`docs/diagrams/erd.md`](./docs/diagrams/erd.md)** — hiểu schema 12 bảng và từ điển dữ liệu.
-3. Đọc **[`General_GUIDE.md`](./General_GUIDE.md)** và **[`MEMBER-GUIDEBOOK.md`](./MEMBER-GUIDEBOOK.md)** — phân công vai trò.
-4. Chỉ sửa file trong vùng của mình. Cần đổi schema → báo **TV2**.
-
----
-
-## 🛠 XỬ LÝ SỰ CỐ NHANH
-
-| Hiện tượng | Cách xử lý |
-|---|---|
-| `JWT_SECRET phải có ít nhất 32 byte` | Kiểm tra `.env`, đặt `JWT_SECRET` dài ≥ 32 ký tự |
-| `PrismaClientInitializationError` | Chạy `npx prisma generate` rồi `npx prisma db push` |
-| `Prisma: Cannot find table` | Chưa `db push` → chạy `npm run db:reset` |
-| Cổng 3000 bị chiếm | `npm run dev -- -p 3001` |
-| File `dev.db` hỏng / lệch dữ liệu | `npm run db:reset` |
-| Lỡ xóa `node_modules` | `npm install` |
-
----
-
-*System / DB Architect & Base Setup: TV2.*

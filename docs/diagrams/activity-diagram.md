@@ -54,26 +54,29 @@ flowchart LR
     V4 -->|Có| K
 ```
 
-## AD-02 — Tạo tin và kiểm duyệt
+## AD-02 — Tạo tin và kiểm duyệt tự động kết hợp Admin
 
 ```mermaid
 flowchart LR
     subgraph Actor["Tác nhân"]
         direction TB
         A([Bắt đầu]) --> B[Người bán nhập thông tin tin đăng]
-        C[Admin xem tin PENDING]
+        C[Admin xem tin PENDING kèm điểm rủi ro]
         D{Duyệt tin?}
-        E[Người bán xem kết quả]
+        E[Người bán xem kết quả và thông báo]
         F([Kết thúc])
     end
     subgraph System["Hệ thống"]
         direction TB
         G{Phiên hợp lệ?}
         H{Dữ liệu và danh mục hợp lệ?}
-        I[Tạo tin trạng thái PENDING]
-        J[Đưa tin vào danh sách chờ duyệt]
-        K[Chuyển tin sang ACTIVE]
-        L[Chuyển tin sang REJECTED]
+        M[Chấm điểm rủi ro tự động 0-100]
+        N{riskScore <= 29?}
+        K0[Tạo tin ACTIVE và gửi thông báo duyệt tự động]
+        I[Tạo tin trạng thái PENDING kèm lý do cảnh báo]
+        J[Đưa tin vào hàng chờ kiểm duyệt Admin]
+        K[Admin duyệt tin sang ACTIVE]
+        L[Admin từ chối tin sang REJECTED]
         X1[Trả lỗi xác thực hoặc quyền]
         X2[Trả lỗi 400 VALIDATION_ERROR]
     end
@@ -81,7 +84,9 @@ flowchart LR
     G -->|Không| X1 --> E
     G -->|Có| H
     H -->|Không| X2 --> E
-    H -->|Có| I --> J --> C
+    H -->|Có| M --> N
+    N -->|Có - Tin sạch| K0 --> E
+    N -->|Không - Có rủi ro| I --> J --> C
     C --> D
     D -->|Duyệt| K --> E
     D -->|Từ chối| L --> E

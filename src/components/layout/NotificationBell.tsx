@@ -2,6 +2,8 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BellIcon, NotificationTypeIcon } from "@/components/ui/Icons";
+import { EmptyUfoIllustration } from "@/components/ui/EmptyUfoIllustration";
 import {
   formatNotificationRelativeTime,
   formatUnreadBadge,
@@ -12,63 +14,47 @@ import {
 } from "./notification-utils";
 
 export interface NotificationBellProps {
-  /** ID người dùng hiện tại — chỉ render khi đã đăng nhập */
   userId: string;
-}
-
-function BellIcon() {
-  return (
-    <svg
-      className="h-4 w-4 shrink-0"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-    </svg>
-  );
+  overlay?: boolean;
 }
 
 /**
- * NotificationBell — Biểu tượng chuông thông báo trên Navbar cho người dùng đã đăng nhập.
- * Bám sát hợp đồng API Mục 4.3 (`SPRINT-3-ASSIGNMENT.md`):
- * - `GET /api/notifications?page=1&limit=8`
- * - `PATCH /api/notifications/[id]/read`
- * - `PATCH /api/notifications/read-all`
- *
- * Chủ sở hữu: TV4 (UI/UX Lead).
+ * NotificationBell — Biểu tượng chuông thông báo trên Header tông Nâu Ấm.
+ * Hỗ trợ chế độ `overlay` khi nằm nổi trên Hero Banner trang chủ.
  */
-export function NotificationBell({ userId }: NotificationBellProps) {
+export function NotificationBell({ userId, overlay = false }: NotificationBellProps) {
   const router = useRouter();
   const pathname = usePathname();
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
   const [items, setItems] = useState<NotificationItemDTO[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [totalCount, setTotalCount] = useState(0);
+  const [page, setPage] = useState(1);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const fetchNotifications = useCallback(async () => {
-    setLoading(true);
+  const fetchNotifications = useCallback(async (targetPage = 1, append = false) => {
+    if (append) {
+      setLoadingMore(true);
+    } else {
+      setLoading(true);
+    }
     setErrorMessage(null);
     try {
-      const response = await fetch("/api/notifications?page=1&limit=8", {
+      const response = await fetch(`/api/notifications?page=${targetPage}&limit=8`, {
         method: "GET",
         credentials: "same-origin",
         cache: "no-store",
       });
       if (!response.ok) {
-        // Nếu API chưa sẵn sàng hoặc phiên vừa hết hạn, giữ trạng thái rỗng an toàn
         if (response.status === 401 || response.status === 404) {
           setItems([]);
           setUnreadCount(0);
+          setTotalCount(0);
           return;
         }
         setErrorMessage("Không thể tải danh sách thông báo lúc này.");
@@ -80,29 +66,29 @@ export function NotificationBell({ userId }: NotificationBellProps) {
       };
       const data = payload.data;
       if (data && Array.isArray(data.items)) {
-        setItems(data.items);
+        setItems((prev) => (append ? [...prev, ...data.items!] : data.items!));
         setUnreadCount(
           typeof data.unreadCount === "number" ? data.unreadCount : 0,
         );
+        setTotalCount(typeof data.total === "number" ? data.total : data.items.length);
+        setPage(targetPage);
       }
     } catch {
       setErrorMessage("Không thể kết nối tới dịch vụ thông báo.");
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
   }, []);
 
-  // Tải thông báo khi user đăng nhập hoặc chuyển trang
   useEffect(() => {
-    void fetchNotifications();
+    void fetchNotifications(1, false);
   }, [userId, pathname, fetchNotifications]);
 
-  // Đóng dropdown khi chuyển trang
   useEffect(() => {
     setOpen(false);
   }, [pathname]);
 
-  // Đóng dropdown khi bấm ra ngoài hoặc nhấn phím Esc
   useEffect(() => {
     if (!open) return;
 
@@ -133,7 +119,7 @@ export function NotificationBell({ userId }: NotificationBellProps) {
     setOpen((prev) => {
       const next = !prev;
       if (next) {
-        void fetchNotifications();
+        void fetchNotifications(1, false);
       }
       return next;
     });
@@ -144,7 +130,6 @@ export function NotificationBell({ userId }: NotificationBellProps) {
     setOpen(false);
 
     if (!item.isRead) {
-      // Cập nhật giao diện tức thì rồi đồng bộ trạng thái đã đọc về server
       setItems((prev) =>
         prev.map((entry) =>
           entry.id === item.id ? { ...entry, isRead: true } : entry,
@@ -158,7 +143,7 @@ export function NotificationBell({ userId }: NotificationBellProps) {
           credentials: "same-origin",
         });
       } catch {
-        // Bỏ qua lỗi mạng nhẹ để không chặn điều hướng người dùng
+        // Bỏ qua lỗi mạng nhẹ
       }
     }
 
@@ -188,6 +173,7 @@ export function NotificationBell({ userId }: NotificationBellProps) {
   }
 
   const badgeText = formatUnreadBadge(unreadCount);
+  const hasMore = items.length < totalCount;
 
   return (
     <div ref={containerRef} className="relative">
@@ -196,23 +182,27 @@ export function NotificationBell({ userId }: NotificationBellProps) {
         onClick={handleToggleDropdown}
         aria-expanded={open}
         aria-haspopup="menu"
+        title="Thông báo"
         aria-label={
-          badgeText
-            ? `Thông báo (${badgeText} chưa đọc)`
-            : "Thông báo của tôi"
+          badgeText ? `Thông báo (${badgeText} chưa đọc)` : "Thông báo của tôi"
         }
-        className={`relative inline-flex items-center justify-center gap-1.5 rounded-lg border p-2 transition lg:px-2.5 lg:py-1.5 lg:text-xs lg:font-semibold ${
-          open
-            ? "border-indigo-400 bg-indigo-500/20 text-indigo-200"
-            : "border-slate-700 bg-slate-800/80 text-slate-200 hover:border-slate-600 hover:bg-slate-800 hover:text-white"
+        className={`relative inline-flex h-9 w-9 items-center justify-center rounded-full transition ${
+          overlay
+            ? open
+              ? "bg-[#1c1512] text-amber-300 ring-1 ring-amber-300/30"
+              : "bg-[#1c1512]/80 text-white hover:bg-[#1c1512]"
+            : open
+              ? "bg-[#f5ece4] text-[#7c4a2d]"
+              : "text-[#4a3e36] hover:bg-[#f6f4f2] hover:text-[#7c4a2d]"
         }`}
       >
-        <BellIcon />
-        <span className="hidden xl:inline">Thông báo</span>
+        <BellIcon className="h-5 w-5 shrink-0" />
         {badgeText && (
           <span
             data-testid="notification-unread-badge"
-            className="absolute -right-1.5 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 py-0.5 text-[10px] font-bold leading-none text-white lg:static lg:min-w-5 lg:px-1.5"
+            className={`absolute -right-0.5 -top-0.5 inline-flex min-w-4 items-center justify-center rounded-full bg-[#d0021b] px-1 py-0.5 text-[10px] font-bold leading-none text-white ring-2 ${
+              overlay ? "ring-[#5d3721]" : "ring-white"
+            }`}
           >
             {badgeText}
           </span>
@@ -223,16 +213,15 @@ export function NotificationBell({ userId }: NotificationBellProps) {
         <div
           role="menu"
           aria-label="Danh sách thông báo"
-          className="absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl ring-1 ring-black/25 sm:w-96"
+          className="animate-elade-scale-in fixed left-3 right-3 top-16 z-50 overflow-hidden rounded-2xl border border-[#e7dfd8] bg-white shadow-2xl ring-1 ring-black/5 sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96"
         >
-          {/* Header dropdown */}
-          <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-4 py-3">
+          <div className="flex items-center justify-between gap-2 border-b border-[#efeae6] px-4 py-3">
             <div className="flex items-center gap-2">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-white">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#3e2723]">
                 Thông báo
               </h3>
               {badgeText && (
-                <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-300">
+                <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-[#d0021b]">
                   {badgeText} mới
                 </span>
               )}
@@ -243,93 +232,105 @@ export function NotificationBell({ userId }: NotificationBellProps) {
                 type="button"
                 disabled={markingAll}
                 onClick={() => void handleMarkAllRead()}
-                className="text-[11px] font-semibold text-indigo-300 transition hover:text-indigo-200 hover:underline disabled:opacity-50"
+                className="text-[11px] font-semibold text-[#7c4a2d] transition hover:text-[#633922] hover:underline disabled:opacity-50"
               >
                 {markingAll ? "Đang xử lý..." : "Đánh dấu tất cả đã đọc"}
               </button>
             )}
           </div>
 
-          {/* Nội dung danh sách */}
-          <div className="max-h-96 overflow-y-auto divide-y divide-slate-800/80">
+          <div className="max-h-96 divide-y divide-[#f2ece7] overflow-y-auto">
             {loading && items.length === 0 ? (
-              <div className="px-4 py-8 text-center text-xs text-slate-400">
+              <div className="px-4 py-8 text-center text-xs text-[#6b5e55]">
                 Đang tải thông báo...
               </div>
             ) : errorMessage ? (
-              <div className="px-4 py-6 text-center text-xs text-rose-300">
+              <div className="px-4 py-6 text-center text-xs text-rose-600">
                 <p>{errorMessage}</p>
                 <button
                   type="button"
-                  onClick={() => void fetchNotifications()}
-                  className="mt-2 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+                  onClick={() => void fetchNotifications(1, false)}
+                  className="mt-2 rounded-lg border border-[#e7dfd8] bg-[#f6f4f2] px-3 py-1 text-[11px] font-semibold text-[#3e2723] hover:bg-[#efeae6]"
                 >
                   Thử lại
                 </button>
               </div>
             ) : items.length === 0 ? (
-              <div className="px-4 py-8 text-center">
-                <p className="text-lg" aria-hidden>
-                  🔔
+              <div className="flex flex-col items-center px-4 py-7 text-center">
+                <EmptyUfoIllustration size="sm" />
+                <p className="mt-3 text-xs font-bold text-[#3e2723]">
+                  Không tìm thấy thông báo nào
                 </p>
-                <p className="mt-1 text-xs font-semibold text-slate-300">
-                  Bạn chưa có thông báo nào
-                </p>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  Cập nhật đơn mua, trao đổi và kiểm duyệt sẽ hiển thị tại đây.
+                <p className="mt-0.5 text-[11px] text-[#8c7a6b]">
+                  Cập nhật đơn mua, trao đổi, tin nhắn và đánh giá sẽ hiển thị tại đây.
                 </p>
               </div>
             ) : (
-              items.map((item) => {
-                const visual = getNotificationVisualMeta(item.type);
-                const relTime = formatNotificationRelativeTime(item.createdAt);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="menuitem"
-                    onClick={() => void handleSelectItem(item)}
-                    className={`flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-slate-800/90 ${
-                      item.isRead ? "bg-slate-900" : "bg-indigo-500/10"
-                    }`}
-                  >
-                    <span
-                      aria-hidden
-                      className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-sm ${visual.accentClass}`}
+              <>
+                {items.map((item) => {
+                  const visual = getNotificationVisualMeta(item.type);
+                  const relTime = formatNotificationRelativeTime(item.createdAt);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => void handleSelectItem(item)}
+                      className={`flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-[#faf7f4] ${
+                        item.isRead ? "bg-white" : "bg-[#fdf6f0]"
+                      }`}
                     >
-                      {visual.icon}
-                    </span>
+                      <span
+                        aria-hidden
+                        className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-sm ${visual.accentClass}`}
+                      >
+                        <NotificationTypeIcon type={item.type} className="h-4 w-4" />
+                      </span>
 
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <p
-                          className={`line-clamp-1 text-xs ${
-                            item.isRead
-                              ? "font-semibold text-slate-200"
-                              : "font-bold text-white"
-                          }`}
-                        >
-                          {item.title}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <p
+                            className={`line-clamp-1 text-xs ${
+                              item.isRead
+                                ? "font-medium text-[#57493f]"
+                                : "font-bold text-[#222222]"
+                            }`}
+                          >
+                            {item.title}
+                          </p>
+                          {!item.isRead && (
+                            <span
+                              title="Chưa đọc"
+                              className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#7c4a2d]"
+                            />
+                          )}
+                        </div>
+                        <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-[#6b5e55]">
+                          {item.message}
                         </p>
-                        {!item.isRead && (
-                          <span
-                            title="Chưa đọc"
-                            className="mt-1 h-2 w-2 shrink-0 rounded-full bg-indigo-400"
-                          />
+                        {relTime && (
+                          <p className="mt-1 text-[10px] font-medium text-[#9a897c]">
+                            {relTime}
+                          </p>
                         )}
                       </div>
-                      <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-slate-400">
-                        {item.message}
-                      </p>
-                      {relTime && (
-                        <p className="mt-1 text-[10px] font-medium text-slate-500">
-                          {relTime}
-                        </p>
-                      )}
-                    </div>
-                  </button>
-                );
-              })
+                    </button>
+                  );
+                })}
+
+                {hasMore && (
+                  <div className="p-2.5 text-center">
+                    <button
+                      type="button"
+                      disabled={loadingMore}
+                      onClick={() => void fetchNotifications(page + 1, true)}
+                      className="w-full rounded-xl bg-[#f6f4f2] py-2 text-xs font-semibold text-[#7c4a2d] transition hover:bg-[#efeae6] disabled:opacity-50"
+                    >
+                      {loadingMore ? "Đang tải thêm..." : "Xem thêm thông báo"}
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>

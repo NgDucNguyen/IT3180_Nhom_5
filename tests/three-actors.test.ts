@@ -180,9 +180,9 @@ afterAll(async () => {
 });
 
 describe("Luồng 3 Actor: Người mua -> Mở Shop -> Đăng & Admin duyệt -> Seller vẫn đi mua", () => {
-  it("1. Người mua thuần (USER) bị chặn 403 khi đăng tin trước khi mở Shop", async () => {
+  it("1. Tài khoản ADMIN bị chặn 403 khi đăng tin mua bán", async () => {
     const res = await createListing(
-      makeRequest("/api/listings", "POST", buyerAId, {
+      makeRequest("/api/listings", "POST", adminId, {
         title: "MacBook Pro M3 14 inch",
         description: "Máy dùng kỹ, còn bảo hành dài.",
         price: 32_000_000,

@@ -1,6 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import {
+  CloseXIcon,
+  ExchangeSwapIcon,
+  ZoomInIcon,
+} from "@/components/ui/Icons";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { getNextGalleryIndex } from "../utils";
 
@@ -8,6 +13,7 @@ export interface ListingImageGalleryProps {
   title: string;
   images: string[];
   condition: string;
+  conditionLabel?: string;
   status: string;
   allowExchange: boolean;
 }
@@ -23,6 +29,7 @@ export function ListingImageGallery({
   title,
   images,
   condition,
+  conditionLabel,
   status,
   allowExchange,
 }: ListingImageGalleryProps) {
@@ -78,12 +85,13 @@ export function ListingImageGallery({
           type="button"
           onClick={() => setLightboxOpen(true)}
           aria-label={`Phóng to ảnh ${normalizedIndex + 1} của ${title}`}
-          className="block h-full w-full cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          className="block h-full w-full cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7c4a2d]"
         >
           <img
+            key={activeImage}
             src={activeImage}
             alt={`${title} - hình ${normalizedIndex + 1}`}
-            className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+            className="animate-elade-fade-in h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
           />
         </button>
 
@@ -92,6 +100,7 @@ export function ListingImageGallery({
           <StatusBadge
             status={condition}
             entity="condition"
+            customLabel={conditionLabel}
             size="md"
             className="bg-white/95 shadow-xs"
           />
@@ -107,8 +116,8 @@ export function ListingImageGallery({
         {allowExchange && (
           <div className="pointer-events-none absolute right-4 top-4">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-600 px-3 py-1 text-xs font-bold text-white shadow-sm">
-              <span aria-hidden>🔄</span>
-              <span>Nhận trao đổi (Trade-in)</span>
+              <ExchangeSwapIcon className="h-3.5 w-3.5" />
+              <span>Nhận trao đổi</span>
             </span>
           </div>
         )}
@@ -139,9 +148,9 @@ export function ListingImageGallery({
         <button
           type="button"
           onClick={() => setLightboxOpen(true)}
-          className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-lg bg-slate-900/75 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-xs transition hover:bg-indigo-600"
+          className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-lg bg-slate-900/75 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-xs transition-all duration-300 hover:scale-105 hover:bg-[#7c4a2d]"
         >
-          <span aria-hidden>🔍</span>
+          <ZoomInIcon className="h-3.5 w-3.5" />
           <span>Phóng to</span>
         </button>
 
@@ -163,9 +172,9 @@ export function ListingImageGallery({
                 onClick={() => setSelectedIndex(idx)}
                 aria-label={`Xem ảnh ${idx + 1} của ${title}`}
                 aria-current={isSelected ? "true" : undefined}
-                className={`h-16 w-20 shrink-0 overflow-hidden rounded-xl border-2 bg-slate-50 transition ${
+                className={`h-16 w-20 shrink-0 overflow-hidden rounded-xl border-2 bg-slate-50 transition-all duration-300 hover:-translate-y-0.5 ${
                   isSelected
-                    ? "border-indigo-600 ring-2 ring-indigo-500/25"
+                    ? "border-[#7c4a2d] ring-2 ring-[#7c4a2d]/25"
                     : "border-slate-200 opacity-75 hover:opacity-100"
                 }`}
               >
@@ -186,7 +195,7 @@ export function ListingImageGallery({
           role="dialog"
           aria-modal="true"
           aria-label={`Xem phóng to thư viện ảnh: ${title}`}
-          className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-slate-950/90 p-4 backdrop-blur-sm sm:p-6"
+          className="animate-elade-fade-in fixed inset-0 z-50 flex flex-col items-center justify-between bg-black/90 p-4 backdrop-blur-md sm:p-6"
           onClick={() => setLightboxOpen(false)}
         >
           {/* Thanh tiêu đề trên cùng của Lightbox */}
@@ -210,7 +219,7 @@ export function ListingImageGallery({
               aria-label="Đóng cửa sổ phóng to ảnh"
               className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-700 bg-slate-900/80 text-base font-bold text-slate-200 transition hover:bg-slate-800 hover:text-white"
             >
-              ✕
+              <CloseXIcon className="h-4 w-4" />
             </button>
           </div>
 
@@ -224,16 +233,17 @@ export function ListingImageGallery({
                 type="button"
                 onClick={goToPrevious}
                 aria-label="Xem ảnh trước"
-                className="absolute left-0 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-700 bg-slate-900/80 text-xl font-bold text-white transition hover:bg-indigo-600 sm:left-2"
+                className="absolute left-0 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/60 text-xl font-bold text-white transition-all duration-300 hover:scale-105 hover:bg-[#7c4a2d] sm:left-2"
               >
                 ‹
               </button>
             )}
 
             <img
+              key={`lb-${activeImage}`}
               src={activeImage}
               alt={`${title} - phóng to ảnh ${normalizedIndex + 1}`}
-              className="max-h-[72vh] max-w-[88vw] rounded-2xl bg-slate-900 object-contain shadow-2xl"
+              className="animate-elade-scale-in max-h-[72vh] max-w-[88vw] rounded-2xl bg-black/40 object-contain shadow-2xl"
             />
 
             {hasMultipleImages && (
@@ -241,7 +251,7 @@ export function ListingImageGallery({
                 type="button"
                 onClick={goToNext}
                 aria-label="Xem ảnh tiếp theo"
-                className="absolute right-0 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-700 bg-slate-900/80 text-xl font-bold text-white transition hover:bg-indigo-600 sm:right-2"
+                className="absolute right-0 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/60 text-xl font-bold text-white transition-all duration-300 hover:scale-105 hover:bg-[#7c4a2d] sm:right-2"
               >
                 ›
               </button>
@@ -262,10 +272,10 @@ export function ListingImageGallery({
                     type="button"
                     onClick={() => setSelectedIndex(idx)}
                     aria-label={`Chọn ảnh ${idx + 1} trong Lightbox`}
-                    className={`h-14 w-18 shrink-0 overflow-hidden rounded-lg border-2 transition ${
+                    className={`h-14 w-18 shrink-0 overflow-hidden rounded-lg border-2 transition-all duration-300 ${
                       isSelected
-                        ? "border-indigo-400 ring-2 ring-indigo-400/50"
-                        : "border-slate-700 opacity-60 hover:opacity-100"
+                        ? "border-amber-400 ring-2 ring-amber-400/50 scale-105"
+                        : "border-white/20 opacity-60 hover:opacity-100"
                     }`}
                   >
                     <img

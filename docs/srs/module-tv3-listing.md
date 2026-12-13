@@ -1,33 +1,35 @@
 # SRS — Module Đăng tin & Quản lý tin bán (TV3)
 
-**Chủ trì:** TV3 (BA Lead) · **Sprint:** 1–3 · **Phiên bản:** 1.3 · **Cập nhật:** 2026-12-13.
+**Chủ trì:** TV3 (BA Lead) · **Sprint:** 1–3 · **Phiên bản:** 1.4 · **Cập nhật:** 2026-12-13.
 
 Định danh và trạng thái TC lấy từ
-[F03 Spec](../../specs/003-listing/spec.md); công việc chi tiết tại
-[F03 Tasks](../../specs/003-listing/tasks.md).
+[F03 Spec](../specs/003-listing/spec.md); công việc chi tiết tại
+[F03 Tasks](../specs/003-listing/tasks.md).
 
 ## 1. Mục tiêu và phạm vi
 
 Người dùng đăng bán thiết bị điện tử, mô tả thông số, hình ảnh và nhu cầu trao đổi;
 xem, sửa, ẩn hoặc bỏ ẩn tin của chính mình. Thực hiện checklist TV3 chi tiết tại
-[MEMBER-GUIDEBOOK.md](../../MEMBER-GUIDEBOOK.md), bao gồm sửa và ẩn/bỏ ẩn tin.
+[MEMBER-GUIDEBOOK.md](https://github.com/NgDucNguyen/IT3180_Nhom_5/blob/81a3687/MEMBER-GUIDEBOOK.md), bao gồm sửa và ẩn/bỏ ẩn tin.
 Sprint 3 bổ sung upload ảnh từ máy, gallery tối đa 5 ảnh, chọn ảnh bìa và gỡ ảnh.
 File lưu local tại `public/uploads/listings/`; Listing lưu URL trong `imagesJson`.
-Không triển khai xóa tin, kiểm duyệt của Admin, mua hàng hoặc trao đổi trong F03.
+F03 gọi helper tiền kiểm tự động của TV2 khi tạo tin; sửa nội dung/ảnh vẫn duyệt lại.
+USER đã có quyền đăng tin, không cần mở Shop. Không triển khai xóa tin, thao tác
+kiểm duyệt của Admin, mua hàng hoặc trao đổi trong F03.
 Lightbox/trang chi tiết do TV4 quản lý, không thuộc phần UI của TV3.
 
 Nguồn: [AGENTS.md](../../AGENTS.md), [tổng quan](overview.md),
 [schema](../../prisma/schema.prisma),
 [state machine](../../src/lib/listing-state.ts),
-[phân công Sprint 3](../../SPRINT-3-ASSIGNMENT.md).
+[phân công Sprint 3](https://github.com/NgDucNguyen/IT3180_Nhom_5/blob/81a3687/SPRINT-3-ASSIGNMENT.md).
 
 ## 2. Actor và User Stories
 
 | Vai trò / điều kiện truy cập | Quyền trong module |
 |---|---|
 | Guest | Được chuyển đến đăng nhập khi mở trang riêng; API trả 401 |
-| Người bán SELLER đang ACTIVE | Tạo tin, upload ảnh; dùng các trang quản lý tin của mình |
-| Registered User đang ACTIVE | API xem/sửa/ẩn yêu cầu đăng nhập và ownership; tạo tin vẫn cần SELLER |
+| Thành viên USER/SELLER đang ACTIVE | Tạo tin, upload ảnh; dùng các trang quản lý tin của mình |
+| Registered User đang ACTIVE | API xem/sửa/ẩn yêu cầu đăng nhập và ownership; tạo tin/upload cho phép USER hoặc SELLER tương thích |
 | User LOCKED | API trả 403; không được sử dụng phiên đã cấp |
 | Admin | Duyệt tin ở module TV8; trong module này chỉ sửa/ẩn tin do mình sở hữu |
 
@@ -43,18 +45,17 @@ Nguồn: [AGENTS.md](../../AGENTS.md), [tổng quan](overview.md),
 
 Mã chính là UC-F03-01–05 / US-F03-01-01–US-F03-05-01 trong spec.
 UC-LST-01–04 / US-LST-01–04 là alias lịch sử tương ứng, không phải 4 UC mới.
-Trên UI, `requireListingPageUser()` chuyển Guest tới `/login`, USER tới
-`/seller/upgrade`, ADMIN tới `/admin`; guard API trả mã HTTP như bảng bên dưới.
+Trên UI, `requireListingPageUser()` chuyển Guest tới `/login`, ADMIN tới `/admin`; USER/SELLER được dùng trang; guard API trả mã HTTP như bảng bên dưới.
 
 ### UC-F03-01: Tạo tin đăng mới — alias UC-LST-01
 
 | Mục | Nội dung |
 |---|---|
 | Mã UC / US | UC-F03-01 / US-F03-01-01 |
-| Tác nhân chính / phụ | Người bán SELLER / Không có tác nhân ngoài |
+| Tác nhân chính / phụ | Thành viên ở vai trò người bán / Không có tác nhân ngoài |
 | Mô tả | Đăng thiết bị kèm giá, thông số, ảnh và tùy chọn trao đổi để chờ duyệt |
-| Tiền điều kiện | Phiên hợp lệ, tài khoản ACTIVE và vai trò SELLER; danh mục/hãng tham chiếu tồn tại |
-| Hậu điều kiện thành công | Một Listing PENDING thuộc sellerId lấy từ phiên; chưa công khai |
+| Tiền điều kiện | Phiên thành viên USER/SELLER ACTIVE; chọn danh mục/hãng tồn tại hoặc nhập tên mới hợp lệ |
+| Hậu điều kiện thành công | Listing thuộc sellerId từ phiên; AUTO_APPROVED tạo ACTIVE, MANUAL_REVIEW tạo PENDING |
 | Hậu điều kiện thất bại | Không tạo tin; form giữ dữ liệu để sửa hoặc thử lại |
 
 | STT | Thực hiện bởi | Hành động |
@@ -63,8 +64,8 @@ Trên UI, `requireListingPageUser()` chuyển Guest tới `/login`, USER tới
 | 2 | Hệ thống | Kiểm tra quyền mở trang, tải Category/Brand và hiển thị form |
 | 3 | Người bán | Nhập dữ liệu, tùy chọn trao đổi và gửi form |
 | 4 | Hệ thống | Nhận POST, kiểm tra origin, requireSeller, body/validation và catalog |
-| 5 | Hệ thống | Tạo Listing PENDING trong transaction, chỉ select trường cần trả |
-| 6 | Người bán | Nhận 201, chuyển sang Tin đăng của tôi với thông báo chờ duyệt |
+| 5 | Hệ thống | Xử lý catalog và chấm rủi ro trong transaction; tạo Listing ACTIVE hoặc PENDING, ghi thông báo khi tự duyệt |
+| 6 | Người bán | Nhận 201 và moderation; chuyển sang Tin đăng của tôi với thông báo tự duyệt hoặc chờ duyệt |
 
 | STT | Thực hiện bởi | Hành động thay thế / ngoại lệ |
 |---|---|---|
@@ -86,7 +87,7 @@ Trên UI, `requireListingPageUser()` chuyển Guest tới `/login`, USER tới
 
 | STT | Thực hiện bởi | Hành động |
 |---|---|---|
-| 1 | Người bán | Mở `/seller/listings` hoặc `/my-listings` |
+| 1 | Người bán | Mở `/seller/listings` |
 | 2 | Hệ thống | Guard trang, chuẩn hóa bộ lọc/page và lấy user.id từ phiên |
 | 3 | Hệ thống | getSellerListings truy vấn items và total bằng transaction đọc |
 | 4 | Hệ thống | Hiển thị tên, giá, trạng thái và thao tác phù hợp; mặc định 20 tin/trang |
@@ -166,10 +167,10 @@ Chờ duyệt; thông báo sau lưu ghi rõ Chờ duyệt lại.
 | Mục | Nội dung |
 |---|---|
 | Mã UC / US | UC-F03-05 / US-F03-05-01 |
-| Tác nhân chính / phụ | Người bán SELLER / Không có tác nhân ngoài |
+| Tác nhân chính / phụ | Thành viên ở vai trò người bán / Không có tác nhân ngoài |
 | Mô tả | Upload ảnh thiết bị trong form tạo/sửa, xem trước, chọn ảnh bìa và gỡ ảnh trước khi lưu tin |
-| Tiền điều kiện | Phiên hợp lệ, tài khoản ACTIVE và role SELLER để upload; khi sửa, tin thuộc người gọi và được phép sửa |
-| Kích hoạt | Chọn file tại `/listings/create` hoặc modal sửa trong `/seller/listings`/`/my-listings` |
+| Tiền điều kiện | Phiên hợp lệ, tài khoản ACTIVE và role USER/SELLER để upload; khi sửa, tin thuộc người gọi và được phép sửa |
+| Kích hoạt | Chọn file tại `/listings/create` hoặc modal sửa trong `/seller/listings` |
 | Hậu điều kiện thành công | Upload tạo file và trả URL; sau khi lưu tin, `imagesJson` chứa đúng thứ tự, ảnh bìa ở phần tử đầu; ảnh thay đổi trên ACTIVE/HIDDEN đưa tin về PENDING |
 | Hậu điều kiện thất bại | Upload không hợp lệ không ghi lô ảnh; lỗi ghi đĩa dọn file đã tạo trong chính lô; lỗi lưu tin không đổi Listing và không tự xóa ảnh đã upload trước đó |
 
@@ -181,13 +182,13 @@ Chờ duyệt; thông báo sau lưu ghi rõ Chờ duyệt lại.
 | 4 | Hệ thống | Kiểm tra cả lô trước khi ghi; sinh UUID và đuôi theo định dạng thực, lưu file local rồi trả `201 { data: { urls } }`; form thêm URL vào preview theo thứ tự |
 | 5 | Người bán | Chọn “Đặt làm ảnh bìa” để đưa ảnh lên đầu, hoặc “Gỡ ảnh” khỏi gallery |
 | 6 | Người bán | Gửi form qua POST tạo tin hoặc PATCH sửa tin |
-| 7 | Hệ thống | Kiểm tra gallery, quyền sở hữu/trạng thái khi sửa và lưu Listing trong transaction; tạo mới PENDING, sửa ảnh ACTIVE/HIDDEN về PENDING |
+| 7 | Hệ thống | Kiểm tra gallery, quyền sở hữu/trạng thái khi sửa và lưu Listing trong transaction; tạo mới theo kết quả tiền kiểm ACTIVE/PENDING, sửa ảnh ACTIVE/HIDDEN về PENDING |
 | 8 | Người bán | Nhận kết quả `201` khi tạo hoặc `200` khi sửa, thấy ảnh bìa và thông báo chờ duyệt phù hợp |
 
 | STT | Thực hiện bởi | Hành động thay thế / ngoại lệ |
 |---|---|---|
 | 2a | Người bán | Hủy chọn file → không gửi upload; tạo tin vẫn được phép không có ảnh |
-| 3a | Hệ thống | API: Guest → `401 UNAUTHENTICATED`; USER/ADMIN/LOCKED hoặc khác origin → `403 FORBIDDEN`; không ghi file |
+| 3a | Hệ thống | API: Guest → `401 UNAUTHENTICATED`; ADMIN/LOCKED hoặc khác origin → `403 FORBIDDEN`; không ghi file |
 | 3b | Hệ thống | Multipart sai/rỗng, trường file dạng chuỗi, 0 hoặc hơn 5 file, file rỗng hoặc lớn hơn 5 MB → `400 VALIDATION_ERROR` |
 | 3c | Hệ thống | MIME không khớp chữ ký JPEG/PNG/WebP hoặc định dạng khác → `400`; từ chối cả lô, không lưu một phần |
 | 4a | Hệ thống | Ghi file lỗi → dọn các file của lô vừa tạo, trả `500 INTERNAL_ERROR`; form hiện lỗi và cho thử lại |
@@ -205,12 +206,12 @@ form hoặc lưu thất bại; hiện không có API xóa file hay thu gom ảnh
 
 | Mã | Yêu cầu | API/UI |
 |---|---|---|
-| FR-LST-01 | Tạo tin thuộc phiên hiện tại, bắt buộc PENDING | POST `/api/listings` |
+| FR-LST-01 | Tạo tin thuộc phiên hiện tại, ACTIVE khi tự duyệt hoặc PENDING để duyệt tay | POST `/api/listings` |
 | FR-LST-02 | Xem đủ bảy trạng thái, lọc và phân trang tin của mình | GET `/api/listings?mine=true` |
 | FR-LST-03 | Sửa từng phần các trường nội dung, bảo vệ ownership và trạng thái | PATCH `/api/listings/[id]` |
 | FR-LST-04 | Ẩn/bỏ ẩn qua helper dùng chung | PATCH `/api/listings/[id]/hide` |
 | FR-LST-05 | Form tạo/sửa dùng Category/Brand thật, thông số và tùy chọn trao đổi | `/listings/create`, modal sửa |
-| FR-LST-06 | Danh sách riêng với StatusBadge, PriceText, phân trang, trạng thái rỗng | `/seller/listings`, `/my-listings` |
+| FR-LST-06 | Danh sách riêng với StatusBadge, PriceText, phân trang, trạng thái rỗng | `/seller/listings` |
 | FR-LST-07 | Upload 1–5 ảnh/lần, tối đa 5 MB/ảnh, MIME khớp magic bytes, tên UUID và thư mục local theo cấu hình TV2 | POST `/api/listings/upload` |
 | FR-LST-08 | Preview, chọn bìa, gỡ ảnh; lưu tối đa 5 URL đúng thứ tự, đổi ảnh phải duyệt lại | `ListingForm.tsx`, POST/PATCH tin |
 
@@ -230,6 +231,10 @@ form hoặc lưu thất bại; hiện không có API xóa file hay thu gom ảnh
   "exchangePreference": "Muốn đổi máy tính bảng"
 }
 ```
+
+Main hiện cho nhập `customCategoryName`/`customBrandName` (2–60 ký tự), service
+upsert theo slug trong transaction. Tình trạng nhập tay trên form lưu
+`specsJson.conditionDetail`, còn `condition` dùng hằng FAIR để giữ hợp đồng DB.
 
 PATCH nhận một hoặc nhiều trường nội dung trên. Các trường hệ thống như sellerId,
 status, id và thời gian không được lấy từ payload để ghi DB. Khi tắt allowExchange,
@@ -257,7 +262,7 @@ Không triển khai API tìm kiếm công khai thay cho module TV4.
 Cấu hình được import từ `LISTING_UPLOAD_CONFIG` của TV2. Kiểm tra chữ ký file
 không có nghĩa giải mã toàn bộ ảnh. Hệ thống hiện không dùng cloud storage hay
 bảng `ListingImage`. Luồng demo local dùng `npm run dev`; giới hạn ảnh mới với
-`npm start` và điểm phối hợp TV2 đã ghi ở [T015](../../specs/003-listing/tasks.md).
+`npm start` và điểm phối hợp TV2 đã ghi ở [T015](../specs/003-listing/tasks.md).
 
 API thành công trả `{ "data": ... }`; lỗi trả
 `{ "error": { "code": "...", "message": "..." } }` qua helper của TV2.
@@ -286,8 +291,8 @@ Mọi response riêng tư đặt `Cache-Control: no-store`.
 | description | Chuỗi được trim, ít nhất 10 ký tự |
 | price | Số nguyên VND, 1–2.147.483.647 (giới hạn Prisma Int) |
 | condition | Thuộc CONDITION_VALUES từ constants của TV2 |
-| categoryId | Bắt buộc, Category tồn tại |
-| brandId | Không bắt buộc; nếu có, Brand tồn tại |
+| categoryId | Chọn Category tồn tại; hoặc truyền customCategoryName 2–60 ký tự để upsert trong transaction |
+| brandId | Không bắt buộc; có thể truyền customBrandName 2–60 ký tự để upsert trong transaction |
 | specsJson | Chuỗi JSON biểu diễn object thông số, giá trị chuỗi/số/boolean, hoặc null |
 | imagesJson | Gallery mới/đổi: chuỗi JSON mảng tối đa 5 đường dẫn `/uploads/listings/<uuid>.<ext>` hoặc `/images/...`, hoặc null; ảnh cũ giữ nguyên được bảo toàn |
 | allowExchange | Boolean, mặc định false |
@@ -304,7 +309,7 @@ theo AC-F03-03-01-01 của phân công Sprint 2. Lưu không đổi vẫn giữ 
 
 ## 7. Tiêu chí chấp nhận
 
-- AC-LST-01: Tạo tin hợp lệ trả 201/PENDING; sellerId từ phiên, status giả bị bỏ qua.
+- AC-LST-01: Fixture tài khoản mới trả 201/PENDING; tài khoản đủ điều kiện có thể tự duyệt ACTIVE; sellerId từ phiên, status giả bị bỏ qua.
 - AC-LST-02: Giá <= 0, số lẻ, vượt Int; title/description/condition/JSON sai hoặc
   danh mục/hãng không tồn tại đều trả 400 và không ghi tin.
 - AC-LST-03: Guest không đọc/ghi tin riêng; user khóa bị chặn; user khác không sửa/ẩn
@@ -316,13 +321,14 @@ theo AC-F03-03-01-01 của phân công Sprint 2. Lưu không đổi vẫn giữ 
 - AC-LST-07: Tạo/sửa/ẩn phản ánh trên UI, giữ dữ liệu khi lỗi, mobile không tràn ngang.
 
 Các AC-LST là checklist đọc báo cáo; định danh kiểm thử chính thức là 17 AC-F03
-trong spec. UC-F03-05 bổ sung năm AC sau, không thay tên các TC cũ:
+trong spec. Fixture mới cần duyệt tay; không suy ra mọi tin mới đều PENDING.
+UC-F03-05 bổ sung năm AC sau, không thay tên các TC cũ:
 
 | AC canonical | Kết quả cần kiểm chứng | TC trong `tests/listing.test.ts` |
 |---|---|---|
 | AC-F03-05-01-01 | JPEG/PNG/WebP hợp lệ trả 201, UUID/đuôi/dữ liệu/thứ tự đúng | TC-F03-05-01-01-1 |
 | AC-F03-05-01-02 | Multipart, chữ ký, số lượng/dung lượng sai trả 400, không ghi lô | TC-F03-05-01-02-1, TC-F03-05-01-02-2 |
-| AC-F03-05-01-03 | Guest, USER và khác origin bị chặn trước khi ghi file | TC-F03-05-01-03-1 |
+| AC-F03-05-01-03 | Guest, ADMIN và khác origin bị chặn trước khi ghi file | TC-F03-05-01-03-1 |
 | AC-F03-05-01-04 | Gallery mới/đổi hợp lệ, tối đa 5 URL; giữ được ảnh cũ không đổi | TC-F03-05-01-04-1, TC-F03-05-01-04-2 |
 | AC-F03-05-01-05 | Lưu đúng ảnh bìa/thứ tự/gỡ ảnh; ACTIVE/HIDDEN đổi ảnh về PENDING | TC-F03-05-01-05-1 |
 
@@ -334,10 +340,10 @@ trong spec. UC-F03-05 bổ sung năm AC sau, không thay tên các TC cũ:
 | UC-LST-02, AC-03/04 | `service.ts`, GET collection, `SellerListings.tsx` | Test phiên, ownership, lọc/phân trang, đủ trạng thái |
 | UC-LST-03, AC-05 | `service.ts`, PATCH `[id]`, `ListingForm.tsx` | Test duyệt lại, partial update, trạng thái cuối, xung đột |
 | UC-LST-04, AC-06 | `service.ts`, PATCH `[id]/hide`, `SellerListings.tsx` | Test ẩn/bỏ ẩn và chặn SOLD/EXCHANGED |
-| AC-07 | Hai trang TV3, alias `/my-listings`, components TV3 | `src/features/listing/browser-check.mjs`, ảnh tại `src/features/listing/evidence/` |
+| AC-07 | Hai trang TV3 và components TV3 | Kiểm chứng UI lịch sử ở T010/T015; script browser và alias my-listings cũ đã bị main dọn bỏ |
 | AC-F03-03-01-01 | `service.ts`, `ListingForm.tsx`, `SellerListings.tsx` | TC-F03-03-01-01-2/3; `src/features/listing/browser-sprint2-check.mjs`, ảnh local trong `evidence/sprint-2/` để đính kèm PR, không commit PNG |
 | UC-F03-05, AC-F03-05-01-01–05 | `upload.ts`, `validation.ts`, `service.ts`, `ListingForm.tsx`, `src/app/api/listings/upload/route.ts` | 7 TC canonical ở mục 7; kết quả Vitest và kiểm chứng UI Sprint 3 tại tasks T012–T015 |
-| Toàn bộ AC-F03 | `specs/003-listing/spec.md` | Mọi test F03 có ID TC/AC, ma trận sinh bằng `node scripts/trace-specs.mjs` |
+| Toàn bộ AC-F03 | `docs/specs/003-listing/spec.md` | Mọi test F03 có ID TC/AC; tình trạng script trace bị main xóa và kiểm tra bổ trợ xem T021 |
 
 Chỉ commit các đường dẫn thuộc TV3 theo AGENTS.md, không commit DB/env/dependencies.
 Nhánh chức năng Sprint 3: `feat/tv3-sprint3-image-upload`; nhánh tài liệu:
@@ -356,7 +362,7 @@ actor nằm ngoài ranh giới hệ thống. Mã UC chính giữ đúng F03 tron
 ```mermaid
 flowchart LR
     Seller["Người bán, chủ tin"]
-    subgraph System["uc ElectroSwap C2C — F03"]
+    subgraph System["uc Elade C2C — F03"]
         Create(["UC-F03-01: Đăng tin thiết bị"])
         Mine(["UC-F03-02: Xem tin của tôi"])
         Edit(["UC-F03-03: Sửa nội dung tin"])
@@ -395,9 +401,9 @@ flowchart TD
     subgraph System["Hệ thống ElectroSwap"]
         S2["2. Guard trang và tải catalog"]
         Open{"Quyền và catalog hợp lệ?"}
-        S4["4. Origin, phiên SELLER, payload và catalog"]
+        S4["4. Origin, phiên USER/SELLER, payload và catalog"]
         Valid{"Request hợp lệ?"}
-        S5["5. Transaction tạo Listing PENDING"]
+        S5["5. Transaction chấm rủi ro, tạo ACTIVE hoặc PENDING"]
         Error["Redirect hoặc báo lỗi 400/401/403, không tạo tin"]
         Merge{"Hợp nhánh kết quả"}
     end
@@ -532,6 +538,8 @@ sequenceDiagram
     participant V as validator:ListingValidation
     participant S as service:ListingService
     participant DB as prisma:PrismaSingleton
+    participant Moderation as auto-moderation helper TV2
+    participant Notice as notifications helper TV2
     Seller->>UI: Nhập thông tin và gửi tin
     UI->>+API: POST /api/listings
     API->>API: assertSameOrigin(request)
@@ -542,15 +550,21 @@ sequenceDiagram
     else [Hợp lệ]
         API->>+S: createListing(user.id, input)
         S->>V: validateListingImages(input.imagesJson), lỗi 400 nếu gallery sai
-        S->>+DB: $transaction, kiểm tra Category/Brand
+        S->>+DB: $transaction, resolveAndAssertCatalogReferences
         alt [Catalog không tồn tại]
             DB-->>S: Không có tham chiếu
             S-->>API: ListingError 400
             API-->>UI: 400 VALIDATION_ERROR
         else [Catalog tồn tại]
-            S->>DB: tx.listing.create(status=PENDING, select)
+            S->>Moderation: evaluateListingAutoModeration(tx, input)
+            Moderation-->>S: decision, riskScore, reasons
+            S->>DB: tx.listing.create(status=initialStatus, select)
             DB-->>S: ListingRow
-            S-->>API: serializeListing(row)
+            opt [AUTO_APPROVED tạo ACTIVE]
+                S->>Notice: createNotification(LISTING_APPROVED, tx)
+                Notice-->>S: Thông báo cùng transaction
+            end
+            S-->>API: serializeListing(row) và moderation
             API-->>UI: 201 và data
         end
         deactivate DB
@@ -561,7 +575,7 @@ sequenceDiagram
 ```
 
 Lifeline là component/module thật, không tạo Prisma Client mới. API create dùng
-requireSeller, không phải chỉ requireUser.
+requireSeller cho phép USER/SELLER, chặn ADMIN; helper giữ tên cũ để tương thích.
 
 ### Hình 9.7 — Sequence danh sách cá nhân — UC-F03-02
 
@@ -573,12 +587,12 @@ sequenceDiagram
     participant S as service:ListingService
     participant V as validator:ListingValidation
     participant DB as prisma:PrismaSingleton
-    Seller->>+Page: GET /seller/listings hoặc /my-listings
+    Seller->>+Page: GET /seller/listings
     Page->>Guard: requireListingPageUser()
     alt [Không đủ quyền trang]
         Guard-->>Page: redirect login, upgrade hoặc admin
         Page-->>Seller: Trang đích theo vai trò
-    else [SELLER ACTIVE]
+    else [USER hoặc SELLER ACTIVE]
         Page->>Page: Chuẩn hóa page và status
         Page->>+S: getSellerListings(user.id, params)
         S->>V: getSellerListingFilters(params)
@@ -629,7 +643,7 @@ sequenceDiagram
                 S-->>API: ListingError 409
                 API-->>UI: 409 CONFLICT
             else [Được sửa]
-                S->>S: assertCatalogReferences(tx, input)
+                S->>S: resolveAndAssertCatalogReferences(tx, input)
                 S->>DB: tx.category.findUnique, tx.brand.findUnique nếu có
                 alt [Catalog không tồn tại]
                     S-->>API: ListingError 400
@@ -728,10 +742,11 @@ Các nhánh còn lại bảo toàn listing nếu không có quyền hoặc gặp
 
 ```mermaid
 stateDiagram-v2
-    [*] --> PENDING : Tạo tin [SELLER ACTIVE] / gán sellerId từ phiên
+    [*] --> PENDING : Tạo tin [thành viên cần duyệt tay] / sellerId từ phiên
+    [*] --> ACTIVE : Tạo tin [AUTO_APPROVED] / sellerId từ phiên
     PENDING --> ACTIVE : Admin duyệt [PENDING]
     PENDING --> REJECTED : Admin từ chối [PENDING]
-    ACTIVE --> PENDING : Chủ tin sửa [nội dung đổi] / chờ duyệt lại
+    ACTIVE --> PENDING : Nội dung đổi hoặc hậu kiểm cộng đồng / chờ duyệt lại
     HIDDEN --> PENDING : Chủ tin sửa [nội dung đổi] / chờ duyệt lại
     REJECTED --> PENDING : Chủ tin lưu lại [được sửa] / gửi duyệt
     ACTIVE --> HIDDEN : Chủ tin ẩn [đúng chủ]
@@ -822,6 +837,14 @@ classDiagram
         <<ORM>>
         +$transaction(operations) Promise
     }
+    class AutoModeration {
+        <<module>>
+        +evaluateListingAutoModeration(tx, input) Promise
+    }
+    class NotificationModule {
+        <<module>>
+        +createNotification(input, tx) Promise
+    }
     class LocalImageFiles {
         <<filesystem>>
         +publicUploadsListings
@@ -845,6 +868,8 @@ classDiagram
     ListingService ..> ListingValidation : filters
     ListingService ..> ListingValidation : gallery
     ListingService ..> PrismaSingleton : transaction
+    ListingService ..> AutoModeration : initial status
+    ListingService ..> NotificationModule : auto-approved notice
 ```
 
 Các tên stereotype module là facade trình bày các hàm hiện có, không khẳng định
@@ -878,7 +903,7 @@ flowchart TD
         SaveError["Báo lỗi, không ghi Listing; giữ form"]
         Review{"ACTIVE/HIDDEN có thay đổi ảnh\nhoặc REJECTED gửi lại?"}
         Pending["Đặt trạng thái PENDING"]
-        Keep["Giữ trạng thái hiện tại; tạo mới PENDING"]
+        Keep["Giữ trạng thái khi sửa; tạo mới theo tiền kiểm"]
         Persist["Lưu Listing trong transaction;\nkiểm tra cập nhật đồng thời khi sửa"]
         End(("Kết thúc"))
     end
@@ -924,7 +949,7 @@ sequenceDiagram
     activate Route
     Route->>Auth: assertSameOrigin, requireSeller
     activate Auth
-    Auth-->>Route: Phiên SELLER hoặc lỗi
+    Auth-->>Route: Phiên USER/SELLER hoặc lỗi
     deactivate Auth
     alt Phiên, role hoặc origin bị từ chối
         Route-->>Form: 401 hoặc 403
@@ -976,7 +1001,7 @@ sequenceDiagram
     Validation-->>Service: Gallery hợp lệ hoặc lỗi 400
     Service->>DB: Transaction, catalog, ownership/state và ghi có điều kiện khi sửa
     activate DB
-    Note over Service,DB: Tạo mới PENDING, đổi ảnh ACTIVE/HIDDEN về PENDING, REJECTED gửi lại PENDING
+    Note over Service,DB: Tạo mới theo tiền kiểm ACTIVE/PENDING, đổi ảnh ACTIVE/HIDDEN về PENDING, REJECTED gửi lại PENDING
     DB-->>Service: Listing hoặc lỗi/rollback
     deactivate DB
     Service-->>SaveRoute: Listing hoặc lỗi
@@ -997,6 +1022,10 @@ khi bước trước thành công. validateListingImages khi tạo chạy trư�
 khi sửa chạy sau kiểm tra ownership/state trong transaction; giữ nguyên ảnh cũ
 thì bỏ qua kiểm tra gallery mới. Ảnh đã upload không bị rollback khi DB lưu tin lỗi.
 
+Tiền kiểm chỉ áp dụng khi tạo mới trong luồng này. Helper giữ toàn bộ thay đổi
+Listing/thông báo trong transaction; sửa tin đã duyệt vẫn về PENDING. Nhánh
+ACTIVE khởi tạo trong State Diagram không phải một cạnh chuyển từ PENDING.
+
 ## 10. Kiểm tra chéo mô hình và sử dụng trong báo cáo
 
 | Kiểm tra | Bằng chứng |
@@ -1008,12 +1037,32 @@ thì bỏ qua kiểm tra gallery mới. Ảnh đã upload không bị rollback k
 | State ↔ Code | Hình 9.10 đối chiếu LISTING_TRANSITIONS; isListingEditable chặn ba trạng thái khóa/cuối |
 | State ↔ Luồng khác | Tạo/sửa/ẩn có Activity và Sequence; Admin/mua/đổi dẫn sang SRS owner tương ứng trong mục lục |
 | Class ↔ ERD/Prisma | Không thay mô hình dữ liệu; Listing vẫn dùng specsJson/imagesJson, không bịa ListingImage; ERD tổng do TV2 quản lý |
-| UI ↔ App Router | create, seller/listings, my-listings đều có page.tsx thật |
+| UI ↔ App Router | listings/create và seller/listings có page.tsx; alias my-listings cũ đã bị main gỡ |
 | Upload ↔ Code/Storage | Hình 9.11–9.13 đối chiếu route upload, readUploadFiles/saveListingImages, validateListingImages và handleUpload; file local khác transaction DB |
 | Mermaid | Parse/render toàn bộ biểu đồ trước khi đóng T018; nguồn Mermaid được commit trong file này |
 
 Đặc tả và kết quả 12 ca UI-LST-01–12 nằm trong
-[README feature TV3](../../src/features/listing/README.md). Bản xuất SVG/ảnh giữ
+[tasks TV3](../specs/003-listing/tasks.md). Bản xuất SVG/ảnh giữ
 local ở `src/features/listing/evidence/final-report/`; đính kèm PR hoặc báo cáo,
 không commit ảnh. Đóng góp sửa BUG-F03-01 dùng helper của TV2: TV3 sửa service,
 không nhận phần mở cạnh trạng thái dùng chung là thay đổi của TV3.
+
+## 11. Bổ sung Elade v2 — Kiểm duyệt tự động Lớp 1 khi đăng tin
+
+Để giảm tải thời gian chờ duyệt cho người bán và khối lượng duyệt tay cho Admin, `createListing` (`src/features/listing/service.ts`) tích hợp bộ chấm điểm rủi ro tập trung tại `src/lib/auto-moderation.ts` (`evaluateListingAutoModeration`):
+
+| Tiêu chí kiểm tra tự động | Điểm rủi ro | Ghi chú nghiệp vụ |
+|---|---:|---|
+| Từ khóa lừa đảo / nhạy cảm hoặc đường dẫn ngoài sàn (`http`, `zalo.me`, `t.me`, ...) | `+75` | Luôn đưa về `PENDING` cho Admin kiểm tra |
+| Giá `< 50.000đ` hoặc lệch `< 15%` / `> 500%` giá trung bình danh mục | `+35` | Chặn đăng giá ảo / phá giá bất thường |
+| Chưa có ảnh thật (chỉ dùng ảnh mặc định hoặc rỗng) | `+30` | Khuyến khích ảnh thật để tăng độ tin cậy |
+| Mô tả `< 30` ký tự hoặc viết hoa toàn bộ / lặp ký tự spam | `+20` | Đảm bảo chất lượng nội dung tin |
+| Tài khoản mới tạo (`< 1 giờ`) chưa có lịch sử giao dịch/tin duyệt/đánh giá | `+35` | Bắt buộc duyệt tay lần đầu để chống tài khoản ảo |
+| Tài khoản từng có tin bị `REJECTED` (30 ngày) hoặc có báo cáo `PENDING` | `+40` | Tăng giám sát với tài khoản có dấu hiệu vi phạm |
+| Trùng tiêu đề đang mở bán/chờ duyệt hoặc đăng `>= 5` tin trong 10 phút | `+40` | Chống spam đăng tin lặp |
+| Thành viên uy tín (đã có tin duyệt/giao dịch hoàn tất/đánh giá `>= 4★`, không vi phạm) | `-10` | Điểm thưởng uy tín (sàn `0`) |
+
+- **Ngưỡng quyết định**:
+  - `riskScore <= 29`: Tự động duyệt ngay sang **`ACTIVE`** và gửi thông báo `LISTING_APPROVED` ("Tin đăng đã được duyệt tự động").
+  - `riskScore >= 30`: Tạo tin ở trạng thái **`PENDING`** kèm danh sách lý do gắn cờ hiển thị trên bảng quản trị `/admin` để Quản trị viên quyết định cuối cùng.
+- **Lưu ý chỉnh sửa tin**: Sửa nội dung tin `ACTIVE`/`HIDDEN` hoặc gửi lại tin `REJECTED` vẫn đi qua trạng thái `PENDING` theo bất biến state machine.

@@ -110,7 +110,7 @@ export function ExchangeOfferModal({ open, targetListing, onClose, onCreated }: 
           value={offeredId} onChange={(event) => setOfferedId(event.target.value)}
           disabled={loading || busy || ownListings.length === 0}
           options={ownListings.map((row) => ({ value: row.id,
-            label: `${row.title} — ${row.price.toLocaleString("vi-VN")} ₫` }))} />
+            label: `${row.title} - ${row.price.toLocaleString("vi-VN")} ₫` }))} />
         <Input id="exchange-cash-top-up" label="Tiền bạn bù thêm (VND)" type="number"
           min={0} max={2_147_483_647} step={1} value={cashTopUp}
           onChange={(event) => setCashTopUp(event.target.value)} disabled={busy}

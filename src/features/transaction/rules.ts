@@ -3,6 +3,7 @@ import {
   LISTING_STATUS,
   PURCHASE_REQUEST_STATUS,
   TRANSACTION_STATUS,
+  TRANSACTION_TIMEOUT_MS,
   TRANSACTION_TYPE,
   type ListingStatus,
   type PurchaseRequestStatus,
@@ -130,4 +131,65 @@ export function getListingStatusOnComplete(type: TransactionType): ListingStatus
   return type === TRANSACTION_TYPE.EXCHANGE
     ? LISTING_STATUS.EXCHANGED
     : LISTING_STATUS.SOLD;
+}
+
+export type TransactionDeadlineEvaluation =
+  | { action: "CLOSED" }
+  | { action: "WAIT_BOTH"; deadline: Date; remainingMs: number }
+  | { action: "AUTO_CANCEL"; deadline: Date }
+  | { action: "WAIT_PARTNER"; deadline: Date; remainingMs: number }
+  | { action: "AUTO_COMPLETE"; deadline: Date };
+
+/**
+ * Đánh giá thời hạn xử lý tự động cho giao dịch đang IN_PROGRESS:
+ * - Chưa bên nào xác nhận: tự hủy sau 7 ngày kể từ `createdAt`.
+ * - 1 bên đã xác nhận: tự hoàn tất sau 72 giờ kể từ `firstConfirmedAt` (fallback `createdAt`).
+ */
+export function evaluateTransactionDeadline(
+  params: {
+    status: string;
+    buyerConfirmed: boolean;
+    sellerConfirmed: boolean;
+    createdAt: Date | string;
+    firstConfirmedAt?: Date | string | null;
+  },
+  now: Date = new Date(),
+): TransactionDeadlineEvaluation {
+  if (params.status !== TRANSACTION_STATUS.IN_PROGRESS) {
+    return { action: "CLOSED" };
+  }
+
+  const nowMs = now.getTime();
+  const createdMs = new Date(params.createdAt).getTime();
+
+  // Trường hợp 1: Chưa ai xác nhận -> tự động hủy sau 7 ngày
+  if (!params.buyerConfirmed && !params.sellerConfirmed) {
+    const deadlineMs = createdMs + TRANSACTION_TIMEOUT_MS.UNCONFIRMED_AUTO_CANCEL;
+    if (nowMs >= deadlineMs) {
+      return { action: "AUTO_CANCEL", deadline: new Date(deadlineMs) };
+    }
+    return {
+      action: "WAIT_BOTH",
+      deadline: new Date(deadlineMs),
+      remainingMs: deadlineMs - nowMs,
+    };
+  }
+
+  // Trường hợp 2: Đã có đúng 1 bên xác nhận -> tự động hoàn tất sau 72 giờ
+  if (params.buyerConfirmed !== params.sellerConfirmed) {
+    const baseMs = params.firstConfirmedAt
+      ? new Date(params.firstConfirmedAt).getTime()
+      : createdMs;
+    const deadlineMs = baseMs + TRANSACTION_TIMEOUT_MS.SINGLE_CONFIRMED_AUTO_COMPLETE;
+    if (nowMs >= deadlineMs) {
+      return { action: "AUTO_COMPLETE", deadline: new Date(deadlineMs) };
+    }
+    return {
+      action: "WAIT_PARTNER",
+      deadline: new Date(deadlineMs),
+      remainingMs: deadlineMs - nowMs,
+    };
+  }
+
+  return { action: "CLOSED" };
 }

@@ -3,17 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { Container } from "@/components/layout";
+import { Container, EladeLogo } from "@/components/layout";
 import { Button, Card, Input } from "@/components/ui";
 import { notifyAuthChanged } from "@/features/cart";
 import { isValidPhoneNumber } from "@/features/auth/phone";
-
-const DEMO_ACCOUNTS = [
-  { email: "admin@nhom5.vn", roleLabel: "Quản trị viên (Admin)" },
-  { email: "mua@nhom5.vn", roleLabel: "Người mua (Chưa mở Shop)" },
-  { email: "an@nhom5.vn", roleLabel: "Chủ Shop · An Tech Store" },
-  { email: "binh@nhom5.vn", roleLabel: "Chủ Shop · Bình Mobile" },
-] as const;
 
 export function AuthForm({
   mode,
@@ -28,6 +21,8 @@ export function AuthForm({
   const [error, setError] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -38,13 +33,15 @@ export function AuthForm({
     try {
       const phone = String(form.get("phone") ?? "").trim();
       if (register && phone && !isValidPhoneNumber(phone)) {
-        setError(
-          "Số điện thoại cần có 8–15 chữ số và chỉ dùng dấu +, khoảng trắng, (), - để phân cách.",
-        );
+        setError("Số điện thoại cần có 8–15 chữ số hợp lệ.");
+        return;
+      }
+      if (register && password !== confirmPassword) {
+        setError("Mật khẩu xác nhận không khớp.");
         return;
       }
       if (new TextEncoder().encode(password).length > 72) {
-        setError("Mật khẩu không được vượt quá 72 byte UTF-8.");
+        setError("Mật khẩu quá dài, vui lòng rút ngắn lại.");
         return;
       }
       const response = await fetch(`/api/auth/${mode}`, {
@@ -72,9 +69,7 @@ export function AuthForm({
         setError(message);
         return;
       }
-      // Đồng bộ lại Navbar và giỏ hàng sau khi đăng nhập/đăng ký thành công.
       notifyAuthChanged();
-      // Điều hướng cố định trong ứng dụng, không nhận URL tùy ý từ người gửi.
       router.replace("/listings");
       router.refresh();
     } catch {
@@ -88,15 +83,19 @@ export function AuthForm({
     <main className="py-10 sm:py-14">
       <Container>
         <div className="mx-auto w-full max-w-md space-y-5">
-          <Card className="rounded-3xl p-6 shadow-sm sm:p-7">
-            {/* Thanh chuyển đổi chế độ Đăng nhập / Đăng ký đồng bộ Elade */}
-            <div className="mb-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+          <Card className="animate-elade-fade-up rounded-3xl border-[#e7dfd8] p-6 shadow-xs sm:p-7">
+            <div className="mb-5 flex justify-center">
+              <Link href="/" className="group inline-flex items-center">
+                <EladeLogo size="lg" tone="light" />
+              </Link>
+            </div>
+            <div className="mb-6 grid grid-cols-2 rounded-xl bg-[#f6f4f2] p-1 text-xs font-bold">
               <Link
                 href="/login"
                 className={`rounded-lg py-2 text-center transition ${
                   !register
-                    ? "bg-white text-indigo-600 shadow-2xs"
-                    : "text-slate-600 hover:text-slate-900"
+                    ? "bg-white text-[#7c4a2d] shadow-2xs"
+                    : "text-[#6b5e55] hover:text-[#222222]"
                 }`}
               >
                 Đăng nhập
@@ -105,28 +104,24 @@ export function AuthForm({
                 href="/register"
                 className={`rounded-lg py-2 text-center transition ${
                   register
-                    ? "bg-white text-indigo-600 shadow-2xs"
-                    : "text-slate-600 hover:text-slate-900"
+                    ? "bg-white text-[#7c4a2d] shadow-2xs"
+                    : "text-[#6b5e55] hover:text-[#222222]"
                 }`}
               >
                 Đăng ký
               </Link>
             </div>
 
-            <div>
-              <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
-                {register ? "Tạo tài khoản Elade" : "Đăng nhập Elade"}
-              </h1>
-              <p className="mt-1.5 text-sm text-slate-600">
-                {register
-                  ? "Tham gia mua bán và trao đổi thiết bị điện tử tại Elade C2C."
-                  : "Chào mừng bạn quay trở lại sàn giao dịch thiết bị công nghệ Elade."}
-              </p>
-            </div>
+            <h1 className="text-2xl font-extrabold tracking-tight text-[#222222]">
+              {register ? "Tạo tài khoản" : "Đăng nhập"}
+            </h1>
 
             {passwordChanged && (
-              <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">
-                Đã đổi mật khẩu. Vui lòng đăng nhập lại.
+              <p
+                role="status"
+                className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700"
+              >
+                Đã đổi mật khẩu thành công. Vui lòng đăng nhập lại.
               </p>
             )}
 
@@ -150,7 +145,7 @@ export function AuthForm({
                   name="email"
                   type="email"
                   label="Email"
-                  placeholder="ten@nhom5.vn"
+                  placeholder="ban@example.com"
                   autoComplete="email"
                   required
                   maxLength={254}
@@ -158,23 +153,45 @@ export function AuthForm({
                   onChange={(event) => setEmail(event.target.value)}
                 />
 
-                <Input
-                  id="password"
-                  name="password"
-                  type="password"
-                  label="Mật khẩu"
-                  placeholder={register ? "Ít nhất 8 ký tự" : "Nhập mật khẩu"}
-                  autoComplete={register ? "new-password" : "current-password"}
-                  required
-                  minLength={register ? 8 : 1}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  helperText={
-                    register
-                      ? "Ít nhất 8 ký tự, tối đa 72 byte UTF-8."
-                      : undefined
-                  }
-                />
+                <div className="space-y-1">
+                  <div className="relative">
+                    <Input
+                      id="password"
+                      name="password"
+                      type={showPassword ? "text" : "password"}
+                      label="Mật khẩu"
+                      placeholder={register ? "Ít nhất 8 ký tự" : "Nhập mật khẩu"}
+                      autoComplete={register ? "new-password" : "current-password"}
+                      required
+                      minLength={register ? 8 : 1}
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      helperText={register ? "Tối thiểu 8 ký tự." : undefined}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="absolute right-3 top-8 text-xs font-semibold text-[#7c4a2d] hover:underline"
+                    >
+                      {showPassword ? "Ẩn" : "Hiện"}
+                    </button>
+                  </div>
+                </div>
+
+                {register && (
+                  <Input
+                    id="confirmPassword"
+                    name="confirmPassword"
+                    type={showPassword ? "text" : "password"}
+                    label="Xác nhận mật khẩu"
+                    placeholder="Nhập lại mật khẩu"
+                    autoComplete="new-password"
+                    required
+                    minLength={8}
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                  />
+                )}
 
                 {register && (
                   <Input
@@ -185,7 +202,7 @@ export function AuthForm({
                     placeholder="0901234567"
                     autoComplete="tel"
                     maxLength={20}
-                    helperText="8–15 chữ số; có thể dùng dấu +, khoảng trắng, (), -; tối đa 20 ký tự."
+                    helperText="Giúp người mua/người bán liên hệ hẹn xem máy thuận tiện hơn."
                   />
                 )}
 
@@ -208,61 +225,22 @@ export function AuthForm({
                   {pending
                     ? "Đang xử lý…"
                     : register
-                      ? "Đăng ký"
+                      ? "Tạo tài khoản"
                       : "Đăng nhập"}
                 </Button>
               </fieldset>
             </form>
 
-            <p className="mt-5 border-t border-slate-100 pt-4 text-center text-xs text-slate-600">
+            <p className="mt-5 border-t border-[#efeae6] pt-4 text-center text-xs text-[#6b5e55]">
               {register ? "Đã có tài khoản? " : "Chưa có tài khoản? "}
               <Link
                 href={register ? "/login" : "/register"}
-                className="font-bold text-indigo-600 hover:text-indigo-500 hover:underline"
+                className="font-bold text-[#7c4a2d] hover:underline"
               >
-                {register ? "Đăng nhập" : "Đăng ký"}
+                {register ? "Đăng nhập" : "Đăng ký ngay"}
               </Link>
             </p>
           </Card>
-
-          {!register && (
-            <Card className="rounded-2xl border-slate-200 bg-slate-50/80 p-5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                  Tài khoản demo
-                </h2>
-                <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
-                  Mật khẩu: 123456
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-slate-500">
-                Chọn nhanh một tài khoản mẫu để điền thông tin đăng nhập.
-              </p>
-              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {DEMO_ACCOUNTS.map((account) => (
-                  <Button
-                    key={account.email}
-                    variant="outline"
-                    size="sm"
-                    disabled={pending}
-                    onClick={() => {
-                      setEmail(account.email);
-                      setPassword("123456");
-                      setError("");
-                    }}
-                    className="justify-between text-left"
-                  >
-                    <span className="truncate font-semibold text-slate-800">
-                      {account.email}
-                    </span>
-                    <span className="shrink-0 text-[10px] font-medium text-slate-500">
-                      {account.roleLabel}
-                    </span>
-                  </Button>
-                ))}
-              </div>
-            </Card>
-          )}
         </div>
       </Container>
     </main>

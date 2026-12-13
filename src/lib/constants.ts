@@ -126,6 +126,16 @@ export type TransactionStatus =
   (typeof TRANSACTION_STATUS)[keyof typeof TRANSACTION_STATUS];
 export const TRANSACTION_STATUS_VALUES = Object.values(TRANSACTION_STATUS);
 
+/** Thời hạn tự động xử lý giao dịch treo khi đối tác không xác nhận. */
+export const TRANSACTION_TIMEOUT_MS = {
+  /** 7 ngày kể từ khi tạo nếu chưa bên nào xác nhận -> tự động hủy & mở bán lại */
+  UNCONFIRMED_AUTO_CANCEL: 7 * 24 * 60 * 60 * 1000,
+  /** 72 giờ kể từ khi 1 bên đã xác nhận nếu bên kia không phản hồi -> tự động hoàn tất */
+  SINGLE_CONFIRMED_AUTO_COMPLETE: 72 * 60 * 60 * 1000,
+  /** Thời gian giãn cách giữa 2 lần gửi thông báo nhắc đối tác xác nhận (12 giờ) */
+  REMINDER_COOLDOWN: 12 * 60 * 60 * 1000,
+} as const;
+
 /* ------------------------------- REPORT ---------------------------------- */
 
 export const REPORT_STATUS = {
@@ -155,6 +165,8 @@ export const NOTIFICATION_TYPE = {
   REPORT_RESOLVED: "REPORT_RESOLVED",
   ACCOUNT_STATUS_CHANGED: "ACCOUNT_STATUS_CHANGED",
   SHOP_VERIFICATION_CHANGED: "SHOP_VERIFICATION_CHANGED",
+  NEW_CHAT_MESSAGE: "NEW_CHAT_MESSAGE",
+  REVIEW_RECEIVED: "REVIEW_RECEIVED",
 } as const;
 export type NotificationType =
   (typeof NOTIFICATION_TYPE)[keyof typeof NOTIFICATION_TYPE];
@@ -175,6 +187,7 @@ export const AUDIT_ACTION = {
   UPDATE_CATEGORY: "UPDATE_CATEGORY",
   CREATE_BRAND: "CREATE_BRAND",
   UPDATE_BRAND: "UPDATE_BRAND",
+  CANCEL_TRANSACTION: "CANCEL_TRANSACTION",
 } as const;
 export type AuditAction = (typeof AUDIT_ACTION)[keyof typeof AUDIT_ACTION];
 export const AUDIT_ACTION_VALUES = Object.values(AUDIT_ACTION);
@@ -186,6 +199,7 @@ export const AUDIT_TARGET_TYPE = {
   SHOP: "SHOP",
   CATEGORY: "CATEGORY",
   BRAND: "BRAND",
+  TRANSACTION: "TRANSACTION",
 } as const;
 export type AuditTargetType =
   (typeof AUDIT_TARGET_TYPE)[keyof typeof AUDIT_TARGET_TYPE];
@@ -200,6 +214,28 @@ export const LISTING_UPLOAD_CONFIG = {
   PUBLIC_DIR_RELATIVE: "public/uploads/listings",
   PUBLIC_URL_PREFIX: "/uploads/listings/",
 } as const;
+
+/* ---------------------------- LOCATION & UX ------------------------------ */
+
+export const VIETNAM_CITIES = [
+  "Hà Nội",
+  "TP. Hồ Chí Minh",
+  "Đà Nẵng",
+  "Hải Phòng",
+  "Cần Thơ",
+  "Bình Dương",
+  "Đồng Nai",
+] as const;
+
+export const REVIEW_TAGS = [
+  "Đúng mô tả",
+  "Giao tiếp thân thiện",
+  "Đúng hẹn",
+  "Đáng tin cậy",
+  "Chất lượng tốt",
+  "Giá hợp lý",
+] as const;
+export type ReviewTag = (typeof REVIEW_TAGS)[number];
 
 /* ---------------------------- TYPE GUARDS -------------------------------- */
 

@@ -1,0 +1,516 @@
+import { prisma } from "@/lib/prisma";
+import { NOTIFICATION_TYPE } from "@/lib/constants";
+import { createNotification } from "@/lib/notifications";
+import { ChatError } from "@/features/chat/errors";
+
+const CHAT_USER_SELECT = {
+  id: true,
+  fullName: true,
+  avatarUrl: true,
+  city: true,
+  phone: true,
+} as const;
+
+const CHAT_LISTING_SELECT = {
+  id: true,
+  title: true,
+  price: true,
+  imagesJson: true,
+  status: true,
+  sellerId: true,
+} as const;
+
+const MESSAGE_SELECT = {
+  id: true,
+  conversationId: true,
+  senderId: true,
+  content: true,
+  isRead: true,
+  createdAt: true,
+  listing: {
+    select: {
+      id: true,
+      title: true,
+      price: true,
+      imagesJson: true,
+    },
+  },
+} as const;
+
+export interface ChatUserSummary {
+  id: string;
+  fullName: string;
+  avatarUrl: string | null;
+  city: string;
+  phone: string | null;
+}
+
+export interface ChatListingSummary {
+  id: string;
+  title: string;
+  price: number;
+  thumbnail: string;
+  status: string;
+  sellerId: string;
+}
+
+export interface ChatAttachedListing {
+  id: string;
+  title: string;
+  price: number;
+  thumbnail: string;
+}
+
+export interface ChatMessageItem {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  content: string;
+  isRead: boolean;
+  createdAt: string;
+  listing: ChatAttachedListing | null;
+}
+
+export interface ChatConversationSummary {
+  id: string;
+  listingId: string;
+  buyerId: string;
+  sellerId: string;
+  lastMessageAt: string;
+  createdAt: string;
+  listing: ChatListingSummary;
+  otherUser: ChatUserSummary;
+  lastMessage: ChatMessageItem | null;
+  unreadCount: number;
+}
+
+/** Tạo khóa chuẩn hóa duy nhất cho cặp 2 người dùng (không phụ thuộc thứ tự hay sản phẩm). */
+export function buildParticipantKey(userA: string, userB: string): string {
+  return [userA, userB].sort().join(":");
+}
+
+function extractFirstImage(imagesJson: string | null): string {
+  if (!imagesJson) return "/images/placeholder-device.svg";
+  try {
+    const parsed: unknown = JSON.parse(imagesJson);
+    if (Array.isArray(parsed) && typeof parsed[0] === "string" && parsed[0].trim()) {
+      return parsed[0].trim();
+    }
+  } catch {
+    // Fallback ảnh mặc định nếu JSON không hợp lệ
+  }
+  return "/images/placeholder-device.svg";
+}
+
+function serializeMessage(m: {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  content: string;
+  isRead: boolean;
+  createdAt: Date;
+  listing: {
+    id: string;
+    title: string;
+    price: number;
+    imagesJson: string | null;
+  } | null;
+}): ChatMessageItem {
+  return {
+    id: m.id,
+    conversationId: m.conversationId,
+    senderId: m.senderId,
+    content: m.content,
+    isRead: m.isRead,
+    createdAt: m.createdAt.toISOString(),
+    listing: m.listing
+      ? {
+          id: m.listing.id,
+          title: m.listing.title,
+          price: m.listing.price,
+          thumbnail: extractFirstImage(m.listing.imagesJson),
+        }
+      : null,
+  };
+}
+
+/** Đếm tổng số tin nhắn chưa đọc của người dùng để hiển thị badge trên thanh điều hướng. */
+export async function getUnreadChatCount(userId: string): Promise<number> {
+  return prisma.message.count({
+    where: {
+      isRead: false,
+      senderId: { not: userId },
+      conversation: {
+        OR: [{ buyerId: userId }, { sellerId: userId }],
+      },
+    },
+  });
+}
+
+/** Lấy danh sách hội thoại (mỗi cặp người dùng duy nhất 1 dòng), sắp xếp theo tin mới nhất. */
+export async function listUserConversations(userId: string): Promise<{
+  items: ChatConversationSummary[];
+  totalUnread: number;
+}> {
+  const conversations = await prisma.conversation.findMany({
+    where: {
+      OR: [{ buyerId: userId }, { sellerId: userId }],
+    },
+    orderBy: { lastMessageAt: "desc" },
+    take: 50,
+    select: {
+      id: true,
+      listingId: true,
+      buyerId: true,
+      sellerId: true,
+      lastMessageAt: true,
+      createdAt: true,
+      listing: { select: CHAT_LISTING_SELECT },
+      buyer: { select: CHAT_USER_SELECT },
+      seller: { select: CHAT_USER_SELECT },
+      messages: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: MESSAGE_SELECT,
+      },
+    },
+  });
+
+  if (conversations.length === 0) {
+    return { items: [], totalUnread: 0 };
+  }
+
+  const conversationIds = conversations.map((c) => c.id);
+  const unreadGroups = await prisma.message.groupBy({
+    by: ["conversationId"],
+    where: {
+      conversationId: { in: conversationIds },
+      senderId: { not: userId },
+      isRead: false,
+    },
+    _count: { id: true },
+  });
+
+  const unreadByConv = new Map<string, number>();
+  let totalUnread = 0;
+  for (const row of unreadGroups) {
+    unreadByConv.set(row.conversationId, row._count.id);
+    totalUnread += row._count.id;
+  }
+
+  const items: ChatConversationSummary[] = conversations.map((conv) => {
+    const other = conv.buyerId === userId ? conv.seller : conv.buyer;
+    const latest = conv.messages[0] ?? null;
+    return {
+      id: conv.id,
+      listingId: conv.listingId,
+      buyerId: conv.buyerId,
+      sellerId: conv.sellerId,
+      lastMessageAt: conv.lastMessageAt.toISOString(),
+      createdAt: conv.createdAt.toISOString(),
+      listing: {
+        id: conv.listing.id,
+        title: conv.listing.title,
+        price: conv.listing.price,
+        thumbnail: extractFirstImage(conv.listing.imagesJson),
+        status: conv.listing.status,
+        sellerId: conv.listing.sellerId,
+      },
+      otherUser: {
+        id: other.id,
+        fullName: other.fullName,
+        avatarUrl: other.avatarUrl,
+        city: other.city,
+        phone: other.phone,
+      },
+      lastMessage: latest ? serializeMessage(latest) : null,
+      unreadCount: unreadByConv.get(conv.id) ?? 0,
+    };
+  });
+
+  return { items, totalUnread };
+}
+
+/**
+ * Mở lại hoặc tạo hội thoại DUY NHẤT giữa người dùng hiện tại và chủ tin đăng.
+ * Cập nhật sản phẩm ngữ cảnh mới nhất về `listingId` mà không tách thêm hội thoại thứ 2.
+ */
+export async function getOrCreateConversation(
+  userId: string,
+  listingId: string,
+  initialMessage?: string,
+) {
+  const listing = await prisma.listing.findUnique({
+    where: { id: listingId },
+    select: {
+      id: true,
+      title: true,
+      sellerId: true,
+      status: true,
+    },
+  });
+
+  if (!listing) {
+    throw new ChatError("NOT_FOUND", "Không tìm thấy tin đăng này.", 404);
+  }
+  if (listing.sellerId === userId) {
+    throw new ChatError(
+      "VALIDATION_ERROR",
+      "Bạn không thể nhắn tin với chính tin đăng của mình.",
+      400,
+    );
+  }
+
+  const participantKey = buildParticipantKey(userId, listing.sellerId);
+  const sender = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { fullName: true },
+  });
+
+  const conversation = await prisma.$transaction(async (tx) => {
+    const conv = await tx.conversation.upsert({
+      where: { participantKey },
+      update: {
+        listingId: listing.id,
+        ...(initialMessage ? { lastMessageAt: new Date() } : {}),
+      },
+      create: {
+        participantKey,
+        listingId: listing.id,
+        buyerId: userId,
+        sellerId: listing.sellerId,
+        lastMessageAt: new Date(),
+      },
+      select: { id: true },
+    });
+
+    if (initialMessage) {
+      await tx.message.create({
+        data: {
+          conversationId: conv.id,
+          senderId: userId,
+          listingId: listing.id,
+          content: initialMessage,
+        },
+        select: { id: true },
+      });
+
+      const chatLink = `/chat?id=${conv.id}`;
+      const existingUnread = await tx.notification.findFirst({
+        where: {
+          userId: listing.sellerId,
+          type: NOTIFICATION_TYPE.NEW_CHAT_MESSAGE,
+          link: chatLink,
+          isRead: false,
+        },
+        select: { id: true },
+      });
+
+      if (!existingUnread) {
+        await createNotification(
+          {
+            userId: listing.sellerId,
+            type: NOTIFICATION_TYPE.NEW_CHAT_MESSAGE,
+            title: "Tin nhắn mới từ người quan tâm",
+            message: `${sender?.fullName ?? "Người dùng"} nhắn về "${listing.title}": ${initialMessage.slice(0, 80)}`,
+            link: chatLink,
+          },
+          tx,
+        );
+      }
+    }
+
+    return conv;
+  });
+
+  return getConversationMessages(userId, conversation.id);
+}
+
+/** Lấy chi tiết hội thoại và toàn bộ lịch sử tin nhắn giữa 2 người dùng. */
+export async function getConversationMessages(userId: string, conversationId: string) {
+  const conv = await prisma.conversation.findUnique({
+    where: { id: conversationId },
+    select: {
+      id: true,
+      listingId: true,
+      buyerId: true,
+      sellerId: true,
+      lastMessageAt: true,
+      createdAt: true,
+      listing: { select: CHAT_LISTING_SELECT },
+      buyer: { select: CHAT_USER_SELECT },
+      seller: { select: CHAT_USER_SELECT },
+      messages: {
+        orderBy: { createdAt: "asc" },
+        take: 150,
+        select: MESSAGE_SELECT,
+      },
+    },
+  });
+
+  if (!conv) {
+    throw new ChatError("NOT_FOUND", "Không tìm thấy cuộc trò chuyện.", 404);
+  }
+  if (conv.buyerId !== userId && conv.sellerId !== userId) {
+    throw new ChatError("FORBIDDEN", "Bạn không có quyền truy cập cuộc trò chuyện này.", 403);
+  }
+
+  const other = conv.buyerId === userId ? conv.seller : conv.buyer;
+  const messages: ChatMessageItem[] = conv.messages.map(serializeMessage);
+
+  return {
+    conversation: {
+      id: conv.id,
+      listingId: conv.listingId,
+      buyerId: conv.buyerId,
+      sellerId: conv.sellerId,
+      lastMessageAt: conv.lastMessageAt.toISOString(),
+      createdAt: conv.createdAt.toISOString(),
+      listing: {
+        id: conv.listing.id,
+        title: conv.listing.title,
+        price: conv.listing.price,
+        thumbnail: extractFirstImage(conv.listing.imagesJson),
+        status: conv.listing.status,
+        sellerId: conv.listing.sellerId,
+      },
+      otherUser: {
+        id: other.id,
+        fullName: other.fullName,
+        avatarUrl: other.avatarUrl,
+        city: other.city,
+        phone: other.phone,
+      },
+    },
+    messages,
+  };
+}
+
+/** Gửi tin nhắn mới (có thể đính kèm thẻ sản phẩm đang tư vấn `attachedListingId`). */
+export async function sendMessage(
+  userId: string,
+  conversationId: string,
+  content: string,
+  attachedListingId?: string,
+): Promise<ChatMessageItem> {
+  const conv = await prisma.conversation.findUnique({
+    where: { id: conversationId },
+    select: {
+      id: true,
+      buyerId: true,
+      sellerId: true,
+      listing: { select: { title: true } },
+    },
+  });
+
+  if (!conv) {
+    throw new ChatError("NOT_FOUND", "Không tìm thấy cuộc trò chuyện.", 404);
+  }
+  if (conv.buyerId !== userId && conv.sellerId !== userId) {
+    throw new ChatError("FORBIDDEN", "Bạn không có quyền gửi tin nhắn trong hội thoại này.", 403);
+  }
+
+  let validAttachedListing: { id: string; title: string } | null = null;
+  if (attachedListingId) {
+    const found = await prisma.listing.findUnique({
+      where: { id: attachedListingId },
+      select: { id: true, title: true },
+    });
+    if (found) {
+      validAttachedListing = found;
+    }
+  }
+
+  const recipientId = conv.buyerId === userId ? conv.sellerId : conv.buyerId;
+  const sender = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { fullName: true },
+  });
+
+  const created = await prisma.$transaction(async (tx) => {
+    const now = new Date();
+    const message = await tx.message.create({
+      data: {
+        conversationId: conv.id,
+        senderId: userId,
+        listingId: validAttachedListing?.id ?? null,
+        content,
+      },
+      select: MESSAGE_SELECT,
+    });
+
+    await tx.conversation.update({
+      where: { id: conv.id },
+      data: {
+        lastMessageAt: now,
+        ...(validAttachedListing ? { listingId: validAttachedListing.id } : {}),
+      },
+      select: { id: true },
+    });
+
+    // Đánh dấu các tin nhắn cũ từ đối tác là đã đọc khi người dùng phản hồi
+    await tx.message.updateMany({
+      where: {
+        conversationId: conv.id,
+        senderId: { not: userId },
+        isRead: false,
+      },
+      data: { isRead: true },
+    });
+
+    const chatLink = `/chat?id=${conv.id}`;
+    const existingUnread = await tx.notification.findFirst({
+      where: {
+        userId: recipientId,
+        type: NOTIFICATION_TYPE.NEW_CHAT_MESSAGE,
+        link: chatLink,
+        isRead: false,
+      },
+      select: { id: true },
+    });
+
+    const contextTitle = validAttachedListing?.title ?? conv.listing.title;
+    if (!existingUnread) {
+      await createNotification(
+        {
+          userId: recipientId,
+          type: NOTIFICATION_TYPE.NEW_CHAT_MESSAGE,
+          title: `Tin nhắn mới từ ${sender?.fullName ?? "đối tác"}`,
+          message: `"${contextTitle}": ${content.slice(0, 80)}`,
+          link: chatLink,
+        },
+        tx,
+      );
+    }
+
+    return message;
+  });
+
+  return serializeMessage(created);
+}
+
+/** Đánh dấu tất cả tin nhắn từ đối tác trong cuộc trò chuyện là đã đọc. */
+export async function markConversationRead(userId: string, conversationId: string) {
+  const conv = await prisma.conversation.findUnique({
+    where: { id: conversationId },
+    select: { id: true, buyerId: true, sellerId: true },
+  });
+
+  if (!conv) {
+    throw new ChatError("NOT_FOUND", "Không tìm thấy cuộc trò chuyện.", 404);
+  }
+  if (conv.buyerId !== userId && conv.sellerId !== userId) {
+    throw new ChatError("FORBIDDEN", "Bạn không có quyền cập nhật hội thoại này.", 403);
+  }
+
+  const updated = await prisma.message.updateMany({
+    where: {
+      conversationId: conv.id,
+      senderId: { not: userId },
+      isRead: false,
+    },
+    data: { isRead: true },
+  });
+
+  return { updatedCount: updated.count };
+}

@@ -1,20 +1,18 @@
 import type { Metadata } from "next";
 import { Footer, Navbar } from "@/components/layout";
 import { AppSessionProvider } from "@/features/cart";
+import { FloatingChatWidget } from "@/features/chat/components/FloatingChatWidget";
 import { CompareBar } from "@/features/discovery/components/CompareBar";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Elade C2C | Sàn Mua Bán & Trao Đổi Thiết Bị Điện Tử - Nhóm 5",
+  title: "Elade | Chợ Mua Bán & Trao Đổi Thiết Bị Điện Tử",
   description:
-    "Nền tảng thương mại điện tử C2C cho phép mua bán và trao đổi thiết bị điện tử mới/đã qua sử dụng — Học phần Nhập môn Công nghệ phần mềm (IT3180) Nhóm 5",
+    "Nền tảng C2C mua bán và trao đổi điện thoại, laptop, máy tính bảng, tai nghe, đồng hồ thông minh và linh kiện điện tử trực tiếp.",
 };
 
 /**
- * Root Layout — Bộ khung giao diện dùng chung cho toàn bộ dự án.
- *
- * ⚠️ PHÂN VÙNG: TV4 (UI/UX Lead) sở hữu file này.
- * Các thành viên khác KHÔNG sửa file này để tránh Merge Conflict.
+ * Root Layout — Bộ khung giao diện dùng chung cho toàn bộ ứng dụng.
  */
 export default function RootLayout({
   children,
@@ -26,6 +24,7 @@ export default function RootLayout({
           <Navbar />
           <div className="flex-1">{children}</div>
           <Footer />
+          <FloatingChatWidget />
           <CompareBar />
         </AppSessionProvider>
       </body>

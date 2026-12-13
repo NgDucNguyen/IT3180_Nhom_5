@@ -88,8 +88,20 @@ export function validateListingInput(body: unknown, partial = false): Partial<Li
     if (typeof input.condition !== "string" || !isCondition(input.condition)) invalid("Tình trạng thiết bị không hợp lệ.");
     result.condition = input.condition;
   }
-  if (!partial || "categoryId" in input) result.categoryId = readString(input.categoryId, "Danh mục");
-  if (!partial || "brandId" in input) result.brandId = optionalString(input.brandId, "Thương hiệu");
+  const customCategory = optionalString(input.customCategoryName, "Danh mục mới");
+  if (customCategory !== null) {
+    result.customCategoryName = readString(customCategory, "Tên danh mục mới", 2, 60);
+  } else if (!partial || "categoryId" in input) {
+    result.categoryId = readString(input.categoryId, "Danh mục");
+  }
+
+  const customBrand = optionalString(input.customBrandName, "Thương hiệu mới");
+  if (customBrand !== null) {
+    result.customBrandName = readString(customBrand, "Tên thương hiệu mới", 2, 60);
+    result.brandId = null;
+  } else if (!partial || "brandId" in input) {
+    result.brandId = optionalString(input.brandId, "Thương hiệu");
+  }
   if (!partial || "specsJson" in input) result.specsJson = readSpecs(input.specsJson);
   if (!partial || "imagesJson" in input) result.imagesJson = readJsonInput(input.imagesJson, "imagesJson");
   if (!partial || "allowExchange" in input) {

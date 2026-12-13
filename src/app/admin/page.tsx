@@ -4,6 +4,7 @@ import { Container } from "@/components/layout";
 import { Card } from "@/components/ui";
 import { AdminDashboard } from "@/features/admin/components/AdminDashboard";
 import {
+  listAdminInProgressTransactions,
   listAdminListings,
   listAdminReports,
   listAdminUsers,
@@ -39,15 +40,13 @@ export default async function AdminPage() {
             <h1 className="mt-2 text-xl font-extrabold text-slate-900">
               Khu vực dành riêng cho Quản trị viên
             </h1>
-            <p className="mt-2 text-sm text-slate-600">
-              Tài khoản của bạn hiện có vai trò{" "}
-              <strong>{user.role === ROLES.SELLER ? "Chủ Shop" : "Người mua"}</strong>{" "}
-              nên không thể truy cập bảng điều khiển kiểm duyệt sàn.
+            <p className="mt-2 text-sm text-[#6b5e55]">
+              Tài khoản của bạn không có quyền truy cập khu vực quản trị hệ thống.
             </p>
             <div className="mt-5 flex justify-center gap-2">
               <Link
                 href="/listings"
-                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white"
+                className="rounded-xl bg-[#7c4a2d] px-4 py-2 text-xs font-bold text-white"
               >
                 Khám phá thiết bị
               </Link>
@@ -64,33 +63,25 @@ export default async function AdminPage() {
     );
   }
 
-  const [listings, reports, users] = await Promise.all([
+  const [listings, reports, users, inProgressTransactions] = await Promise.all([
     listAdminListings(),
     listAdminReports(),
     listAdminUsers(),
+    listAdminInProgressTransactions(),
   ]);
 
   return (
     <main className="py-8 sm:py-10">
       <Container>
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-violet-600">
-              Quản trị viên Hệ thống (ADMIN)
-            </p>
-            <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900">
-              Kiểm duyệt Sàn &amp; Xử lý Vi phạm
-            </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Duyệt tin đăng mới, xử lý báo cáo từ người mua, gắn huy hiệu Shop
-              Uy Tín và quản lý tài khoản trên toàn sàn.
-            </p>
-          </div>
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#222222]">
+            Kiểm duyệt &amp; Quản trị
+          </h1>
           <Link
-            href="/shops"
-            className="inline-flex items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+            href="/listings"
+            className="inline-flex items-center rounded-xl border border-[#dfd5cc] bg-white px-4 py-2 text-xs font-bold text-[#3e2723] transition hover:border-[#7c4a2d] hover:text-[#7c4a2d]"
           >
-            Xem các Shop công khai →
+            Xem trang tin đăng →
           </Link>
         </div>
 
@@ -98,6 +89,7 @@ export default async function AdminPage() {
           initialListings={listings}
           initialReports={reports}
           initialUsers={users}
+          initialInProgressTransactions={inProgressTransactions}
         />
       </Container>
     </main>

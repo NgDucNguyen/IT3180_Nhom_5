@@ -4,7 +4,9 @@ import { isValidPhoneNumber } from "./phone";
 export interface ProfileUpdate {
   fullName?: string;
   phone?: string | null;
+  city?: string;
   avatarUrl?: string | null;
+  coverUrl?: string | null;
 }
 
 function isValidAvatarUrl(value: string): boolean {
@@ -32,8 +34,8 @@ export async function readProfileUpdate(request: Request): Promise<ProfileUpdate
   }
   const input = body as Record<string, unknown>;
   const keys = Object.keys(input);
-  if (!keys.length || keys.some((key) => !["fullName", "phone", "avatarUrl"].includes(key))) {
-    throw new AuthError("VALIDATION_ERROR", "Chỉ được cập nhật họ tên, số điện thoại và ảnh đại diện.", 400);
+  if (!keys.length || keys.some((key) => !["fullName", "phone", "city", "avatarUrl", "coverUrl"].includes(key))) {
+    throw new AuthError("VALIDATION_ERROR", "Chỉ được cập nhật họ tên, số điện thoại, khu vực, ảnh đại diện và ảnh bìa.", 400);
   }
   const update: ProfileUpdate = {};
   if ("fullName" in input) {
@@ -52,6 +54,12 @@ export async function readProfileUpdate(request: Request): Promise<ProfileUpdate
     }
     update.phone = phone || null;
   }
+  if ("city" in input) {
+    if (typeof input.city !== "string" || input.city.trim().length < 2 || input.city.trim().length > 60) {
+      throw new AuthError("VALIDATION_ERROR", "Khu vực cần từ 2 đến 60 ký tự.", 400);
+    }
+    update.city = input.city.trim();
+  }
   if ("avatarUrl" in input) {
     if (input.avatarUrl !== null && typeof input.avatarUrl !== "string") {
       throw new AuthError("VALIDATION_ERROR", "URL ảnh đại diện không hợp lệ.", 400);
@@ -61,6 +69,16 @@ export async function readProfileUpdate(request: Request): Promise<ProfileUpdate
       throw new AuthError("VALIDATION_ERROR", "Ảnh đại diện cần là đường dẫn bắt đầu bằng / hoặc URL http/https, tối đa 2048 ký tự.", 400);
     }
     update.avatarUrl = avatarUrl || null;
+  }
+  if ("coverUrl" in input) {
+    if (input.coverUrl !== null && typeof input.coverUrl !== "string") {
+      throw new AuthError("VALIDATION_ERROR", "URL ảnh bìa không hợp lệ.", 400);
+    }
+    const coverUrl = typeof input.coverUrl === "string" ? input.coverUrl.trim() : "";
+    if (coverUrl && !isValidAvatarUrl(coverUrl)) {
+      throw new AuthError("VALIDATION_ERROR", "Ảnh bìa cần là đường dẫn bắt đầu bằng / hoặc URL http/https, tối đa 2048 ký tự.", 400);
+    }
+    update.coverUrl = coverUrl || null;
   }
   return update;
 }

@@ -3,6 +3,10 @@ import { AuthError } from "@/features/auth/errors";
 import { recordAdminAudit } from "@/lib/audit-log";
 import { fail, handleApiError, type ApiErrorCode } from "@/lib/api-response";
 import {
+  AUTO_MODERATION_THRESHOLDS,
+  evaluateListingContentRisk,
+} from "@/lib/auto-moderation";
+import {
   AUDIT_ACTION,
   AUDIT_TARGET_TYPE,
   LISTING_STATUS,
@@ -22,6 +26,7 @@ import {
   canTransitionListing,
 } from "@/lib/listing-state";
 import { createNotification } from "@/lib/notifications";
+import { reconcileExpiredTransactions } from "@/features/transaction/service";
 import { prisma } from "@/lib/prisma";
 
 export class AdminReportError extends Error {
@@ -43,59 +48,98 @@ export function adminErrorResponse(error: unknown) {
   return response;
 }
 
-/** Tạo báo cáo vi phạm cho 1 tin đăng (User đã đăng nhập). */
+/** Tạo báo cáo vi phạm cho 1 tin đăng (User đã đăng nhập).
+ *  Lớp 2 hậu kiểm tự động: nếu tin ACTIVE nhận >= 3 báo cáo PENDING độc lập,
+ *  hệ thống tự động chuyển tin về PENDING để Admin kiểm tra và thông báo cho chủ tin.
+ */
 export async function createListingReport(
   reporterId: string,
   input: { listingId: string; reason: string; description: string | null },
 ) {
-  const listing = await prisma.listing.findUnique({
-    where: { id: input.listingId },
-    select: { id: true, sellerId: true },
-  });
-  if (!listing) {
-    throw new AdminReportError("NOT_FOUND", "Tin đăng không tồn tại.", 404);
-  }
-  if (listing.sellerId === reporterId) {
-    throw new AdminReportError(
-      "FORBIDDEN",
-      "Bạn không thể tự báo cáo tin đăng của chính mình.",
-      403,
-    );
-  }
+  return prisma.$transaction(async (tx) => {
+    const listing = await tx.listing.findUnique({
+      where: { id: input.listingId },
+      select: { id: true, title: true, sellerId: true, status: true },
+    });
+    if (!listing) {
+      throw new AdminReportError("NOT_FOUND", "Tin đăng không tồn tại.", 404);
+    }
+    if (listing.sellerId === reporterId) {
+      throw new AdminReportError(
+        "FORBIDDEN",
+        "Bạn không thể tự báo cáo tin đăng của chính mình.",
+        403,
+      );
+    }
 
-  // BUG-F08-01: Chặn gửi trùng báo cáo khi đã có báo cáo PENDING của cùng user trên cùng tin
-  const existingPendingReport = await prisma.report.findFirst({
-    where: {
-      reporterId,
-      listingId: input.listingId,
-      status: REPORT_STATUS.PENDING,
-    },
-    select: { id: true },
-  });
-  if (existingPendingReport) {
-    throw new AdminReportError(
-      "CONFLICT",
-      "Bạn đã gửi báo cáo cho tin đăng này và báo cáo đang chờ xử lý.",
-      409,
-    );
-  }
+    // BUG-F08-01: Chặn gửi trùng báo cáo khi đã có báo cáo PENDING của cùng user trên cùng tin
+    const existingPendingReport = await tx.report.findFirst({
+      where: {
+        reporterId,
+        listingId: input.listingId,
+        status: REPORT_STATUS.PENDING,
+      },
+      select: { id: true },
+    });
+    if (existingPendingReport) {
+      throw new AdminReportError(
+        "CONFLICT",
+        "Bạn đã gửi báo cáo cho tin đăng này và báo cáo đang chờ xử lý.",
+        409,
+      );
+    }
 
-  return prisma.report.create({
-    data: {
-      reporterId,
-      listingId: input.listingId,
-      reason: input.reason,
-      description: input.description,
-      status: REPORT_STATUS.PENDING,
-    },
-    select: {
-      id: true,
-      reason: true,
-      description: true,
-      status: true,
-      createdAt: true,
-      listingId: true,
-    },
+    const createdReport = await tx.report.create({
+      data: {
+        reporterId,
+        listingId: input.listingId,
+        reason: input.reason,
+        description: input.description,
+        status: REPORT_STATUS.PENDING,
+      },
+      select: {
+        id: true,
+        reason: true,
+        description: true,
+        status: true,
+        createdAt: true,
+        listingId: true,
+      },
+    });
+
+    let listingAutoHeld = false;
+    if (listing.status === LISTING_STATUS.ACTIVE) {
+      const pendingReportCount = await tx.report.count({
+        where: {
+          listingId: input.listingId,
+          status: REPORT_STATUS.PENDING,
+        },
+      });
+      if (pendingReportCount >= AUTO_MODERATION_THRESHOLDS.COMMUNITY_REPORT_HOLD_COUNT) {
+        assertListingTransition(LISTING_STATUS.ACTIVE, LISTING_STATUS.PENDING);
+        await tx.listing.update({
+          where: { id: listing.id },
+          data: { status: LISTING_STATUS.PENDING },
+          select: { id: true },
+        });
+        await createNotification(
+          {
+            userId: listing.sellerId,
+            type: NOTIFICATION_TYPE.REPORT_RESOLVED,
+            title: "Tin đăng tạm chuyển về chờ kiểm tra",
+            message: `Tin "${listing.title}" đã nhận ${pendingReportCount} báo cáo từ cộng đồng nên hệ thống tạm chuyển về hàng chờ quản trị viên kiểm tra.`,
+            link: "/seller/listings",
+          },
+          tx,
+        );
+        listingAutoHeld = true;
+      }
+    }
+
+    return {
+      ...createdReport,
+      listingAutoHeld,
+    };
   });
 }
 
@@ -148,33 +192,101 @@ export async function parseCreateReportInput(request: Request) {
   return { listingId, reason, description };
 }
 
-/** Danh sách tin đăng cho Admin kiểm duyệt. */
+/** Danh sách tin đăng cho Admin kiểm duyệt (kèm phân tích điểm rủi ro cho tin PENDING). */
 export async function listAdminListings(status?: ListingStatus) {
-  return prisma.listing.findMany({
-    where: status ? { status } : {},
-    orderBy: [{ status: "asc" }, { createdAt: "desc" }],
-    take: 100,
-    select: {
-      id: true,
-      title: true,
-      price: true,
-      condition: true,
-      status: true,
-      allowExchange: true,
-      createdAt: true,
-      category: { select: { id: true, name: true } },
-      brand: { select: { id: true, name: true } },
-      seller: {
-        select: {
-          id: true,
-          fullName: true,
-          email: true,
-          shop: {
-            select: { id: true, name: true, slug: true, isVerified: true },
+  const [rows, categoryAverages] = await Promise.all([
+    prisma.listing.findMany({
+      where: status ? { status } : {},
+      orderBy: [{ status: "asc" }, { createdAt: "desc" }],
+      take: 100,
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        imagesJson: true,
+        price: true,
+        condition: true,
+        status: true,
+        allowExchange: true,
+        createdAt: true,
+        categoryId: true,
+        category: { select: { id: true, name: true } },
+        brand: { select: { id: true, name: true } },
+        seller: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            createdAt: true,
+            shop: {
+              select: { id: true, name: true, slug: true, isVerified: true },
+            },
+          },
+        },
+        _count: {
+          select: {
+            reports: { where: { status: REPORT_STATUS.PENDING } },
           },
         },
       },
-    },
+    }),
+    prisma.listing.groupBy({
+      by: ["categoryId"],
+      where: {
+        status: { in: [LISTING_STATUS.ACTIVE, LISTING_STATUS.SOLD, LISTING_STATUS.EXCHANGED] },
+      },
+      _avg: { price: true },
+      _count: { id: true },
+    }),
+  ]);
+
+  const avgByCategory = new Map(
+    categoryAverages.map((entry) => [
+      entry.categoryId,
+      { avg: entry._avg.price, count: entry._count.id },
+    ]),
+  );
+
+  return rows.map((row) => {
+    const catStats = avgByCategory.get(row.categoryId);
+    const contentRisk = evaluateListingContentRisk({
+      title: row.title,
+      description: row.description,
+      price: row.price,
+      imagesJson: row.imagesJson,
+      categoryAvgPrice: catStats?.avg ?? null,
+      categorySampleCount: catStats?.count ?? 0,
+    });
+
+    const reasons = [...contentRisk.reasons];
+    let riskScore = contentRisk.riskScore;
+    if (row._count.reports > 0) {
+      riskScore = Math.min(100, riskScore + row._count.reports * 25);
+      reasons.unshift(`Đang có ${row._count.reports} báo cáo chờ xử lý`);
+    }
+
+    return {
+      id: row.id,
+      title: row.title,
+      price: row.price,
+      condition: row.condition,
+      status: row.status,
+      allowExchange: row.allowExchange,
+      createdAt: row.createdAt,
+      category: row.category,
+      brand: row.brand,
+      seller: {
+        id: row.seller.id,
+        fullName: row.seller.fullName,
+        email: row.seller.email,
+        shop: row.seller.shop,
+      },
+      moderation: {
+        riskScore,
+        reasons,
+        pendingReports: row._count.reports,
+      },
+    };
   });
 }
 
@@ -560,8 +672,32 @@ export async function setShopVerifiedByAdmin(
   });
 }
 
+/** Danh sách giao dịch đang xử lý để Admin theo dõi và can thiệp nếu bị treo/tranh chấp. */
+export async function listAdminInProgressTransactions() {
+  await reconcileExpiredTransactions();
+  return prisma.transaction.findMany({
+    where: { status: TRANSACTION_STATUS.IN_PROGRESS },
+    orderBy: { createdAt: "asc" },
+    take: 50,
+    select: {
+      id: true,
+      type: true,
+      status: true,
+      buyerConfirmed: true,
+      sellerConfirmed: true,
+      firstConfirmedAt: true,
+      createdAt: true,
+      listing: { select: { id: true, title: true, price: true } },
+      secondaryListing: { select: { id: true, title: true } },
+      buyer: { select: { id: true, fullName: true, email: true } },
+      seller: { select: { id: true, fullName: true, email: true } },
+    },
+  });
+}
+
 /** Thống kê tổng quan toàn sàn cho Admin Dashboard (UC-F08-05). */
 export async function getAdminStats() {
+  await reconcileExpiredTransactions();
   const [
     listingGroups,
     transactionGroups,

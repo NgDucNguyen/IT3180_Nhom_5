@@ -3,6 +3,17 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import {
+  AlertTriangleIcon,
+  BanknoteIcon,
+  CheckIcon,
+  CloseXIcon,
+  ExchangeSwapIcon,
+  LightbulbIcon,
+  SettingsGearIcon,
+  SparklesIcon,
+  StorefrontIcon,
+} from "@/components/ui/Icons";
 import { PriceText } from "@/components/ui/PriceText";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import {
@@ -28,6 +39,7 @@ export interface CompareClientListing {
   categoryName: string;
   categorySlug: string;
   brandName: string;
+  sellerId: string;
   sellerName: string;
   shopName: string | null;
   shopSlug: string | null;
@@ -123,10 +135,13 @@ export function ComparePageClient({
       return (
         <div
           role="status"
-          className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900"
+          className="flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900"
         >
-          ⚠️ Đã bỏ qua {skippedCount} tin đăng không tồn tại hoặc không còn ở
-          trạng thái ACTIVE.
+          <AlertTriangleIcon className="h-4 w-4 shrink-0" />
+          <span>
+            Đã bỏ qua {skippedCount} tin đăng không tồn tại hoặc không còn ở
+            trạng thái ACTIVE.
+          </span>
         </div>
       );
     }
@@ -187,13 +202,16 @@ export function ComparePageClient({
       </div>
 
       {listings.length === 1 && (
-        <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-xs font-medium text-indigo-900">
-          💡 Bạn mới chọn <strong>1 thiết bị</strong>. Hãy chọn thêm 1–2 thiết bị
-          nữa từ trang{" "}
-          <Link href="/listings" className="font-bold underline">
-            Khám phá
-          </Link>{" "}
-          hoặc danh sách gợi ý bên dưới để so sánh sự khác biệt về cấu hình.
+        <div className="flex items-start gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-xs font-medium text-indigo-900">
+          <LightbulbIcon className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+          <span>
+            Bạn mới chọn <strong>1 thiết bị</strong>. Hãy chọn thêm 1–2 thiết bị
+            nữa từ trang{" "}
+            <Link href="/listings" className="font-bold underline">
+              Khám phá
+            </Link>{" "}
+            hoặc danh sách gợi ý bên dưới để so sánh sự khác biệt về cấu hình.
+          </span>
         </div>
       )}
 
@@ -229,7 +247,7 @@ export function ComparePageClient({
                         aria-label={`Bỏ ${item.title} khỏi bảng so sánh`}
                         className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-900/75 text-xs font-bold text-white backdrop-blur-xs transition hover:bg-rose-600"
                       >
-                        ✕
+                        <CloseXIcon className="h-3.5 w-3.5" />
                       </button>
                     </div>
 
@@ -275,7 +293,10 @@ export function ComparePageClient({
                 scope="row"
                 className="p-4 text-xs font-bold text-slate-700 sm:text-sm"
               >
-                💰 Giá niêm yết
+                <span className="inline-flex items-center gap-1.5">
+                  <BanknoteIcon className="h-4 w-4 text-[#7c4a2d]" />
+                  <span>Giá niêm yết</span>
+                </span>
               </th>
               {listings.map((item) => {
                 const isBestPrice =
@@ -304,7 +325,10 @@ export function ComparePageClient({
                 scope="row"
                 className="p-4 text-xs font-bold text-slate-700 sm:text-sm"
               >
-                ✨ Tình trạng
+                <span className="inline-flex items-center gap-1.5">
+                  <SparklesIcon className="h-4 w-4 text-amber-600" />
+                  <span>Tình trạng</span>
+                </span>
               </th>
               {listings.map((item) => (
                 <td
@@ -322,7 +346,10 @@ export function ComparePageClient({
                 scope="row"
                 className="p-4 text-xs font-bold text-slate-700 sm:text-sm"
               >
-                🔄 Hỗ trợ trao đổi
+                <span className="inline-flex items-center gap-1.5">
+                  <ExchangeSwapIcon className="h-4 w-4 text-violet-600" />
+                  <span>Hỗ trợ trao đổi</span>
+                </span>
               </th>
               {listings.map((item) => (
                 <td
@@ -332,7 +359,8 @@ export function ComparePageClient({
                   {item.allowExchange ? (
                     <div className="space-y-1">
                       <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-bold text-violet-700">
-                        ✓ Nhận trao đổi
+                        <CheckIcon className="h-3.5 w-3.5" />
+                        <span>Nhận trao đổi</span>
                       </span>
                       {item.exchangePreference && (
                         <p className="text-xs text-slate-600">
@@ -355,38 +383,30 @@ export function ComparePageClient({
                 scope="row"
                 className="p-4 text-xs font-bold text-slate-700 sm:text-sm"
               >
-                🏪 Shop / Người bán
+                <span className="inline-flex items-center gap-1.5">
+                  <StorefrontIcon className="h-4 w-4 text-[#7c4a2d]" />
+                  <span>Shop / Người bán</span>
+                </span>
               </th>
               {listings.map((item) => (
                 <td
                   key={`${item.id}-seller`}
                   className="border-l border-slate-200 p-4"
                 >
-                  {item.shopSlug && item.shopName ? (
-                    <div className="space-y-0.5">
-                      <Link
-                        href={`/shops/${item.shopSlug}`}
-                        className="inline-flex items-center gap-1 font-bold text-indigo-700 hover:underline"
+                  <Link
+                    href={`/users/${item.sellerId}`}
+                    className="inline-flex items-center gap-1 font-bold text-[#7c4a2d] hover:underline"
+                  >
+                    <span>{item.sellerName}</span>
+                    {item.shopVerified && (
+                      <span
+                        title="Thành viên đã xác minh"
+                        className="inline-flex items-center text-emerald-600"
                       >
-                        <span>{item.shopName}</span>
-                        {item.shopVerified && (
-                          <span
-                            title="Shop uy tín đã xác minh"
-                            className="text-emerald-600"
-                          >
-                            ✓
-                          </span>
-                        )}
-                      </Link>
-                      <p className="text-[11px] text-slate-500">
-                        Chủ shop: {item.sellerName}
-                      </p>
-                    </div>
-                  ) : (
-                    <span className="font-semibold text-slate-800">
-                      {item.sellerName}
-                    </span>
-                  )}
+                        <CheckIcon className="h-3.5 w-3.5" />
+                      </span>
+                    )}
+                  </Link>
                 </td>
               ))}
             </tr>
@@ -397,7 +417,10 @@ export function ComparePageClient({
                 colSpan={listings.length + 1}
                 className="px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider"
               >
-                ⚙️ Bảng so sánh thông số kỹ thuật (specsJson)
+                <span className="inline-flex items-center gap-2">
+                  <SettingsGearIcon className="h-4 w-4 text-amber-300" />
+                  <span>Bảng so sánh thông số kỹ thuật (specsJson)</span>
+                </span>
               </th>
             </tr>
 
@@ -446,7 +469,7 @@ export function ComparePageClient({
                             : "text-slate-700"
                       }`}
                     >
-                      {val ?? "—"}
+                      {val ?? "-"}
                     </td>
                   ))}
                 </tr>

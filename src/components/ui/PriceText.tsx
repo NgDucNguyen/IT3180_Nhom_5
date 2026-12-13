@@ -16,8 +16,7 @@ export interface PriceTextProps {
 }
 
 /**
- * Component hiển thị giá tiền VNĐ thống nhất toàn sàn.
- * Chủ sở hữu: TV4 (UI/UX Lead).
+ * Component hiển thị giá tiền VNĐ đỏ đậm (#D0021B) nổi bật chuẩn sàn C2C.
  */
 export function PriceText({
   amount,
@@ -25,14 +24,14 @@ export function PriceText({
   className = "",
 }: PriceTextProps) {
   const sizeStyles = {
-    sm: "text-sm font-semibold",
-    md: "text-base font-bold",
-    lg: "text-xl font-bold",
+    sm: "text-sm font-bold",
+    md: "text-base font-extrabold",
+    lg: "text-xl font-extrabold",
     xl: "text-2xl sm:text-3xl font-extrabold tracking-tight",
   }[size];
 
   return (
-    <span className={`text-indigo-600 ${sizeStyles} ${className}`.trim()}>
+    <span className={`text-[#d0021b] ${sizeStyles} ${className}`.trim()}>
       {formatPriceVnd(amount)}
     </span>
   );

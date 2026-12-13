@@ -1,4 +1,4 @@
-# SRS — Tổng quan và danh mục User Stories ElectroSwap C2C
+# SRS — Tổng quan và danh mục User Stories Elade C2C
 
 **Nhóm 5 — IT3180 · Tổng hợp: TV3 (BA Lead) · Cập nhật: 2026-12-13 · Sprint 3.**
 Bản khởi tạo do TV1 soạn; bản này đồng bộ theo 8 feature spec và code đã tích hợp.
@@ -11,16 +11,18 @@ Sàn C2C chạy local hỗ trợ đăng bán, khám phá, lưu tin quan tâm, g�
 báo cá nhân và sự kiện nghiệp vụ, bộ lọc giao dịch, Admin Dashboard và Audit Log.
 Ảnh tin đăng lưu ở `public/uploads/listings/`, tham chiếu qua `imagesJson`.
 Tiền/giao nhận được hai bên thỏa thuận bên ngoài; không có thanh toán trực tuyến,
-vận chuyển, ký quỹ, chat, rating, đấu giá, AI gợi ý, CI/CD hoặc triển khai cloud.
+vận chuyển, ký quỹ, đấu giá, AI gợi ý, CI/CD hoặc triển khai cloud. Main Elade v2
+đã có Chat 1-1, đánh giá sao và hồ sơ công khai, thuộc TV4; schema hiện có 15 model.
 
 Nguồn chính: [constitution](../../.specify/memory/constitution.md),
-[AGENTS](../../AGENTS.md), [phân công Sprint 3](../../SPRINT-3-ASSIGNMENT.md),
-8 spec trong `specs/001-auth` đến `specs/008-admin-report` và route/service thật.
+[AGENTS](../../AGENTS.md), [phân công Sprint 3](https://github.com/NgDucNguyen/IT3180_Nhom_5/blob/81a3687/SPRINT-3-ASSIGNMENT.md),
+8 spec trong `docs/specs/001-auth` đến `docs/specs/008-admin-report` và route/service thật.
 `to_complete_docs_sprint3.pdf` (phần TV3 trang 2, 4) và diagram-standards do người
 dùng gửi là checklist đối chiếu; mã và số liệu lấy từ spec/code hiện hành.
 
-TV3 tổng hợp US và sơ đồ UC tại file này; 12 ca UI trước Sprint 3 nằm trong README
-feature listing, kiểm chứng gallery Sprint 3 nằm trong tasks T012–T015.
+TV3 tổng hợp US và sơ đồ UC tại file này. Các ca UI trước đây được ghi là lịch sử
+trong tasks T010/T015; README/script browser cũ đã bị main dọn bỏ. Danh mục 39 UC/
+46 US bên dưới thuộc bộ spec F01–F08, không phải số đếm mọi chức năng Elade v2.
 Không sửa các file tổng hợp UML của TV2 hoặc tài liệu kiểm thử của TV8.
 
 ## 2. Actor và phân quyền
@@ -29,12 +31,14 @@ Không sửa các file tổng hợp UML của TV2 hoặc tài liệu kiểm th�
 |---|---|---|
 | Khách vãng lai | Chưa có phiên, không phải role DB | Đọc tin/cửa hàng công khai, đăng ký/đăng nhập |
 | Người dùng đã đăng nhập (abstract) | User ACTIVE, phiên JWT hợp lệ | Hồ sơ và chức năng theo role/ownership |
-| Người mua | USER | Gửi yêu cầu mua, lưu tin, mở Shop |
-| Người bán | SELLER | Đăng tin, quản lý tin/Shop của mình; tham gia mua/đổi theo điều kiện nghiệp vụ |
+| Người mua | USER hoặc SELLER tương thích cũ | Gửi yêu cầu mua, lưu tin tại /saved, chat và đánh giá sau giao dịch |
+| Người bán | USER hoặc SELLER tương thích cũ | Đăng tin/upload và quản lý tin của mình; không cần nâng cấp Shop |
 | Quản trị viên | ADMIN | Kiểm duyệt, xử lý báo cáo, quản trị danh mục, tài khoản và xác minh Shop |
 
-Một tài khoản có một giá trị role tại một thời điểm; USER nâng cấp Shop thành
-SELLER. Kế thừa actor là kế thừa khả năng nghiệp vụ, không phải kế thừa bảng User.
+Hai nhóm quyền hiện hành là thành viên USER (giữ tương thích SELLER) và ADMIN.
+Người mua/Người bán là vai trò nghiệp vụ của cùng một thành viên. API Shop cũ
+còn tương thích nhưng không phải bước bắt buộc để đăng tin. Kế thừa actor biểu
+diễn khả năng nghiệp vụ, không phải kế thừa bảng User.
 LOCKED là trạng thái tài khoản, không phải actor hay role mới.
 
 ### Hình 2.0 — Kế thừa actor dùng chung cho bốn sơ đồ UC
@@ -71,7 +75,7 @@ classDiagram
 ```
 
 Visitor = Người truy cập; Member = Người dùng đã đăng nhập; MarketMember = Người
-tham gia mua/bán. Buyer/Seller/Admin tương ứng USER/SELLER/ADMIN. Mermaid flowchart
+tham gia mua/bán. Buyer và Seller cùng ứng với USER/SELLER theo ngữ cảnh, Admin ứng với ADMIN. Mermaid flowchart
 không có đầu tam giác rỗng UML cho actor nên quan hệ kế thừa được thể hiện riêng
 bằng classDiagram này, không dùng đường association để giả kế thừa trong sơ đồ UC.
 
@@ -84,9 +88,9 @@ flowchart LR
     Market["Người tham gia mua/bán (abstract)"]
     Seller["Người bán"]
     Admin["Quản trị viên"]
-    subgraph System["uc ElectroSwap C2C — Tổng quan"]
+    subgraph System["uc Elade C2C — Tổng quan"]
         Browse(["Khám phá và xem thiết bị"])
-        Store(["Xem cửa hàng công khai"])
+        Store(["Xem Shop qua API tương thích"])
         Profile(["Xem hồ sơ cá nhân"])
         Password(["UC-F01-05: Đổi mật khẩu"])
         Cart(["Quản lý tin quan tâm"])
@@ -141,17 +145,17 @@ Trong UC-F04-06, Visitor được xem Lightbox; chỉ Member có chuông thông 
 Các UC nền tảng F02-03/05 và kiểm thử E2E F08-06 được truy vết ở mục 6, không gán
 hệ thống/DB thành actor hay xem kiểm thử nội bộ là chức năng người dùng trên web.
 
-### Hình 2.2 — Use Case Tài khoản và Cửa hàng
+### Hình 2.2 — Use Case Tài khoản và API Shop tương thích
 
 ```mermaid
 flowchart LR
     Guest["Khách vãng lai"]
     Visitor["Người truy cập (abstract)"]
     Member["Người dùng đăng nhập (abstract)"]
-    Buyer["Người mua USER"]
-    Seller["Người bán SELLER"]
+    Buyer["Thành viên ở vai trò người mua"]
+    Seller["Thành viên ở vai trò người bán"]
     Admin["Quản trị viên"]
-    subgraph System["uc ElectroSwap C2C — Auth và Shop"]
+    subgraph System["uc Elade C2C — Auth và Shop"]
         Register(["Đăng ký tài khoản"])
         Login(["Đăng nhập"])
         Logout(["Đăng xuất"])
@@ -180,7 +184,8 @@ flowchart LR
     Admin --> Verify
 ```
 
-Mở Shop luôn tạo Shop và nâng role trong cùng transaction. Cập nhật hồ sơ mở rộng
+Các UC Shop mô tả API tương thích còn tồn tại; main đã gỡ UI Shop và điều kiện
+nâng cấp trước khi đăng bán. API mở Shop tạo Shop và nâng role trong transaction. Cập nhật hồ sơ mở rộng
 việc xem hồ sơ tại điểm người dùng chọn lưu, không bắt buộc mỗi lần xem. Đổi
 mật khẩu kiểm tra mật khẩu cũ, xóa phiên thành công và yêu cầu đăng nhập lại;
 hợp đồng chi tiết tại UC-F01-05 của TV1.
@@ -193,7 +198,7 @@ flowchart LR
     Member["Người tham gia mua/bán (abstract)"]
     Seller["Người bán, chủ tin"]
     Admin["Quản trị viên"]
-    subgraph System["uc ElectroSwap C2C — Catalog, Listing, Discovery, Cart"]
+    subgraph System["uc Elade C2C — Catalog, Listing, Discovery, Cart"]
         Categories(["Tra cứu danh mục và thương hiệu"])
         Search(["Tìm và lọc thiết bị"])
         Detail(["Xem chi tiết thiết bị"])
@@ -248,7 +253,7 @@ flowchart LR
     Authenticated["Người dùng đăng nhập (abstract)"]
     Seller["Người bán hoặc bên nhận đề nghị"]
     Admin["Quản trị viên"]
-    subgraph System["uc ElectroSwap C2C — Purchase, Exchange, Transaction, Admin"]
+    subgraph System["uc Elade C2C — Purchase, Exchange, Transaction, Admin"]
         Buy(["Gửi yêu cầu mua"])
         ViewBuy(["Xem yêu cầu mua của tôi"])
         CancelBuy(["Hủy yêu cầu mua PENDING"])
@@ -268,6 +273,8 @@ flowchart LR
         Resolve(["Xử lý báo cáo vi phạm"])
         Remove(["Gỡ tin bị báo cáo"])
         Accounts(["Khóa hoặc mở tài khoản"])
+        Chat(["Chat 1-1 theo tin đăng (main Elade v2)"])
+        Rating(["Đánh giá đối tác sau giao dịch (main Elade v2)"])
         Notifications(["UC-F05-04: Xem và đánh dấu đã đọc thông báo"])
         Bell(["UC-F04-06: Chuông thông báo Navbar"])
         DealHistory(["UC-F06-04: Lọc lịch sử và nhận thông báo giao dịch"])
@@ -286,6 +293,8 @@ flowchart LR
     Member --> Confirm
     Member --> CancelDeal
     Member --> Report
+    Member --> Chat
+    Member --> Rating
     Member --> DealHistory
     Member --> OfferNotice
     Authenticated --> Notifications
@@ -304,7 +313,8 @@ Gửi, xem, hủy và xác nhận là các mục tiêu riêng, không gộp thà
 điều kiện khác nhau. Bắt buộc khóa tin khi chấp nhận; chỉ gỡ tin khi tùy chọn và
 state cho phép. Thông báo được phát bởi hành động nghiệp vụ trong cùng DB
 transaction qua helper F02-05; Audit Log được ghi cùng thay đổi kiểm duyệt.
-F08-05 gồm cả Dashboard và Audit Log; F08-06 là bộ E2E, không phải mã riêng
+Chat và Review đã có trên main, chưa được cấp UC-Fxx trong bộ spec Sprint 3;
+chỉ mô tả mục tiêu thực tế, không tự tạo mã của owner khác. F08-05 gồm cả Dashboard và Audit Log; F08-06 là bộ E2E, không phải mã riêng
 cho Audit Log như bản mô tả cũ trong PDF. Phân quyền/ngoại lệ xem spec F05–F08.
 
 ## 3. Glossary và quy tắc nghiệp vụ chung
@@ -330,13 +340,13 @@ cho Audit Log như bản mô tả cũ trong PDF. Phân quyền/ngoại lệ xem 
 | AC / TC | Tiêu chí chấp nhận / kịch bản kiểm thử; it.each có thể tạo nhiều biến thể của một TC |
 
 1. Chỉ Listing ACTIVE nhận yêu cầu mua/đổi mới; không tự gửi trên tin mình, không gửi trùng PENDING.
-2. Tin tạo mới PENDING. Sửa ACTIVE/HIDDEN có đổi nội dung hoặc lưu REJECTED phải duyệt lại.
+2. Tin mới chạy evaluateListingAutoModeration: AUTO_APPROVED tạo ACTIVE và thông báo, MANUAL_REVIEW tạo PENDING. Sửa ACTIVE/HIDDEN có đổi nội dung hoặc lưu REJECTED phải duyệt lại.
 3. Lưu không đổi ACTIVE/HIDDEN giữ status/updatedAt; không tự bỏ ẩn PENDING.
 4. Khóa một/hai listing cùng transaction khi chấp nhận; tối đa một giao dịch hiệu lực mỗi tin.
 5. Hoàn tất cần cả hai xác nhận; PURCHASE → SOLD, EXCHANGE → hai tin EXCHANGED; hủy mở khóa ACTIVE.
 6. IN_TRANSACTION/SOLD/EXCHANGED không cho sửa; SOLD/EXCHANGED không có cạnh trạng thái ra.
 7. Tiền VND là số nguyên; auth dùng JWT httpOnly; role/status không lấy từ đăng ký client.
-8. Schema hiện có 12 model, gồm Shop, CartItem, Notification và AdminAuditLog; imagesJson/specsJson là String JSON, không có ListingImage.
+8. Schema hiện có 15 model, thêm Conversation, Message và Review bên cạnh Shop, CartItem, Notification và AdminAuditLog; imagesJson/specsJson là String JSON, không có ListingImage.
 9. Upload kiểm tra MIME lẫn magic bytes JPEG/PNG/WebP; server sinh UUID, không dùng tên file client. Gallery mới/đổi chỉ nhận đường dẫn local hợp lệ, tối đa 5 ảnh; ảnh cũ không đổi được giữ lại.
 10. Thông báo nghiệp vụ và Audit Log dùng transaction của hành động gốc để cùng commit/rollback; người dùng không được đọc/đánh dấu thông báo của tài khoản khác.
 
@@ -350,92 +360,93 @@ owner khác. Có 46 US, 120 AC và 172 TC canonical ở 8 feature. Bốn US Shop
 
 | Mã US | Nhu cầu người dùng | Tiêu chí chấp nhận gốc |
 |---|---|---|
-| US-F01-01-01 | Là **Guest**, tôi muốn đăng ký tài khoản bằng email và mật khẩu để có thể đăng tin và tham gia giao dịch trên sàn. | `AC-F01-01-01-01`, `AC-F01-01-01-02`, `AC-F01-01-01-03` — [Spec](../../specs/001-auth/spec.md) |
-| US-F01-02-01 | Là **Guest**, tôi muốn đăng nhập vào tài khoản đã tạo để truy cập các chức năng cá nhân. | `AC-F01-02-01-01`, `AC-F01-02-01-02`, `AC-F01-02-01-03` — [Spec](../../specs/001-auth/spec.md) |
-| US-F01-03-01 | Là **Registered User**, tôi muốn đăng xuất để kết thúc phiên làm việc trên trình duyệt. | `AC-F01-03-01-01`, `AC-F01-03-01-02` — [Spec](../../specs/001-auth/spec.md) |
-| US-F01-04-01 | Là **Registered User / Admin**, tôi muốn hệ thống nhận diện đúng tài khoản đang đăng nhập và chặn truy cập trái phép phía server. | `AC-F01-04-01-01`, `AC-F01-04-01-02`, `AC-F01-04-01-03` — [Spec](../../specs/001-auth/spec.md) |
-| US-F01-04-02 | Là **Registered User**, tôi muốn cập nhật họ tên (`fullName`), số điện thoại (`phone`) và ảnh đại diện (`avatarUrl`) tại `/profile` để giữ thông tin liên hệ chính xác. | `AC-F01-04-02-01`, `AC-F01-04-02-02` — [Spec](../../specs/001-auth/spec.md) |
-| US-F01-05-01 | Là người dùng đã đăng nhập, tôi muốn đổi mật khẩu của mình sau khi xác nhận mật khẩu hiện tại để bảo vệ tài khoản. | `AC-F01-05-01-01`, `AC-F01-05-01-02`, `AC-F01-05-01-03`, `AC-F01-05-01-04`, `AC-F01-05-01-05` — [Spec](../../specs/001-auth/spec.md) |
+| US-F01-01-01 | Là **Guest**, tôi muốn đăng ký tài khoản bằng email và mật khẩu để có thể đăng tin và tham gia giao dịch trên sàn. | `AC-F01-01-01-01`, `AC-F01-01-01-02`, `AC-F01-01-01-03` — [Spec](../specs/001-auth/spec.md) |
+| US-F01-02-01 | Là **Guest**, tôi muốn đăng nhập vào tài khoản đã tạo để truy cập các chức năng cá nhân. | `AC-F01-02-01-01`, `AC-F01-02-01-02`, `AC-F01-02-01-03` — [Spec](../specs/001-auth/spec.md) |
+| US-F01-03-01 | Là **Registered User**, tôi muốn đăng xuất để kết thúc phiên làm việc trên trình duyệt. | `AC-F01-03-01-01`, `AC-F01-03-01-02` — [Spec](../specs/001-auth/spec.md) |
+| US-F01-04-01 | Là **Registered User / Admin**, tôi muốn hệ thống nhận diện đúng tài khoản đang đăng nhập và chặn truy cập trái phép phía server. | `AC-F01-04-01-01`, `AC-F01-04-01-02`, `AC-F01-04-01-03` — [Spec](../specs/001-auth/spec.md) |
+| US-F01-04-02 | Là **Registered User**, tôi muốn cập nhật họ tên (`fullName`), số điện thoại (`phone`) và ảnh đại diện (`avatarUrl`) tại `/profile` để giữ thông tin liên hệ chính xác. | `AC-F01-04-02-01`, `AC-F01-04-02-02` — [Spec](../specs/001-auth/spec.md) |
+| US-F01-05-01 | Là người dùng đã đăng nhập, tôi muốn đổi mật khẩu của mình sau khi xác nhận mật khẩu hiện tại để bảo vệ tài khoản. | `AC-F01-05-01-01`, `AC-F01-05-01-02`, `AC-F01-05-01-03`, `AC-F01-05-01-04`, `AC-F01-05-01-05` — [Spec](../specs/001-auth/spec.md) |
 
 ### F02 — 6 User Stories
 
 | Mã US | Nhu cầu người dùng | Tiêu chí chấp nhận gốc |
 |---|---|---|
-| US-F02-01-01 | Là **Người dùng**, tôi muốn xem đầy đủ các danh mục thiết bị và số lượng tin đăng của từng danh mục để chọn lọc nhanh. | `AC-F02-01-01-01`, `AC-F02-01-01-02` — [Spec](../../specs/002-catalog/spec.md) |
-| US-F02-02-01 | Là **Người dùng / Module nội bộ**, tôi muốn xem danh sách thương hiệu và tra cứu chi tiết danh mục/thương hiệu theo `slug`. | `AC-F02-02-01-01`, `AC-F02-02-01-02`, `AC-F02-02-01-03` — [Spec](../../specs/002-catalog/spec.md) |
-| US-F02-03-01 | Là **Hệ thống**, tôi muốn mọi chuyển trạng thái đều đi qua state machine tập trung để ngăn sai lệch trạng thái nghiệp vụ. | `AC-F02-03-01-01`, `AC-F02-03-01-02` — [Spec](../../specs/002-catalog/spec.md) |
-| US-F02-04-01 | Là **Admin**, tôi muốn thêm mới và chỉnh sửa danh mục hoặc thương hiệu để mở rộng loại thiết bị hỗ trợ trên sàn. | `AC-F02-04-01-01`, `AC-F02-04-01-02` — [Spec](../../specs/002-catalog/spec.md) |
-| US-F02-05-01 | Là **Developer các phân hệ**, tôi muốn có sẵn bảng CSDL, hằng số và helper chạy được trong `prisma.$transaction` để ghi nhận thông báo và nhật ký kiểm duyệt nhất quán. | `AC-F02-05-01-01`, `AC-F02-05-01-02` — [Spec](../../specs/002-catalog/spec.md) |
-| US-F02-05-02 | Là **Hệ thống**, tôi muốn `getCategoryBySlug` và `getBrandBySlug` đếm tin `ACTIVE` trực tiếp ở tầng CSDL để giảm dữ liệu truyền tải và đạt mục tiêu hiệu năng WBS 2.2. | `AC-F02-05-02-01` — [Spec](../../specs/002-catalog/spec.md) |
+| US-F02-01-01 | Là **Người dùng**, tôi muốn xem đầy đủ các danh mục thiết bị và số lượng tin đăng của từng danh mục để chọn lọc nhanh. | `AC-F02-01-01-01`, `AC-F02-01-01-02` — [Spec](../specs/002-catalog/spec.md) |
+| US-F02-02-01 | Là **Người dùng / Module nội bộ**, tôi muốn xem danh sách thương hiệu và tra cứu chi tiết danh mục/thương hiệu theo `slug`. | `AC-F02-02-01-01`, `AC-F02-02-01-02`, `AC-F02-02-01-03` — [Spec](../specs/002-catalog/spec.md) |
+| US-F02-03-01 | Là **Hệ thống**, tôi muốn mọi chuyển trạng thái đều đi qua state machine tập trung để ngăn sai lệch trạng thái nghiệp vụ. | `AC-F02-03-01-01`, `AC-F02-03-01-02` — [Spec](../specs/002-catalog/spec.md) |
+| US-F02-04-01 | Là **Admin**, tôi muốn thêm mới và chỉnh sửa danh mục hoặc thương hiệu để mở rộng loại thiết bị hỗ trợ trên sàn. | `AC-F02-04-01-01`, `AC-F02-04-01-02` — [Spec](../specs/002-catalog/spec.md) |
+| US-F02-05-01 | Là **Developer các phân hệ**, tôi muốn có sẵn bảng CSDL, hằng số và helper chạy được trong `prisma.$transaction` để ghi nhận thông báo và nhật ký kiểm duyệt nhất quán. | `AC-F02-05-01-01`, `AC-F02-05-01-02` — [Spec](../specs/002-catalog/spec.md) |
+| US-F02-05-02 | Là **Hệ thống**, tôi muốn `getCategoryBySlug` và `getBrandBySlug` đếm tin `ACTIVE` trực tiếp ở tầng CSDL để giảm dữ liệu truyền tải và đạt mục tiêu hiệu năng WBS 2.2. | `AC-F02-05-02-01` — [Spec](../specs/002-catalog/spec.md) |
 
 ### F03 — 5 User Stories
 
 | Mã US | Nhu cầu người dùng | Tiêu chí chấp nhận gốc |
 |---|---|---|
-| US-F03-01-01 | Là **Người bán**, tôi muốn đăng tin bán thiết bị kèm giá, tình trạng, thông số và tùy chọn nhận trao đổi để chờ Admin duyệt hiển thị. | `AC-F03-01-01-01`, `AC-F03-01-01-02`, `AC-F03-01-01-03` — [Spec](../../specs/003-listing/spec.md) |
-| US-F03-02-01 | Là **Người bán**, tôi muốn xem, lọc theo trạng thái và phân trang tất cả tin đăng của riêng mình để tiện quản lý. | `AC-F03-02-01-01`, `AC-F03-02-01-02`, `AC-F03-02-01-03` — [Spec](../../specs/003-listing/spec.md) |
-| US-F03-03-01 | Là **Chủ tin**, tôi muốn sửa thông tin thiết bị hợp lệ và gửi duyệt lại khi cần thiết. | `AC-F03-03-01-01`, `AC-F03-03-01-02`, `AC-F03-03-01-03`, `AC-F03-03-01-04` — [Spec](../../specs/003-listing/spec.md) |
-| US-F03-04-01 | Là **Chủ tin**, tôi muốn tạm ẩn tin đang bán và bỏ ẩn lại khi sẵn sàng mà không phải tạo tin mới. | `AC-F03-04-01-01`, `AC-F03-04-01-02` — [Spec](../../specs/003-listing/spec.md) |
-| US-F03-05-01 | Là người bán, tôi muốn tải ảnh thiết bị từ máy và chọn ảnh bìa để người mua xem được tình trạng thiết bị. | `AC-F03-05-01-01`, `AC-F03-05-01-02`, `AC-F03-05-01-03`, `AC-F03-05-01-04`, `AC-F03-05-01-05` — [Spec](../../specs/003-listing/spec.md) |
+| US-F03-01-01 | Là **Người bán**, tôi muốn đăng tin bán thiết bị kèm giá, tình trạng, thông số và tùy chọn nhận trao đổi để chờ Admin duyệt hiển thị. | `AC-F03-01-01-01`, `AC-F03-01-01-02`, `AC-F03-01-01-03` — [Spec](../specs/003-listing/spec.md) |
+| US-F03-02-01 | Là **Người bán**, tôi muốn xem, lọc theo trạng thái và phân trang tất cả tin đăng của riêng mình để tiện quản lý. | `AC-F03-02-01-01`, `AC-F03-02-01-02`, `AC-F03-02-01-03` — [Spec](../specs/003-listing/spec.md) |
+| US-F03-03-01 | Là **Chủ tin**, tôi muốn sửa thông tin thiết bị hợp lệ và gửi duyệt lại khi cần thiết. | `AC-F03-03-01-01`, `AC-F03-03-01-02`, `AC-F03-03-01-03`, `AC-F03-03-01-04` — [Spec](../specs/003-listing/spec.md) |
+| US-F03-04-01 | Là **Chủ tin**, tôi muốn tạm ẩn tin đang bán và bỏ ẩn lại khi sẵn sàng mà không phải tạo tin mới. | `AC-F03-04-01-01`, `AC-F03-04-01-02` — [Spec](../specs/003-listing/spec.md) |
+| US-F03-05-01 | Là người bán, tôi muốn tải ảnh thiết bị từ máy và chọn ảnh bìa để người mua xem được tình trạng thiết bị. | `AC-F03-05-01-01`, `AC-F03-05-01-02`, `AC-F03-05-01-03`, `AC-F03-05-01-04`, `AC-F03-05-01-05` — [Spec](../specs/003-listing/spec.md) |
 
 ### F04 — 6 User Stories
 
 | Mã US | Nhu cầu người dùng | Tiêu chí chấp nhận gốc |
 |---|---|---|
-| US-F04-01-01 | Là **Người dùng**, tôi muốn xem nhanh các danh mục, tin mới đăng và tin nhận trao đổi ngay tại trang chủ. | `AC-F04-01-01-01` — [Spec](../../specs/004-discovery/spec.md) |
-| US-F04-02-01 | Là **Người mua / Người trao đổi**, tôi muốn lọc thiết bị theo từ khóa, danh mục, hãng, tình trạng, khoảng giá và tùy chọn trao đổi để tìm đúng máy cần. | `AC-F04-02-01-01`, `AC-F04-02-01-02` — [Spec](../../specs/004-discovery/spec.md) |
-| US-F04-03-01 | Là **Người dùng**, tôi muốn xem đầy đủ hình ảnh, bảng thông số kỹ thuật, người bán và các nút mua/trao đổi/báo cáo của tin hợp lệ. | `AC-F04-03-01-01`, `AC-F04-03-01-02`, `AC-F04-03-01-03` — [Spec](../../specs/004-discovery/spec.md) |
-| US-F04-04-01 | Là **Người mua / Người trao đổi**, tôi muốn lưu các tin đăng đang quan tâm vào giỏ (`CartItem`) để dễ so sánh và quay lại xem sau. | `AC-F04-04-01-01`, `AC-F04-04-01-02` — [Spec](../../specs/004-discovery/spec.md) |
-| US-F04-05-01 | Là **Người mua / Người trao đổi**, tôi muốn chọn 2–3 thiết bị để so sánh giá, tình trạng, hỗ trợ trao đổi và toàn bộ thông số kỹ thuật (`specsJson`) cạnh nhau nhằm chọn đúng thiết bị phù hợp. | `AC-F04-05-01-01`, `AC-F04-05-01-02`, `AC-F04-05-01-03` — [Spec](../../specs/004-discovery/spec.md) |
-| US-F04-06-01 | Là **Người dùng**, tôi muốn nhận thông báo ngay trên thanh điều hướng và phóng to thư viện ảnh thiết bị trên trang chi tiết để thao tác nhanh và kiểm tra máy rõ hơn. | `AC-F04-06-01-01`, `AC-F04-06-01-02` — [Spec](../../specs/004-discovery/spec.md) |
+| US-F04-01-01 | Là **Người dùng**, tôi muốn xem nhanh các danh mục, tin mới đăng và tin nhận trao đổi ngay tại trang chủ. | `AC-F04-01-01-01` — [Spec](../specs/004-discovery/spec.md) |
+| US-F04-02-01 | Là **Người mua / Người trao đổi**, tôi muốn lọc thiết bị theo từ khóa, danh mục, hãng, tình trạng, khoảng giá và tùy chọn trao đổi để tìm đúng máy cần. | `AC-F04-02-01-01`, `AC-F04-02-01-02` — [Spec](../specs/004-discovery/spec.md) |
+| US-F04-03-01 | Là **Người dùng**, tôi muốn xem đầy đủ hình ảnh, bảng thông số kỹ thuật, người bán và các nút mua/trao đổi/báo cáo của tin hợp lệ. | `AC-F04-03-01-01`, `AC-F04-03-01-02`, `AC-F04-03-01-03` — [Spec](../specs/004-discovery/spec.md) |
+| US-F04-04-01 | Là **Người mua / Người trao đổi**, tôi muốn lưu các tin đăng đang quan tâm vào giỏ (`CartItem`) để dễ so sánh và quay lại xem sau. | `AC-F04-04-01-01`, `AC-F04-04-01-02` — [Spec](../specs/004-discovery/spec.md) |
+| US-F04-05-01 | Là **Người mua / Người trao đổi**, tôi muốn chọn 2–3 thiết bị để so sánh giá, tình trạng, hỗ trợ trao đổi và toàn bộ thông số kỹ thuật (`specsJson`) cạnh nhau nhằm chọn đúng thiết bị phù hợp. | `AC-F04-05-01-01`, `AC-F04-05-01-02`, `AC-F04-05-01-03` — [Spec](../specs/004-discovery/spec.md) |
+| US-F04-06-01 | Là **Người dùng**, tôi muốn nhận thông báo ngay trên thanh điều hướng và phóng to thư viện ảnh thiết bị trên trang chi tiết để thao tác nhanh và kiểm tra máy rõ hơn. | `AC-F04-06-01-01`, `AC-F04-06-01-02` — [Spec](../specs/004-discovery/spec.md) |
 
 ### F05 — 4 User Stories
 
 | Mã US | Nhu cầu người dùng | Tiêu chí chấp nhận gốc |
 |---|---|---|
-| US-F05-01-01 | Là **Người mua**, tôi muốn gửi yêu cầu mua thiết bị theo giá niêm yết (`0`) hoặc mức giá đề xuất kèm lời nhắn để người bán xem xét chấp nhận. | `AC-F05-01-01-01`, `AC-F05-01-01-02`, `AC-F05-01-01-03` — [Spec](../../specs/005-purchase/spec.md) |
-| US-F05-02-01 | Là **Người mua**, tôi muốn xem danh sách yêu cầu mua của mình, lọc theo trạng thái (`PENDING`/`ACCEPTED`/`REJECTED`/`CANCELLED`) và xem thông tin tin đăng đính kèm để theo dõi tiến độ. | `AC-F05-02-01-01`, `AC-F05-02-01-02` — [Spec](../../specs/005-purchase/spec.md) |
-| US-F05-03-01 | Là **Người mua**, tôi muốn hủy yêu cầu mua đang ở trạng thái `PENDING` khi thay đổi ý định trước khi người bán chấp nhận. | `AC-F05-03-01-01`, `AC-F05-03-01-02` — [Spec](../../specs/005-purchase/spec.md) |
-| US-F05-04-01 | Là người dùng đã đăng nhập, tôi muốn xem và quản lý trạng thái đã đọc của thông báo cá nhân. Khi là người bán, tôi muốn được thông báo về yêu cầu mua mới hoặc bị hủy để xử lý kịp thời. | `AC-F05-04-01-01`, `AC-F05-04-01-02`, `AC-F05-04-01-03`, `AC-F05-04-01-04`, `AC-F05-04-01-05`, `AC-F05-04-01-06`, `AC-F05-04-01-07`, `AC-F05-04-01-08` — [Spec](../../specs/005-purchase/spec.md) |
+| US-F05-01-01 | Là **Người mua**, tôi muốn gửi yêu cầu mua thiết bị theo giá niêm yết (`0`) hoặc mức giá đề xuất kèm lời nhắn để người bán xem xét chấp nhận. | `AC-F05-01-01-01`, `AC-F05-01-01-02`, `AC-F05-01-01-03` — [Spec](../specs/005-purchase/spec.md) |
+| US-F05-02-01 | Là **Người mua**, tôi muốn xem danh sách yêu cầu mua của mình, lọc theo trạng thái (`PENDING`/`ACCEPTED`/`REJECTED`/`CANCELLED`) và xem thông tin tin đăng đính kèm để theo dõi tiến độ. | `AC-F05-02-01-01`, `AC-F05-02-01-02` — [Spec](../specs/005-purchase/spec.md) |
+| US-F05-03-01 | Là **Người mua**, tôi muốn hủy yêu cầu mua đang ở trạng thái `PENDING` khi thay đổi ý định trước khi người bán chấp nhận. | `AC-F05-03-01-01`, `AC-F05-03-01-02` — [Spec](../specs/005-purchase/spec.md) |
+| US-F05-04-01 | Là người dùng đã đăng nhập, tôi muốn xem và quản lý trạng thái đã đọc của thông báo cá nhân. Khi là người bán, tôi muốn được thông báo về yêu cầu mua mới hoặc bị hủy để xử lý kịp thời. | `AC-F05-04-01-01`, `AC-F05-04-01-02`, `AC-F05-04-01-03`, `AC-F05-04-01-04`, `AC-F05-04-01-05`, `AC-F05-04-01-06`, `AC-F05-04-01-07`, `AC-F05-04-01-08` — [Spec](../specs/005-purchase/spec.md) |
 
 ### F06 — 6 User Stories
 
 | Mã US | Nhu cầu người dùng | Tiêu chí chấp nhận gốc |
 |---|---|---|
-| US-F06-01-01 | Là **Người bán**, tôi muốn chấp nhận một yêu cầu mua để khóa thiết bị cho giao dịch và tự động từ chối các yêu cầu cạnh tranh khác. | `AC-F06-01-01-01`, `AC-F06-01-01-02` — [Spec](../../specs/006-transaction/spec.md) |
-| US-F06-02-01 | Là **Người bán**, tôi muốn từ chối yêu cầu mua không phù hợp mà vẫn giữ tin đang bán bình thường. | `AC-F06-02-01-01`, `AC-F06-02-01-02` — [Spec](../../specs/006-transaction/spec.md) |
-| US-F06-03-01 | Là **Người mua / Người bán**, tôi muốn giao dịch chỉ hoàn tất khi cả hai bên đã xác nhận để đảm bảo công bằng. | `AC-F06-03-01-01`, `AC-F06-03-01-02` — [Spec](../../specs/006-transaction/spec.md) |
-| US-F06-03-02 | Là **Người mua / Người bán**, tôi muốn hủy giao dịch đang `IN_PROGRESS` khi không thống nhất được để thiết bị được mở bán lại. | `AC-F06-03-02-01`, `AC-F06-03-02-02` — [Spec](../../specs/006-transaction/spec.md) |
-| US-F06-03-03 | Là **Hai bên tham gia giao dịch trao đổi**, tôi muốn khi cả hai xác nhận hoàn tất thì cả hai thiết bị cùng chuyển sang `EXCHANGED`, và khi một bên hủy thì cả hai thiết bị cùng được mở khóa về `ACTIVE`. | `AC-F06-03-03-01`, `AC-F06-03-03-02` — [Spec](../../specs/006-transaction/spec.md) |
-| US-F06-04-01 | Là người tham gia giao dịch, tôi muốn nhận thông báo khi đối tác thực hiện thao tác và lọc danh sách để tìm giao dịch cần theo dõi. | `AC-F06-04-01-01`, `AC-F06-04-02-01`, `AC-F06-04-03-01`, `AC-F06-04-04-01` — [Spec](../../specs/006-transaction/spec.md) |
+| US-F06-01-01 | Là **Người bán**, tôi muốn chấp nhận một yêu cầu mua để khóa thiết bị cho giao dịch và tự động từ chối các yêu cầu cạnh tranh khác. | `AC-F06-01-01-01`, `AC-F06-01-01-02` — [Spec](../specs/006-transaction/spec.md) |
+| US-F06-02-01 | Là **Người bán**, tôi muốn từ chối yêu cầu mua không phù hợp mà vẫn giữ tin đang bán bình thường. | `AC-F06-02-01-01`, `AC-F06-02-01-02` — [Spec](../specs/006-transaction/spec.md) |
+| US-F06-03-01 | Là **Người mua / Người bán**, tôi muốn giao dịch chỉ hoàn tất khi cả hai bên đã xác nhận để đảm bảo công bằng. | `AC-F06-03-01-01`, `AC-F06-03-01-02` — [Spec](../specs/006-transaction/spec.md) |
+| US-F06-03-02 | Là **Người mua / Người bán**, tôi muốn hủy giao dịch đang `IN_PROGRESS` khi không thống nhất được để thiết bị được mở bán lại. | `AC-F06-03-02-01`, `AC-F06-03-02-02` — [Spec](../specs/006-transaction/spec.md) |
+| US-F06-03-03 | Là **Hai bên tham gia giao dịch trao đổi**, tôi muốn khi cả hai xác nhận hoàn tất thì cả hai thiết bị cùng chuyển sang `EXCHANGED`, và khi một bên hủy thì cả hai thiết bị cùng được mở khóa về `ACTIVE`. | `AC-F06-03-03-01`, `AC-F06-03-03-02` — [Spec](../specs/006-transaction/spec.md) |
+| US-F06-04-01 | Là người tham gia giao dịch, tôi muốn nhận thông báo khi đối tác thực hiện thao tác và lọc danh sách để tìm giao dịch cần theo dõi. | `AC-F06-04-01-01`, `AC-F06-04-02-01`, `AC-F06-04-03-01`, `AC-F06-04-04-01` — [Spec](../specs/006-transaction/spec.md) |
 
 ### F07 — 7 User Stories
 
 | Mã US | Nhu cầu người dùng | Tiêu chí chấp nhận gốc |
 |---|---|---|
-| US-F07-01-01 | Là **Người đề nghị B**, tôi muốn hệ thống kiểm tra chặt chẽ tính hợp lệ của hai thiết bị và tiền bù trước khi tạo đề nghị trao đổi. | `AC-F07-01-01-01`, `AC-F07-01-01-02` — [Spec](../../specs/007-exchange/spec.md) |
-| US-F07-01-02 | Gửi và xem đề nghị qua API có xác thực | `AC-F07-01-02-01`, `AC-F07-01-02-02` — [Spec](../../specs/007-exchange/spec.md) |
-| US-F07-02-01 | Là **Người nhận A**, tôi muốn chấp nhận đề nghị trao đổi để khóa đồng thời cả hai thiết bị vào một giao dịch `EXCHANGE`. | `AC-F07-02-01-01`, `AC-F07-02-01-02` — [Spec](../../specs/007-exchange/spec.md) |
-| US-F07-02-02 | Từ chối và hủy đề nghị theo đúng quyền | `AC-F07-02-02-01` — [Spec](../../specs/007-exchange/spec.md) |
-| US-F07-04-01 | Là người tham gia trao đổi, tôi muốn nhận thông báo đúng lúc đề nghị được gửi, chấp nhận, từ chối hoặc hủy để theo dõi hành động của đối phương. | `AC-F07-04-01-01`, `AC-F07-04-01-02`, `AC-F07-04-01-03`, `AC-F07-04-01-04` — [Spec](../../specs/007-exchange/spec.md) |
-| US-F07-04-02 | Là người đã gửi đề nghị hoặc yêu cầu mua, tôi muốn được biết khi yêu cầu bị từ chối tự động và thông báo phải nhất quán với trạng thái đã lưu. | `AC-F07-04-02-01`, `AC-F07-04-02-02`, `AC-F07-04-02-03`, `AC-F07-04-02-04`, `AC-F07-04-02-05` — [Spec](../../specs/007-exchange/spec.md) |
-| US-F07-03-01 | Xem và thao tác đề nghị trao đổi | `AC-F07-03-01-01`, `AC-F07-03-01-02` — [Spec](../../specs/007-exchange/spec.md) |
+| US-F07-01-01 | Là **Người đề nghị B**, tôi muốn hệ thống kiểm tra chặt chẽ tính hợp lệ của hai thiết bị và tiền bù trước khi tạo đề nghị trao đổi. | `AC-F07-01-01-01`, `AC-F07-01-01-02` — [Spec](../specs/007-exchange/spec.md) |
+| US-F07-01-02 | Gửi và xem đề nghị qua API có xác thực | `AC-F07-01-02-01`, `AC-F07-01-02-02` — [Spec](../specs/007-exchange/spec.md) |
+| US-F07-02-01 | Là **Người nhận A**, tôi muốn chấp nhận đề nghị trao đổi để khóa đồng thời cả hai thiết bị vào một giao dịch `EXCHANGE`. | `AC-F07-02-01-01`, `AC-F07-02-01-02` — [Spec](../specs/007-exchange/spec.md) |
+| US-F07-02-02 | Từ chối và hủy đề nghị theo đúng quyền | `AC-F07-02-02-01` — [Spec](../specs/007-exchange/spec.md) |
+| US-F07-04-01 | Là người tham gia trao đổi, tôi muốn nhận thông báo đúng lúc đề nghị được gửi, chấp nhận, từ chối hoặc hủy để theo dõi hành động của đối phương. | `AC-F07-04-01-01`, `AC-F07-04-01-02`, `AC-F07-04-01-03`, `AC-F07-04-01-04` — [Spec](../specs/007-exchange/spec.md) |
+| US-F07-04-02 | Là người đã gửi đề nghị hoặc yêu cầu mua, tôi muốn được biết khi yêu cầu bị từ chối tự động và thông báo phải nhất quán với trạng thái đã lưu. | `AC-F07-04-02-01`, `AC-F07-04-02-02`, `AC-F07-04-02-03`, `AC-F07-04-02-04`, `AC-F07-04-02-05` — [Spec](../specs/007-exchange/spec.md) |
+| US-F07-03-01 | Xem và thao tác đề nghị trao đổi | `AC-F07-03-01-01`, `AC-F07-03-01-02` — [Spec](../specs/007-exchange/spec.md) |
 
 ### F08 — 6 User Stories
 
 | Mã US | Nhu cầu người dùng | Tiêu chí chấp nhận gốc |
 |---|---|---|
-| US-F08-01-01 | Là **Registered User**, tôi muốn báo cáo tin đăng có dấu hiệu lừa đảo/vi phạm kèm lý do để Admin kiểm tra và xử lý. | `AC-F08-01-01-01`, `AC-F08-01-01-02`, `AC-F08-01-01-03` — [Spec](../../specs/008-admin-report/spec.md) |
-| US-F08-02-01 | Là **Admin**, tôi muốn duyệt hoặc từ chối tin đăng `PENDING` để chỉ các tin hợp lệ mới hiển thị công khai trên sàn. | `AC-F08-02-01-01`, `AC-F08-02-01-02` — [Spec](../../specs/008-admin-report/spec.md) |
-| US-F08-03-01 | Là **Admin**, tôi muốn đánh dấu báo cáo là `RESOLVED` (kèm tùy chọn từ chối tin vi phạm ngay trong cùng giao dịch) hoặc `DISMISSED` kèm ghi chú `adminNote`. | `AC-F08-03-01-01`, `AC-F08-03-01-02` — [Spec](../../specs/008-admin-report/spec.md) |
-| US-F08-04-01 | Là **Admin**, tôi muốn khóa hoặc mở khóa tài khoản `USER` thường vi phạm để ngăn chặn hành vi xấu ngay lập tức. | `AC-F08-04-01-01`, `AC-F08-04-01-02` — [Spec](../../specs/008-admin-report/spec.md) |
-| US-F08-05-01 | Là **Admin**, tôi muốn xem số liệu thống kê theo trạng thái và nhật ký các thao tác kiểm duyệt để giám sát vận hành sàn minh bạch. | `AC-F08-05-01-01`, `AC-F08-05-01-02`, `AC-F08-05-02-01` — [Spec](../../specs/008-admin-report/spec.md) |
-| US-F08-06-01 | Là **QA / Test Lead**, tôi muốn chạy bộ kiểm thử tự động cho `E2E-01`..`E2E-04` (cả tầng tích hợp route và trình duyệt qua driver ngoài) mà không thêm package mới vào `package.json`. | `AC-F08-06-01-01` — [Spec](../../specs/008-admin-report/spec.md) |
+| US-F08-01-01 | Là **Registered User**, tôi muốn báo cáo tin đăng có dấu hiệu lừa đảo/vi phạm kèm lý do để Admin kiểm tra và xử lý. | `AC-F08-01-01-01`, `AC-F08-01-01-02`, `AC-F08-01-01-03` — [Spec](../specs/008-admin-report/spec.md) |
+| US-F08-02-01 | Là **Admin**, tôi muốn duyệt hoặc từ chối tin đăng `PENDING` để chỉ các tin hợp lệ mới hiển thị công khai trên sàn. | `AC-F08-02-01-01`, `AC-F08-02-01-02` — [Spec](../specs/008-admin-report/spec.md) |
+| US-F08-03-01 | Là **Admin**, tôi muốn đánh dấu báo cáo là `RESOLVED` (kèm tùy chọn từ chối tin vi phạm ngay trong cùng giao dịch) hoặc `DISMISSED` kèm ghi chú `adminNote`. | `AC-F08-03-01-01`, `AC-F08-03-01-02` — [Spec](../specs/008-admin-report/spec.md) |
+| US-F08-04-01 | Là **Admin**, tôi muốn khóa hoặc mở khóa tài khoản `USER` thường vi phạm để ngăn chặn hành vi xấu ngay lập tức. | `AC-F08-04-01-01`, `AC-F08-04-01-02` — [Spec](../specs/008-admin-report/spec.md) |
+| US-F08-05-01 | Là **Admin**, tôi muốn xem số liệu thống kê theo trạng thái và nhật ký các thao tác kiểm duyệt để giám sát vận hành sàn minh bạch. | `AC-F08-05-01-01`, `AC-F08-05-01-02`, `AC-F08-05-02-01` — [Spec](../specs/008-admin-report/spec.md) |
+| US-F08-06-01 | Là **QA / Test Lead**, tôi muốn chạy bộ kiểm thử tự động cho `E2E-01`..`E2E-04` (cả tầng tích hợp route và trình duyệt qua driver ngoài) mà không thêm package mới vào `package.json`. | `AC-F08-06-01-01` — [Spec](../specs/008-admin-report/spec.md) |
 
 
-## 5. Bốn User Stories Shop bổ trợ — không tính vào 46 US canonical
+## 5. Bốn User Stories API Shop tương thích — không tính vào 46 US canonical
 
-Đặc tả BA dựa trên code Shop đã có, không triển khai thêm F09 hoặc sửa spec owner khác.
+Phụ lục mô tả API Shop tương thích vẫn có trên main; các trang Shop/Upgrade cũ
+đã được gỡ và không phải điều kiện tạo tin. Không triển khai thêm F09 hoặc sửa spec owner khác.
 Nguồn kiểm chứng: [tests/shop.test.ts](../../tests/shop.test.ts),
 [service Shop](../../src/features/shop/service.ts),
 [validator Shop](../../src/features/shop/validation.ts) và các route dưới đây.
@@ -443,7 +454,7 @@ Các AC-SHP là mã tài liệu Shop; không giả định chúng đã được 
 
 ### US-SHP-01 — Nâng cấp tài khoản mở Shop
 
-Là Người mua USER, tôi muốn mở Shop để có quyền SELLER và đăng bán thiết bị.
+Là Thành viên ở vai trò người mua, tôi muốn mở Shop để có quyền SELLER và đăng bán thiết bị.
 
 - **AC-SHP-01-01:** Given USER ACTIVE chưa có Shop, When POST `/api/shop/upgrade`
   với input hợp lệ, Then trả 201, tạo Shop gắn ownerId từ phiên và đổi role SELLER
@@ -478,7 +489,7 @@ Là người truy cập, tôi muốn tìm Shop và xem các thiết bị công k
 - **AC-SHP-03-02:** Given Shop tồn tại, When GET `/api/shops/[slug]`, Then trả hồ sơ
   gian hàng và các listing ACTIVE; không lộ passwordHash hay tin ẩn/chờ duyệt.
 - **AC-SHP-03-03:** Given không tìm thấy gian hàng, When GET chi tiết, Then trả
-  404 NOT_FOUND; trang giao diện sử dụng `/shops` và `/shops/[slug]` thật.
+  404 NOT_FOUND; main đã gỡ UI `/shops` và `/shops/[slug]`, chỉ còn hợp đồng API tương thích.
 
 Nguồn: [danh sách](../../src/app/api/shops/route.ts),
 [chi tiết](../../src/app/api/shops/[slug]/route.ts), listPublicShops/getShopStorefront.
@@ -499,7 +510,7 @@ setShopVerifiedByAdmin trong service Admin (TV8).
 
 ## 6. Chỉ mục 39 Use Case và phối hợp
 
-Số đếm xác nhận từ tám spec và [ma trận truy vết](../../specs/traceability-matrix.md).
+Số đếm xác nhận từ tám spec và [ma trận truy vết](../specs/traceability-matrix.md).
 Một TC canonical có thể chạy nhiều bộ dữ liệu Vitest; 172 TC không đồng nghĩa
 172 lượt test. Các diagram Hình 2.1–2.4 là góc nhìn tổng hợp và có thể tách một
 UC thành các hành vi con; bảng sau là danh mục ID chính thức.
@@ -518,45 +529,45 @@ UC thành các hành vi con; bảng sau là danh mục ID chính thức.
 
 | Feature | Mã UC | Mục tiêu/phạm vi theo spec hiện hành | Nguồn |
 |---|---|---|---|
-| F01 | UC-F01-01 | Đăng ký tài khoản mới | [Spec](../../specs/001-auth/spec.md) |
-| F01 | UC-F01-02 | Đăng nhập hệ thống | [Spec](../../specs/001-auth/spec.md) |
-| F01 | UC-F01-03 | Đăng xuất | [Spec](../../specs/001-auth/spec.md) |
-| F01 | UC-F01-04 | Xem hồ sơ phiên hiện tại & Kiểm tra phân quyền | [Spec](../../specs/001-auth/spec.md) |
-| F01 | UC-F01-05 | Đổi mật khẩu tài khoản (Sprint 3) | [Spec](../../specs/001-auth/spec.md) |
-| F02 | UC-F02-01 | Lấy danh sách danh mục thiết bị | [Spec](../../specs/002-catalog/spec.md) |
-| F02 | UC-F02-02 | Lấy danh sách thương hiệu | [Spec](../../specs/002-catalog/spec.md) |
-| F02 | UC-F02-03 | Kiểm soát chuyển trạng thái dùng chung (State Machine) | [Spec](../../specs/002-catalog/spec.md) |
-| F02 | UC-F02-04 | Quản trị danh mục & thương hiệu (Admin — Sprint 2) | [Spec](../../specs/002-catalog/spec.md) |
-| F02 | UC-F02-05 | Nền tảng Thông báo, Nhật ký kiểm duyệt & Tối ưu truy vấn Catalog (Sprint 3) | [Spec](../../specs/002-catalog/spec.md) |
-| F03 | UC-F03-01 | Tạo tin đăng mới | [Spec](../../specs/003-listing/spec.md) |
-| F03 | UC-F03-02 | Xem danh sách tin đăng của tôi | [Spec](../../specs/003-listing/spec.md) |
-| F03 | UC-F03-03 | Chỉnh sửa tin đăng | [Spec](../../specs/003-listing/spec.md) |
-| F03 | UC-F03-04 | Ẩn / Bỏ ẩn tin đăng | [Spec](../../specs/003-listing/spec.md) |
-| F03 | UC-F03-05 | Upload ảnh trực tiếp và quản lý gallery tin đăng | [Spec](../../specs/003-listing/spec.md) |
-| F04 | UC-F04-01 | Khám phá Trang chủ | [Spec](../../specs/004-discovery/spec.md) |
-| F04 | UC-F04-02 | Tìm kiếm và Lọc đa tiêu chí | [Spec](../../specs/004-discovery/spec.md) |
-| F04 | UC-F04-03 | Xem chi tiết thiết bị & Bảng thông số kỹ thuật | [Spec](../../specs/004-discovery/spec.md) |
-| F04 | UC-F04-04 | Lưu tin vào Giỏ / Danh sách quan tâm (CartItem) | [Spec](../../specs/004-discovery/spec.md) |
-| F04 | UC-F04-05 | So sánh cấu hình thiết bị (specsJson) | [Spec](../../specs/004-discovery/spec.md) |
-| F04 | UC-F04-06 | Chuông thông báo trên Navbar & Lightbox thư viện ảnh | [Spec](../../specs/004-discovery/spec.md) |
-| F05 | UC-F05-01 | Gửi yêu cầu mua thiết bị | [Spec](../../specs/005-purchase/spec.md) |
-| F05 | UC-F05-02 | Xem & Lọc danh sách yêu cầu mua của tôi | [Spec](../../specs/005-purchase/spec.md) |
-| F05 | UC-F05-03 | Hủy yêu cầu mua đang chờ xử lý | [Spec](../../specs/005-purchase/spec.md) |
-| F05 | UC-F05-04 | Quản lý thông báo cá nhân và thông báo yêu cầu mua | [Spec](../../specs/005-purchase/spec.md) |
-| F06 | UC-F06-01 | Chấp nhận yêu cầu mua (Chống Double-Booking) | [Spec](../../specs/006-transaction/spec.md) |
-| F06 | UC-F06-02 | Từ chối yêu cầu mua | [Spec](../../specs/006-transaction/spec.md) |
-| F06 | UC-F06-03 | Xác nhận hoàn tất & Hủy giao dịch | [Spec](../../specs/006-transaction/spec.md) |
-| F06 | UC-F06-04 | Thông báo trạng thái giao dịch & Lọc lịch sử | [Spec](../../specs/006-transaction/spec.md) |
-| F07 | UC-F07-01 | Kiểm tra điều kiện & Gửi đề nghị trao đổi | [Spec](../../specs/007-exchange/spec.md) |
-| F07 | UC-F07-02 | Chấp nhận, Từ chối & Hủy đề nghị trao đổi | [Spec](../../specs/007-exchange/spec.md) |
-| F07 | UC-F07-04 | Thông báo tự động trong vòng đời đề nghị trao đổi | [Spec](../../specs/007-exchange/spec.md) |
-| F07 | UC-F07-03 | Quản lý đề nghị trên giao diện | [Spec](../../specs/007-exchange/spec.md) |
-| F08 | UC-F08-01 | Báo cáo tin đăng vi phạm | [Spec](../../specs/008-admin-report/spec.md) |
-| F08 | UC-F08-02 | Admin duyệt / từ chối tin đăng chờ duyệt | [Spec](../../specs/008-admin-report/spec.md) |
-| F08 | UC-F08-03 | Admin xử lý báo cáo vi phạm | [Spec](../../specs/008-admin-report/spec.md) |
-| F08 | UC-F08-04 | Admin khóa / mở khóa tài khoản người dùng | [Spec](../../specs/008-admin-report/spec.md) |
-| F08 | UC-F08-05 | Thống kê tổng quan & Nhật ký kiểm duyệt Admin | [Spec](../../specs/008-admin-report/spec.md) |
-| F08 | UC-F08-06 | Tự động hóa kiểm thử E2E (`E2E-01`..`E2E-04`) | [Spec](../../specs/008-admin-report/spec.md) |
+| F01 | UC-F01-01 | Đăng ký tài khoản mới | [Spec](../specs/001-auth/spec.md) |
+| F01 | UC-F01-02 | Đăng nhập hệ thống | [Spec](../specs/001-auth/spec.md) |
+| F01 | UC-F01-03 | Đăng xuất | [Spec](../specs/001-auth/spec.md) |
+| F01 | UC-F01-04 | Xem hồ sơ phiên hiện tại & Kiểm tra phân quyền | [Spec](../specs/001-auth/spec.md) |
+| F01 | UC-F01-05 | Đổi mật khẩu tài khoản (Sprint 3) | [Spec](../specs/001-auth/spec.md) |
+| F02 | UC-F02-01 | Lấy danh sách danh mục thiết bị | [Spec](../specs/002-catalog/spec.md) |
+| F02 | UC-F02-02 | Lấy danh sách thương hiệu | [Spec](../specs/002-catalog/spec.md) |
+| F02 | UC-F02-03 | Kiểm soát chuyển trạng thái dùng chung (State Machine) | [Spec](../specs/002-catalog/spec.md) |
+| F02 | UC-F02-04 | Quản trị danh mục & thương hiệu (Admin — Sprint 2) | [Spec](../specs/002-catalog/spec.md) |
+| F02 | UC-F02-05 | Nền tảng Thông báo, Nhật ký kiểm duyệt & Tối ưu truy vấn Catalog (Sprint 3) | [Spec](../specs/002-catalog/spec.md) |
+| F03 | UC-F03-01 | Tạo tin đăng mới | [Spec](../specs/003-listing/spec.md) |
+| F03 | UC-F03-02 | Xem danh sách tin đăng của tôi | [Spec](../specs/003-listing/spec.md) |
+| F03 | UC-F03-03 | Chỉnh sửa tin đăng | [Spec](../specs/003-listing/spec.md) |
+| F03 | UC-F03-04 | Ẩn / Bỏ ẩn tin đăng | [Spec](../specs/003-listing/spec.md) |
+| F03 | UC-F03-05 | Upload ảnh trực tiếp và quản lý gallery tin đăng | [Spec](../specs/003-listing/spec.md) |
+| F04 | UC-F04-01 | Khám phá Trang chủ | [Spec](../specs/004-discovery/spec.md) |
+| F04 | UC-F04-02 | Tìm kiếm và Lọc đa tiêu chí | [Spec](../specs/004-discovery/spec.md) |
+| F04 | UC-F04-03 | Xem chi tiết thiết bị & Bảng thông số kỹ thuật | [Spec](../specs/004-discovery/spec.md) |
+| F04 | UC-F04-04 | Lưu tin vào Giỏ / Danh sách quan tâm (CartItem) | [Spec](../specs/004-discovery/spec.md) |
+| F04 | UC-F04-05 | So sánh cấu hình thiết bị (specsJson) | [Spec](../specs/004-discovery/spec.md) |
+| F04 | UC-F04-06 | Chuông thông báo trên Navbar & Lightbox thư viện ảnh | [Spec](../specs/004-discovery/spec.md) |
+| F05 | UC-F05-01 | Gửi yêu cầu mua thiết bị | [Spec](../specs/005-purchase/spec.md) |
+| F05 | UC-F05-02 | Xem & Lọc danh sách yêu cầu mua của tôi | [Spec](../specs/005-purchase/spec.md) |
+| F05 | UC-F05-03 | Hủy yêu cầu mua đang chờ xử lý | [Spec](../specs/005-purchase/spec.md) |
+| F05 | UC-F05-04 | Quản lý thông báo cá nhân và thông báo yêu cầu mua | [Spec](../specs/005-purchase/spec.md) |
+| F06 | UC-F06-01 | Chấp nhận yêu cầu mua (Chống Double-Booking) | [Spec](../specs/006-transaction/spec.md) |
+| F06 | UC-F06-02 | Từ chối yêu cầu mua | [Spec](../specs/006-transaction/spec.md) |
+| F06 | UC-F06-03 | Xác nhận hoàn tất & Hủy giao dịch | [Spec](../specs/006-transaction/spec.md) |
+| F06 | UC-F06-04 | Thông báo trạng thái giao dịch & Lọc lịch sử | [Spec](../specs/006-transaction/spec.md) |
+| F07 | UC-F07-01 | Kiểm tra điều kiện & Gửi đề nghị trao đổi | [Spec](../specs/007-exchange/spec.md) |
+| F07 | UC-F07-02 | Chấp nhận, Từ chối & Hủy đề nghị trao đổi | [Spec](../specs/007-exchange/spec.md) |
+| F07 | UC-F07-04 | Thông báo tự động trong vòng đời đề nghị trao đổi | [Spec](../specs/007-exchange/spec.md) |
+| F07 | UC-F07-03 | Quản lý đề nghị trên giao diện | [Spec](../specs/007-exchange/spec.md) |
+| F08 | UC-F08-01 | Báo cáo tin đăng vi phạm | [Spec](../specs/008-admin-report/spec.md) |
+| F08 | UC-F08-02 | Admin duyệt / từ chối tin đăng chờ duyệt | [Spec](../specs/008-admin-report/spec.md) |
+| F08 | UC-F08-03 | Admin xử lý báo cáo vi phạm | [Spec](../specs/008-admin-report/spec.md) |
+| F08 | UC-F08-04 | Admin khóa / mở khóa tài khoản người dùng | [Spec](../specs/008-admin-report/spec.md) |
+| F08 | UC-F08-05 | Thống kê tổng quan & Nhật ký kiểm duyệt Admin | [Spec](../specs/008-admin-report/spec.md) |
+| F08 | UC-F08-06 | Tự động hóa kiểm thử E2E (`E2E-01`..`E2E-04`) | [Spec](../specs/008-admin-report/spec.md) |
 
 UC-LST/US-LST là alias lịch sử của F03. Không tự đánh lại ID feature khác.
 UC-F02-03/05 gồm quy tắc/helper/hạ tầng; UC-F08-06 là kiểm thử E2E, không tạo
@@ -575,13 +586,17 @@ chung tham chiếu [activity-diagram](../diagrams/activity-diagram.md) và
 | Đồng bộ bảng phân hệ và US/AC/TC | 8 phân hệ, 46 US/120 AC/172 TC theo spec; không cộng 4 US Shop bổ trợ vào số canonical |
 | Upload local và phạm vi sản phẩm | Thư mục public/uploads/listings, imagesJson/gallery/bìa và Out-of-Scope ở mục 1, 3 |
 | Đặc tả UC-F03-05 | [SRS TV3](module-tv3-listing.md), mục 3–8; Activity Hình 9.12, Sequence Hình 9.13 và Class/Module Hình 9.11 |
-| Mục lục và kiểm chứng | [README SRS](README.md); [tasks T016–T018](../../specs/003-listing/tasks.md) ghi kết quả render, check/build/trace thực tế |
+| Mục lục và kiểm chứng | [README SRS](README.md); [tasks T016–T018](../specs/003-listing/tasks.md) ghi kết quả render, check/build/trace thực tế |
 
 Hồ sơ Sprint 2 trước đây (BUG-F03-01, 12 ca UI, 38 mục US ở mốc 2026-12-11)
-là bằng chứng lịch sử trong [README feature](../../src/features/listing/README.md)
+là bằng chứng lịch sử trong [tasks TV3](../specs/003-listing/tasks.md)
 và tasks, không dùng làm số đếm Sprint 3. Không suy ra Pass từ nội dung PDF.
 Giới hạn phục vụ ảnh mới với npm start vẫn là điểm phối hợp TV2 ở T015;
 luồng local hiện dùng npm run dev, không mở rộng yêu cầu triển khai production.
+
+Sau main d63dab6, liên kết spec dùng docs/specs và các số đếm kiểm thử cũ chỉ là
+mốc lịch sử. Script trace gốc đã bị main xóa; kết quả chạy lại/kiểm tra bổ trợ
+được ghi ở T021, không tự khôi phục file ngoài phân vùng.
 
 Nguồn Mermaid được commit trong Markdown, SVG/ảnh/log mới giữ local tại
 `src/features/listing/evidence/final-report/sprint-3-docs/` để dùng cho báo cáo/PR.

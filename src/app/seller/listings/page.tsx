@@ -1,5 +1,10 @@
 import Link from "next/link";
 import { Container } from "@/components/layout";
+import {
+  InboxTrayIcon,
+  LocationPinIcon,
+  UserProfileIcon,
+} from "@/components/ui/Icons";
 import { SellerListings } from "@/features/listing/components/SellerListings";
 import { requireListingPageUser } from "@/features/listing/page-auth";
 import { getSellerListings } from "@/features/listing/service";
@@ -7,7 +12,9 @@ import { isListingStatus } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
 
-export default async function SellerListingsPage({ searchParams }: {
+export default async function SellerListingsPage({
+  searchParams,
+}: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const user = await requireListingPageUser();
@@ -21,44 +28,60 @@ export default async function SellerListingsPage({ searchParams }: {
   const status = statusValue && isListingStatus(statusValue) ? statusValue : undefined;
   if (!status) params.delete("status");
   const result = await getSellerListings(user.id, params);
+
   return (
-    <main className="py-8 sm:py-12">
+    <main className="py-8 sm:py-10">
       <Container>
         <div className="mx-auto max-w-5xl space-y-6">
-          {user.shop && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-5 py-3.5">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-indigo-700">
-                  Kênh Người Bán · {user.shop.name}
-                </p>
-                <p className="text-xs text-slate-600">
-                  📍 {user.shop.city} · {user.shop.isVerified ? "✓ Shop đã xác minh" : "Shop đang hoạt động"}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Link
-                  href={`/shops/${user.shop.slug}`}
-                  className="rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-indigo-500"
-                >
-                  🏪 Xem Trang Shop
-                </Link>
-                <Link
-                  href="/seller/shop"
-                  className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-                >
-                  ⚙️ Chỉnh sửa Shop
-                </Link>
-                <Link
-                  href="/transactions"
-                  className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-                >
-                  📦 Đơn khách đặt
-                </Link>
-              </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e7dfd8] bg-white px-5 py-4 shadow-2xs">
+            <div>
+              <h1 className="text-lg font-extrabold text-[#222222]">
+                Tin đăng của tôi
+              </h1>
+              <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[#6b5e55]">
+                <span>{user.fullName}</span>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1">
+                  <LocationPinIcon className="h-3.5 w-3.5 shrink-0" />
+                  {user.city || "Hà Nội"}
+                </span>
+              </p>
             </div>
-          )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={`/users/${user.id}`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#dfd5cc] bg-[#faf7f4] px-3.5 py-2 text-xs font-bold text-[#3e2723] transition hover:border-[#7c4a2d] hover:text-[#7c4a2d]"
+              >
+                <UserProfileIcon className="h-3.5 w-3.5 shrink-0" />
+                Trang cá nhân
+              </Link>
+              <Link
+                href="/transactions"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#dfd5cc] bg-white px-3.5 py-2 text-xs font-bold text-[#3e2723] transition hover:border-[#7c4a2d] hover:text-[#7c4a2d]"
+              >
+                <InboxTrayIcon className="h-3.5 w-3.5 shrink-0" />
+                Đơn nhận được
+              </Link>
+              <Link
+                href="/listings/create"
+                className="rounded-xl bg-[#7c4a2d] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#633922]"
+              >
+                + Đăng tin mới
+              </Link>
+            </div>
+          </div>
 
-          <SellerListings result={result} status={status} created={rawParams.created === "1"} />
+          <SellerListings
+            result={result}
+            status={status}
+            createdMode={
+              rawParams.created === "auto"
+                ? "auto"
+                : rawParams.created === "1"
+                  ? "pending"
+                  : undefined
+            }
+          />
         </div>
       </Container>
     </main>

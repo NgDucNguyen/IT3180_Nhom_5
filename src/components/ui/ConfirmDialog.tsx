@@ -18,13 +18,7 @@ export interface ConfirmDialogProps {
 }
 
 /**
- * ConfirmDialog — Hộp thoại xác nhận hành động quan trọng dùng chung:
- *  - Ẩn / Bỏ ẩn tin bán (TV3)
- *  - Huỷ yêu cầu mua / đề nghị trao đổi (TV5, TV7)
- *  - Xác nhận hoàn tất hoặc huỷ giao dịch (TV6)
- *  - Duyệt / Từ chối tin hoặc Khoá tài khoản (TV8)
- *
- * Chủ sở hữu: TV4 (UI/UX Lead).
+ * ConfirmDialog — Hộp thoại xác nhận hành động quan trọng dùng chung.
  */
 export function ConfirmDialog({
   open,
@@ -33,7 +27,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = "Xác nhận",
-  cancelLabel = "Huỷ bỏ",
+  cancelLabel = "Hủy bỏ",
   confirmVariant = "primary",
   isLoading = false,
   children,
@@ -43,12 +37,12 @@ export function ConfirmDialog({
       open={open}
       onClose={onClose}
       title={title}
-      description={description}
+      description={children ? description : undefined}
       size="sm"
       footer={
         <>
           <Button
-            variant="secondary"
+            variant="outline"
             size="md"
             disabled={isLoading}
             onClick={onClose}
@@ -67,9 +61,9 @@ export function ConfirmDialog({
       }
     >
       {children ? (
-        <div className="text-xs leading-relaxed text-slate-600">{children}</div>
+        <div className="text-xs leading-relaxed text-[#57493f]">{children}</div>
       ) : (
-        <p className="text-xs leading-relaxed text-slate-600">{description}</p>
+        <p className="text-sm leading-relaxed text-[#57493f]">{description}</p>
       )}
     </Modal>
   );

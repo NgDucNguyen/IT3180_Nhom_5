@@ -4,10 +4,13 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { GET as getTransactions } from "@/app/api/transactions/route";
 import {
+  AUDIT_ACTION,
+  AUDIT_TARGET_TYPE,
   LISTING_STATUS,
   NOTIFICATION_TYPE,
   PURCHASE_REQUEST_STATUS,
   TRANSACTION_STATUS,
+  TRANSACTION_TIMEOUT_MS,
   TRANSACTION_TYPE,
   type TransactionStatus,
   type TransactionType,
@@ -17,15 +20,19 @@ import {
   checkAcceptPurchaseRequest,
   checkCanActOnTransaction,
   checkRejectPurchaseRequest,
+  evaluateTransactionDeadline,
   getListingStatusOnComplete,
   hasAlreadyConfirmed,
 } from "@/features/transaction/rules";
 import {
   acceptPurchaseRequest,
   cancelTransaction,
+  cancelTransactionByAdmin,
   confirmTransaction,
   listUserTransactions,
+  reconcileExpiredTransactions,
   rejectPurchaseRequest,
+  remindTransactionPartner,
 } from "@/features/transaction/service";
 
 vi.mock("@/lib/auth", () => ({
@@ -832,6 +839,296 @@ describe("Sprint 3 — thông báo và lọc giao dịch (TV6)", () => {
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject({
       error: { code: "VALIDATION_ERROR" },
+    });
+  });
+});
+
+describe("Cơ chế xử lý giao dịch treo / chưa xác nhận", () => {
+  const now = new Date("2026-12-20T12:00:00.000Z");
+
+  describe("evaluateTransactionDeadline", () => {
+    it("trả CLOSED khi giao dịch đã COMPLETED hoặc CANCELLED", () => {
+      expect(
+        evaluateTransactionDeadline(
+          {
+            status: TRANSACTION_STATUS.COMPLETED,
+            buyerConfirmed: true,
+            sellerConfirmed: true,
+            createdAt: new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000),
+          },
+          now,
+        ),
+      ).toEqual({ action: "CLOSED" });
+    });
+
+    it("trả WAIT_BOTH khi chưa bên nào xác nhận và còn trong hạn 7 ngày", () => {
+      const createdAt = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000);
+      const result = evaluateTransactionDeadline(
+        {
+          status: TRANSACTION_STATUS.IN_PROGRESS,
+          buyerConfirmed: false,
+          sellerConfirmed: false,
+          createdAt,
+        },
+        now,
+      );
+      expect(result.action).toBe("WAIT_BOTH");
+      if (result.action === "WAIT_BOTH") {
+        expect(result.remainingMs).toBe(5 * 24 * 60 * 60 * 1000);
+      }
+    });
+
+    it("trả AUTO_CANCEL khi chưa bên nào xác nhận và đã quá 7 ngày", () => {
+      const createdAt = new Date(
+        now.getTime() - TRANSACTION_TIMEOUT_MS.UNCONFIRMED_AUTO_CANCEL - 1000,
+      );
+      const result = evaluateTransactionDeadline(
+        {
+          status: TRANSACTION_STATUS.IN_PROGRESS,
+          buyerConfirmed: false,
+          sellerConfirmed: false,
+          createdAt,
+        },
+        now,
+      );
+      expect(result.action).toBe("AUTO_CANCEL");
+    });
+
+    it("trả WAIT_PARTNER khi 1 bên đã xác nhận và còn trong hạn 72 giờ", () => {
+      const firstConfirmedAt = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+      const result = evaluateTransactionDeadline(
+        {
+          status: TRANSACTION_STATUS.IN_PROGRESS,
+          buyerConfirmed: true,
+          sellerConfirmed: false,
+          createdAt: new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000),
+          firstConfirmedAt,
+        },
+        now,
+      );
+      expect(result.action).toBe("WAIT_PARTNER");
+      if (result.action === "WAIT_PARTNER") {
+        expect(result.remainingMs).toBe(48 * 60 * 60 * 1000);
+      }
+    });
+
+    it("trả AUTO_COMPLETE khi 1 bên đã xác nhận quá 72 giờ", () => {
+      const firstConfirmedAt = new Date(
+        now.getTime() -
+          TRANSACTION_TIMEOUT_MS.SINGLE_CONFIRMED_AUTO_COMPLETE -
+          1000,
+      );
+      const result = evaluateTransactionDeadline(
+        {
+          status: TRANSACTION_STATUS.IN_PROGRESS,
+          buyerConfirmed: true,
+          sellerConfirmed: false,
+          createdAt: new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000),
+          firstConfirmedAt,
+        },
+        now,
+      );
+      expect(result.action).toBe("AUTO_COMPLETE");
+    });
+  });
+
+  describe("reconcileExpiredTransactions", () => {
+    it("tự động hủy giao dịch 0/2 quá 7 ngày (mở lại cả 2 máy EXCHANGE) và tự hoàn tất giao dịch 1/2 quá 72h", async () => {
+      vi.spyOn(prisma.transaction, "findMany").mockResolvedValue([
+        {
+          id: "tx-stale-cancel",
+          type: TRANSACTION_TYPE.EXCHANGE,
+          listingId: "listing-a",
+          secondaryListingId: "listing-b",
+          buyerId: "buyer-1",
+          sellerId: "seller-1",
+          buyerConfirmed: false,
+          sellerConfirmed: false,
+          firstConfirmedAt: null,
+          status: TRANSACTION_STATUS.IN_PROGRESS,
+          createdAt: new Date(now.getTime() - 8 * 24 * 60 * 60 * 1000),
+          listing: { title: "MacBook Pro", status: LISTING_STATUS.IN_TRANSACTION },
+          secondaryListing: {
+            title: "iPad Pro",
+            status: LISTING_STATUS.IN_TRANSACTION,
+          },
+        },
+        {
+          id: "tx-stale-complete",
+          type: TRANSACTION_TYPE.PURCHASE,
+          listingId: "listing-c",
+          secondaryListingId: null,
+          buyerId: "buyer-2",
+          sellerId: "seller-2",
+          buyerConfirmed: true,
+          sellerConfirmed: false,
+          firstConfirmedAt: new Date(now.getTime() - 80 * 60 * 60 * 1000),
+          status: TRANSACTION_STATUS.IN_PROGRESS,
+          createdAt: new Date(now.getTime() - 4 * 24 * 60 * 60 * 1000),
+          listing: { title: "iPhone 15 Pro", status: LISTING_STATUS.IN_TRANSACTION },
+          secondaryListing: null,
+        },
+      ] as never);
+
+      vi.spyOn(prisma, "$transaction").mockImplementation(async (cb) => cb(prisma));
+      const txUpdateMany = vi
+        .spyOn(prisma.transaction, "updateMany")
+        .mockResolvedValue({ count: 1 });
+      const listingUpdateMany = vi
+        .spyOn(prisma.listing, "updateMany")
+        .mockResolvedValue({ count: 1 });
+      const notifCreateMany = vi
+        .spyOn(prisma.notification, "createMany")
+        .mockResolvedValue({ count: 2 });
+
+      const summary = await reconcileExpiredTransactions(now);
+
+      expect(summary).toEqual({ autoCancelledCount: 1, autoCompletedCount: 1 });
+      expect(txUpdateMany).toHaveBeenCalledTimes(2);
+      // 2 tin của giao dịch EXCHANGE được mở về ACTIVE + 1 tin của giao dịch PURCHASE chuyển sang SOLD
+      expect(listingUpdateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "listing-a", status: LISTING_STATUS.IN_TRANSACTION },
+          data: { status: LISTING_STATUS.ACTIVE },
+        }),
+      );
+      expect(listingUpdateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "listing-b", status: LISTING_STATUS.IN_TRANSACTION },
+          data: { status: LISTING_STATUS.ACTIVE },
+        }),
+      );
+      expect(listingUpdateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "listing-c", status: LISTING_STATUS.IN_TRANSACTION },
+          data: { status: LISTING_STATUS.SOLD },
+        }),
+      );
+      expect(notifCreateMany).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("remindTransactionPartner", () => {
+    const baseTx = {
+      id: "tx-remind-1",
+      type: TRANSACTION_TYPE.PURCHASE,
+      listingId: "listing-x",
+      secondaryListingId: null,
+      buyerId: "buyer-1",
+      sellerId: "seller-1",
+      buyerConfirmed: true,
+      sellerConfirmed: false,
+      firstConfirmedAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
+      lastRemindedAt: null,
+      status: TRANSACTION_STATUS.IN_PROGRESS,
+      buyer: { id: "buyer-1", fullName: "Phạm Minh Mua", phone: null },
+      seller: { id: "seller-1", fullName: "Nguyễn Văn An", phone: null },
+      listing: { id: "listing-x", title: "Sony WH-1000XM5", status: LISTING_STATUS.IN_TRANSACTION },
+    };
+
+    it("gửi thông báo nhắc đối tác và cập nhật lastRemindedAt", async () => {
+      vi.spyOn(prisma, "$transaction").mockImplementation(async (cb) => cb(prisma));
+      vi.spyOn(prisma.transaction, "findUnique").mockResolvedValue(baseTx as never);
+      const txUpdate = vi.spyOn(prisma.transaction, "update").mockResolvedValue({
+        ...baseTx,
+        lastRemindedAt: new Date(),
+      } as never);
+      const notifCreate = vi
+        .spyOn(prisma.notification, "create")
+        .mockResolvedValue({ id: "notif-1" } as never);
+
+      const updated = await remindTransactionPartner("buyer-1", baseTx.id);
+
+      expect(updated.lastRemindedAt).toBeTruthy();
+      expect(txUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: baseTx.id },
+          data: { lastRemindedAt: expect.any(Date) },
+        }),
+      );
+      expect(notifCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            userId: "seller-1",
+            type: NOTIFICATION_TYPE.TRANSACTION_CONFIRMED_BY_PARTNER,
+          }),
+        }),
+      );
+    });
+
+    it("chặn spam nhắc đối tác trong vòng 12 giờ với lỗi 409 CONFLICT", async () => {
+      vi.spyOn(prisma, "$transaction").mockImplementation(async (cb) => cb(prisma));
+      vi.spyOn(prisma.transaction, "findUnique").mockResolvedValue({
+        ...baseTx,
+        lastRemindedAt: new Date(Date.now() - 30 * 60 * 1000),
+      } as never);
+
+      await expect(
+        remindTransactionPartner("buyer-1", baseTx.id),
+      ).rejects.toMatchObject({
+        code: "CONFLICT",
+        status: 409,
+      });
+    });
+  });
+
+  describe("cancelTransactionByAdmin", () => {
+    it("hủy giao dịch treo, mở khóa tin về ACTIVE, ghi AdminAuditLog và thông báo 2 bên", async () => {
+      const stuckTx = {
+        id: "tx-admin-cancel-1",
+        type: TRANSACTION_TYPE.PURCHASE,
+        listingId: "listing-stuck",
+        secondaryListingId: null,
+        buyerId: "buyer-1",
+        sellerId: "seller-1",
+        status: TRANSACTION_STATUS.IN_PROGRESS,
+        listing: {
+          id: "listing-stuck",
+          title: "Dell XPS 13",
+          status: LISTING_STATUS.IN_TRANSACTION,
+        },
+        secondaryListing: null,
+      };
+      vi.spyOn(prisma, "$transaction").mockImplementation(async (cb) => cb(prisma));
+      vi.spyOn(prisma.transaction, "findUnique").mockResolvedValue(stuckTx as never);
+      vi.spyOn(prisma.transaction, "update").mockResolvedValue({
+        ...stuckTx,
+        status: TRANSACTION_STATUS.CANCELLED,
+      } as never);
+      const listingUpdateMany = vi
+        .spyOn(prisma.listing, "updateMany")
+        .mockResolvedValue({ count: 1 });
+      const auditCreate = vi
+        .spyOn(prisma.adminAuditLog, "create")
+        .mockResolvedValue({ id: "audit-1" } as never);
+      const notifCreateMany = vi
+        .spyOn(prisma.notification, "createMany")
+        .mockResolvedValue({ count: 2 });
+
+      const result = await cancelTransactionByAdmin(
+        "admin-1",
+        stuckTx.id,
+        "Hai bên không liên lạc được",
+      );
+
+      expect(result.status).toBe(TRANSACTION_STATUS.CANCELLED);
+      expect(listingUpdateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "listing-stuck", status: LISTING_STATUS.IN_TRANSACTION },
+          data: { status: LISTING_STATUS.ACTIVE },
+        }),
+      );
+      expect(auditCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            adminId: "admin-1",
+            action: AUDIT_ACTION.CANCEL_TRANSACTION,
+            targetType: AUDIT_TARGET_TYPE.TRANSACTION,
+            targetId: stuckTx.id,
+          }),
+        }),
+      );
+      expect(notifCreateMany).toHaveBeenCalledOnce();
     });
   });
 });

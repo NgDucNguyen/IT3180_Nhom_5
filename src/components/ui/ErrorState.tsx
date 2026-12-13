@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Button } from "./Button";
+import { AlertTriangleIcon } from "./Icons";
 
 export interface ErrorStateProps {
   title?: string;
@@ -30,8 +31,8 @@ export function ErrorState({
       role="alert"
       className={`flex flex-col items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/50 px-6 py-12 text-center ${className}`.trim()}
     >
-      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-100 text-2xl">
-        ⚠️
+      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-100 text-rose-600">
+        <AlertTriangleIcon className="h-6 w-6" />
       </div>
       <h3 className="text-base font-extrabold text-slate-900">{title}</h3>
       <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-600">

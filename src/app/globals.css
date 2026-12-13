@@ -1,28 +1,52 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* ============================================================================
- * DESIGN SYSTEM TOKENS — ElectroSwap C2C (IT3180 · Nhóm 5)
- * Chủ sở hữu: TV4 (UI/UX Lead)
- * Tông màu chủ đạo: Indigo / Slate chuyên nghiệp chuẩn sàn TMĐT công nghệ.
+ * DESIGN SYSTEM TOKENS — Elade (Chợ Thiết Bị Điện Tử C2C)
+ * Hỗ trợ đầy đủ Light Mode (Warm Brown) và Dark Mode (Warm Espresso).
  * ========================================================================== */
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  --background: #f6f4f2;
+  --foreground: #222222;
   --surface: #ffffff;
-  --primary: #4f46e5;
-  --primary-hover: #4338ca;
-  --primary-foreground: #eef2ff;
-  --secondary: #0f172a;
-  --secondary-foreground: #f8fafc;
+  --primary: #7c4a2d;
+  --primary-hover: #633922;
+  --primary-foreground: #f5ece4;
+  --espresso: #3e2723;
+  --secondary: #3e2723;
+  --secondary-foreground: #faf6f2;
+  --price: #d0021b;
   --exchange: #7c3aed;
   --exchange-foreground: #f5f3ff;
-  --muted: #f1f5f9;
-  --muted-foreground: #475569;
-  --border: #e2e8f0;
+  --muted: #efeae6;
+  --muted-foreground: #6b5e55;
+  --border: #e7dfd8;
   --danger: #dc2626;
   --warning: #d97706;
-  --success: #16a34a;
+  --success: #15803d;
+}
+
+html.dark {
+  --background: #14100e;
+  --foreground: #f5efe9;
+  --surface: #1e1815;
+  --primary: #a4643f;
+  --primary-hover: #b8734b;
+  --primary-foreground: #2c1e16;
+  --espresso: #f5efe9;
+  --secondary: #2e241f;
+  --secondary-foreground: #f5efe9;
+  --price: #ff6b78;
+  --exchange: #8b5cf6;
+  --exchange-foreground: #2e1065;
+  --muted: #27201c;
+  --muted-foreground: #b8a89c;
+  --border: #362b25;
+  --danger: #f87171;
+  --warning: #fbbf24;
+  --success: #4ade80;
 }
 
 @theme inline {
@@ -32,8 +56,10 @@
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
+  --color-espresso: var(--espresso);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
+  --color-price: var(--price);
   --color-exchange: var(--exchange);
   --color-exchange-foreground: var(--exchange-foreground);
   --color-muted: var(--muted);
@@ -49,4 +75,342 @@ body {
   background-color: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+  transition: background-color 380ms cubic-bezier(0.16, 1, 0.3, 1), color 380ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ============================================================================
+ * WARM ESPRESSO DARK MODE OVERRIDES
+ * Đồng bộ mượt mà tất cả bề mặt, viền, chữ và form trên toàn bộ các phân hệ.
+ * ========================================================================== */
+
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90 {
+  background-color: #1e1815 !important;
+}
+
+html.dark .bg-\[\#faf7f4\],
+html.dark .bg-\[\#faf7f4\]\/50,
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/80 {
+  background-color: #261f1b !important;
+}
+
+html.dark .bg-\[\#f6f4f2\],
+html.dark .bg-\[\#efeae6\],
+html.dark .bg-slate-100 {
+  background-color: #2d2420 !important;
+}
+
+html.dark .bg-\[\#f5ece4\],
+html.dark .bg-\[\#f5ece4\]\/90,
+html.dark .bg-\[\#fdf6f0\] {
+  background-color: #36271f !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/40 {
+  background-color: #2e2315 !important;
+}
+
+html.dark .bg-emerald-50 {
+  background-color: #13281e !important;
+}
+
+html.dark .bg-rose-50 {
+  background-color: #2d161a !important;
+}
+
+html.dark .bg-violet-50,
+html.dark .bg-violet-50\/70,
+html.dark .bg-violet-50\/30 {
+  background-color: #241933 !important;
+}
+
+html.dark .bg-indigo-50,
+html.dark .bg-indigo-50\/70 {
+  background-color: #1e2038 !important;
+}
+
+/* Viền tối ấm */
+html.dark .border-\[\#e7dfd8\],
+html.dark .border-\[\#efeae6\],
+html.dark .border-\[\#dfd5cc\],
+html.dark .border-\[\#d8cec5\],
+html.dark .border-\[\#f2ece7\],
+html.dark .border-slate-200,
+html.dark .border-slate-300,
+html.dark .border-slate-100,
+html.dark .divide-\[\#efeae6\] > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-\[\#f2ece7\] > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #382d27 !important;
+}
+
+html.dark .ring-\[\#e7dfd8\],
+html.dark .ring-slate-200 {
+  --tw-ring-color: #382d27 !important;
+}
+
+/* Chữ tương phản rõ trên nền Espresso */
+html.dark .text-\[\#222222\],
+html.dark .text-\[\#3e2723\],
+html.dark .text-slate-900,
+html.dark .text-slate-800 {
+  color: #f5efe9 !important;
+}
+
+html.dark .text-\[\#57493f\],
+html.dark .text-\[\#4a3e36\],
+html.dark .text-\[\#6b5e55\],
+html.dark .text-slate-700,
+html.dark .text-slate-600 {
+  color: #cbbdb2 !important;
+}
+
+html.dark .text-\[\#7a6b60\],
+html.dark .text-\[\#8c7a6b\],
+html.dark .text-\[\#9a897c\],
+html.dark .text-slate-500 {
+  color: #a69588 !important;
+}
+
+html.dark .text-\[\#7c4a2d\] {
+  color: #e3a77c !important;
+}
+
+html.dark .text-\[\#d0021b\] {
+  color: #ff6b78 !important;
+}
+
+html.dark .text-emerald-700,
+html.dark .text-emerald-800,
+html.dark .text-emerald-900 {
+  color: #6ee7b7 !important;
+}
+
+html.dark .text-amber-800,
+html.dark .text-amber-900 {
+  color: #fcd34d !important;
+}
+
+html.dark .text-violet-700,
+html.dark .text-violet-800,
+html.dark .text-violet-900 {
+  color: #c4b5fd !important;
+}
+
+html.dark .text-rose-600,
+html.dark .text-rose-700 {
+  color: #fda4af !important;
+}
+
+/* Hover states trong Dark Mode */
+html.dark .hover\:bg-\[\#faf7f4\]:hover,
+html.dark .hover\:bg-\[\#f6f4f2\]:hover,
+html.dark .hover\:bg-\[\#efeae6\]:hover,
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-100:hover {
+  background-color: #2f2621 !important;
+}
+
+html.dark .hover\:bg-\[\#f5ece4\]:hover {
+  background-color: #423026 !important;
+}
+
+/* Input, Select, Textarea trong Dark Mode */
+html.dark input:not([type="checkbox"]):not([type="radio"]),
+html.dark select,
+html.dark textarea {
+  color: #f5efe9;
+  border-color: #443730;
+}
+
+html.dark option {
+  background-color: #1e1815;
+  color: #f5efe9;
+}
+
+/* Thanh tìm kiếm trắng trên Hero vẫn giữ nền tối sang trọng khi bật Dark Mode */
+html.dark section form.bg-white {
+  background-color: #1e1815 !important;
+  border: 1px solid #443730;
+}
+
+/* ============================================================================
+ * RELAXED MOTION SYSTEM & MICRO-INTERACTIONS (Silk-Smooth 60fps)
+ * Nhịp điệu thư thái, êm dịu với đường cong expo-out cubic-bezier(0.16, 1, 0.3, 1).
+ * ========================================================================== */
+
+@keyframes elade-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes elade-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes elade-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes elade-slide-in-left {
+  from {
+    opacity: 0.3;
+    transform: translateX(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes elade-float-slow {
+  0%, 100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(16px, -12px) scale(1.07);
+  }
+}
+
+@keyframes elade-heart-pop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.3);
+  }
+  70% {
+    transform: scale(0.92);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes elade-search-sheen {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+.animate-elade-fade-up {
+  animation: elade-fade-up 680ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-elade-fade-in {
+  animation: elade-fade-in 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-elade-scale-in {
+  animation: elade-scale-in 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-elade-slide-in-left {
+  animation: elade-slide-in-left 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-elade-float {
+  animation: elade-float-slow 16s ease-in-out infinite;
+}
+
+.animate-elade-heart-pop {
+  animation: elade-heart-pop 460ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Hiệu ứng Morph-Expand + Blur-Dissolve hai chiều đặc biệt cho thanh tìm kiếm Header */
+.elade-header-search-shell {
+  transition:
+    max-width 620ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 460ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 620ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 480ms cubic-bezier(0.16, 1, 0.3, 1),
+    margin 520ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.elade-header-search-visible {
+  max-width: 36rem;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  filter: blur(0px);
+  pointer-events: auto;
+}
+
+.elade-header-search-hidden {
+  max-width: 0px;
+  opacity: 0;
+  transform: translateY(-10px) scale(0.92);
+  filter: blur(6px);
+  pointer-events: none;
+}
+
+.elade-header-search-sheen {
+  animation: elade-search-sheen 950ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+}
+
+.elade-card-hover {
+  transition:
+    transform 460ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 460ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 360ms ease;
+}
+
+.elade-card-hover:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 16px 32px -12px rgba(62, 39, 35, 0.18);
+}
+
+html.dark .elade-card-hover:hover {
+  box-shadow: 0 18px 36px -12px rgba(0, 0, 0, 0.62);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-elade-fade-up,
+  .animate-elade-fade-in,
+  .animate-elade-scale-in,
+  .animate-elade-slide-in-left,
+  .animate-elade-float,
+  .animate-elade-heart-pop,
+  .elade-header-search-sheen {
+    animation: none !important;
+  }
+
+  .elade-header-search-shell,
+  .elade-card-hover {
+    transition: none !important;
+  }
+
+  .elade-card-hover:hover {
+    transform: none !important;
+  }
 }

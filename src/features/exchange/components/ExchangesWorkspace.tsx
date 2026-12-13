@@ -12,7 +12,8 @@ import {
   Select,
   resolveListingImages,
 } from "@/components/ui";
-import { EXCHANGE_OFFER_STATUS, LISTING_STATUS, ROLES } from "@/lib/constants";
+import { ExchangeSwapIcon } from "@/components/ui/Icons";
+import { EXCHANGE_OFFER_STATUS, LISTING_STATUS } from "@/lib/constants";
 import type { ExchangeOfferDTO } from "@/features/exchange/service";
 import { ExchangeOfferModal, type ExchangeTarget } from "./ExchangeOfferModal";
 
@@ -99,7 +100,7 @@ export function ExchangesWorkspace({
       }
       setConfirmState(null);
       setNotice(
-        "Đã chấp nhận trao đổi! Cả 2 thiết bị đã chuyển sang IN_TRANSACTION — hãy vào Đơn bán & Giao dịch để xác nhận hoàn tất 2 chiều.",
+        "Đã chấp nhận trao đổi! Cả 2 thiết bị đã được khóa vào giao dịch - hãy vào mục Đơn bán & Giao dịch để xác nhận hoàn tất 2 chiều.",
       );
       try { await refreshOffers(); }
       catch { setError("Đã chấp nhận trao đổi nhưng chưa tải lại được danh sách. Vui lòng tải lại trang."); }
@@ -170,44 +171,35 @@ export function ExchangesWorkspace({
 
   return (
     <div className="space-y-5">
-      {currentUserRole === ROLES.USER && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/80 px-4 py-3 text-sm text-indigo-900">
-          <div>
-            <strong>Mẹo trao đổi máy:</strong> Để đề nghị đổi 1 thiết bị của bạn
-            lấy máy từ Shop khác, tài khoản cần mở Shop &amp; có ít nhất 1 tin đăng{" "}
-            <code className="rounded bg-white px-1.5 py-0.5 text-xs">ACTIVE</code>.
-          </div>
-          <Link
-            href="/seller/upgrade"
-            className="shrink-0 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-indigo-500"
-          >
-            🚀 Mở Shop ngay
-          </Link>
-        </div>
-      )}
-
-      <Card className="space-y-3 rounded-2xl p-4">
-        <h2 className="font-bold text-slate-900">Tạo đề nghị trao đổi</h2>
-        <p className="text-sm text-slate-600">Chọn trong 50 thiết bị nhận trao đổi mới nhất, sau đó chọn thiết bị của bạn để gửi đề nghị.</p>
-        <Select id="exchange-target-listing" label="Thiết bị mục tiêu X" value={selectedTarget?.id ?? ""}
-          onChange={(event) => setSelectedTargetId(event.target.value)} disabled={Boolean(busyId) || createOpen}
+      <Card className="space-y-3 rounded-2xl border-[#e7dfd8] p-4">
+        <h2 className="font-extrabold text-[#222222]">Tạo đề nghị trao đổi mới</h2>
+        <p className="text-sm text-[#6b5e55]">
+          Chọn một thiết bị đang nhận trao đổi, sau đó chọn thiết bị đang mở bán của bạn để gửi đề nghị.
+        </p>
+        <Select
+          id="exchange-target-listing"
+          label="Thiết bị bạn muốn đổi lấy"
+          value={selectedTarget?.id ?? ""}
+          onChange={(event) => setSelectedTargetId(event.target.value)}
+          disabled={Boolean(busyId) || createOpen}
           options={availableTargets.map((target) => ({ value: target.id, label: target.title }))}
-          placeholder="Chưa có thiết bị nhận trao đổi" />
+          placeholder="Chưa có thiết bị nhận trao đổi"
+        />
         <Button type="button" disabled={!selectedTarget || Boolean(busyId)} onClick={() => setCreateOpen(true)}>
-          Chọn thiết bị Y và gửi đề nghị
+          Chọn thiết bị của bạn để gửi đề nghị
         </Button>
       </Card>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Hộp đề nghị trao đổi" className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1">
+        <div role="tablist" aria-label="Hộp đề nghị trao đổi" className="inline-flex flex-wrap rounded-xl border border-[#e7dfd8] bg-white p-1">
           <button
             type="button"
             onClick={() => setTab("all")}
             role="tab" aria-selected={tab === "all"}
             className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
               tab === "all"
-                ? "bg-indigo-600 text-white"
-                : "text-slate-600 hover:bg-slate-50"
+                ? "bg-[#7c4a2d] text-white"
+                : "text-[#57493f] hover:bg-[#faf7f4]"
             }`}
           >
             Tất cả ({offers.length})
@@ -218,13 +210,13 @@ export function ExchangesWorkspace({
             role="tab" aria-selected={tab === "received"}
             className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
               tab === "received"
-                ? "bg-indigo-600 text-white"
-                : "text-slate-600 hover:bg-slate-50"
+                ? "bg-[#7c4a2d] text-white"
+                : "text-[#57493f] hover:bg-[#faf7f4]"
             }`}
           >
             Đề nghị đã nhận ({receivedOffers.length})
             {pendingReceivedCount > 0 && (
-              <span className="ml-1.5 rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-950">
+              <span className="ml-1.5 rounded-full bg-amber-300 px-1.5 py-0.5 text-[10px] font-extrabold text-[#3e2723]">
                 {pendingReceivedCount}
               </span>
             )}
@@ -235,8 +227,8 @@ export function ExchangesWorkspace({
             role="tab" aria-selected={tab === "sent"}
             className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
               tab === "sent"
-                ? "bg-indigo-600 text-white"
-                : "text-slate-600 hover:bg-slate-50"
+                ? "bg-[#7c4a2d] text-white"
+                : "text-[#57493f] hover:bg-[#faf7f4]"
             }`}
           >
             Đề nghị đã gửi ({sentOffers.length})
@@ -245,9 +237,10 @@ export function ExchangesWorkspace({
 
         <Link
           href="/listings?allowExchange=true"
-          className="inline-flex items-center rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
         >
-          🔄 Tìm máy nhận trao đổi
+          <ExchangeSwapIcon className="h-3.5 w-3.5 shrink-0" />
+          Tìm máy nhận trao đổi
         </Link>
       </div>
 
@@ -277,7 +270,7 @@ export function ExchangesWorkspace({
 
       {visibleOffers.length === 0 ? (
         <EmptyState
-          icon="🔄"
+          icon={<ExchangeSwapIcon className="h-7 w-7 text-[#7c4a2d]" />}
           title="Chưa có đề nghị trao đổi nào"
           description="Khi xem một thiết bị có bật 'Nhận trao đổi', bạn có thể chọn máy ACTIVE của Shop mình kèm tiền bù để gửi đề nghị."
           actionLabel="Xem máy nhận trao đổi"
@@ -368,8 +361,8 @@ export function ExchangesWorkspace({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-center text-lg font-bold text-indigo-600">
-                    ⇄
+                  <div className="flex items-center justify-center text-indigo-600">
+                    <ExchangeSwapIcon className="h-5 w-5" />
                   </div>
 
                   {/* Máy mục tiêu (của receiver) */}
@@ -387,16 +380,12 @@ export function ExchangesWorkspace({
                     <div className="min-w-0 flex-1">
                       <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-600">
                         Máy mục tiêu ·{" "}
-                        {offer.receiver.shop ? (
-                          <Link
-                            href={`/shops/${offer.receiver.shop.slug}`}
-                            className="underline hover:text-indigo-800"
-                          >
-                            {receiverLabel}
-                          </Link>
-                        ) : (
-                          receiverLabel
-                        )}
+                        <Link
+                          href={`/users/${offer.receiver.id}`}
+                          className="underline hover:text-[#7c4a2d]"
+                        >
+                          {receiverLabel}
+                        </Link>
                       </p>
                       <Link
                         href={`/listings/${offer.targetListing.id}`}
