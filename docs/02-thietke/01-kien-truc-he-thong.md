@@ -50,12 +50,12 @@
 |---|---|---|---|
 | `auth` | TV1 | `UC-01` .. `UC-04` | Đăng ký, đăng nhập/đăng xuất JWT `httpOnly`, cập nhật hồ sơ, tải ảnh đại diện/ảnh bìa, đổi mật khẩu. |
 | `catalog` & `lib` | TV2 | `UC-05` .. `UC-06` | Schema 15 bảng, hằng số chuẩn, State Machine (`Listing`, `PurchaseRequest`, `ExchangeOffer`, `Transaction`, `Report`, `User`), Auto-Moderation 2 lớp, Notification/AuditLog helpers và CRUD + xóa/gộp Danh mục & Thương hiệu. |
-| `listing` | TV3 | `UC-07` .. `UC-09` | Đăng tin, tải ảnh thiết bị, tự nhập danh mục/thương hiệu/tình trạng, chỉnh sửa, ẩn/bỏ ẩn và quản lý tin đăng. |
+| `listing` | TV3 | `UC-07` .. `UC-09` | Đăng tin, tải ảnh thiết bị, tự nhập danh mục/thương hiệu/tình trạng, chỉnh sửa, ẩn/bỏ ẩn, xóa tin có điều kiện và quản lý tin đăng. |
 | `discovery`, `cart`, `chat`, `review` | TV4 | `UC-10` .. `UC-14` | Khám phá, tìm kiếm, lọc nâng cao, so sánh cấu hình, tin đã lưu (`/saved`), trang cá nhân công khai (`/users/[id]`), chat 1-1 đính kèm sản phẩm và đánh giá sao. *(Giữ `features/shop` tương thích ngược ở mức API legacy.)* |
 | `purchase` & `notification` | TV5 | `UC-15` .. `UC-17` | Gửi/xem/hủy yêu cầu mua trả giá và quản lý trung tâm thông báo toàn sàn. |
-| `transaction` | TV6 | `UC-18` .. `UC-20` | Chấp nhận/từ chối yêu cầu mua, xác nhận giao dịch 2 chiều, hủy giao dịch, nhắc đối tác và đối soát tự động 7 ngày / 72 giờ. |
+| `transaction` | TV6 | `UC-18` .. `UC-20` | Chấp nhận/từ chối yêu cầu mua, xác nhận giao dịch 2 chiều, hủy giao dịch, báo tranh chấp `DISPUTED`, nhắc đối tác và đối soát tự động 7 ngày / 72 giờ. |
 | `exchange` | TV7 | `UC-21` .. `UC-22` | Gửi/hủy/từ chối/chấp nhận đề nghị trao đổi 2 thiết bị kèm tiền bù và khóa đồng thời 2 tin đăng. |
-| `report` & `admin` | TV8 | `UC-23` .. `UC-26` | Báo cáo tin vi phạm (kích hoạt hậu kiểm Lớp 2), kiểm duyệt tin đăng, khóa/mở khóa tài khoản, hủy giao dịch treo, thống kê và nhật ký kiểm duyệt. |
+| `report` & `admin` | TV8 | `UC-23` .. `UC-26` | Báo cáo tin vi phạm (kích hoạt hậu kiểm Lớp 2), kiểm duyệt tin đăng, khóa/mở khóa tài khoản, phân xử giao dịch treo/`DISPUTED`, thống kê và nhật ký kiểm duyệt. |
 
 ---
 
@@ -177,7 +177,7 @@ IT3180_Nhom_5/
 │   ├── app/
 │   │   ├── (auth)/                 # /login, /register
 │   │   ├── admin/                  # /admin
-│   │   ├── api/                    # 52 Route Handlers cho toàn bộ 8 phân hệ
+│   │   ├── api/                    # 54 Route Handlers cho toàn bộ 8 phân hệ
 │   │   ├── buyer/requests/         # /buyer/requests
 │   │   ├── chat/                   # /chat
 │   │   ├── compare/                # /compare

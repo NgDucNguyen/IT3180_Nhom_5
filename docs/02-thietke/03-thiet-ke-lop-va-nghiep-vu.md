@@ -62,17 +62,20 @@ classDiagram
     }
     class ListingService {
         +createListing(sellerId, input) SellerListing
-        +editListing(sellerId, id, input) SellerListing
-        +toggleListingVisibility(sellerId, id) SellerListing
+        +editListing(sellerId, id, input, expectedUpdatedAt) SellerListing
+        +toggleListingVisibility(sellerId, id, expectedUpdatedAt) SellerListing
+        +deleteListing(sellerId, id, expectedUpdatedAt) DeleteListingResult
     }
     class TransactionService {
         +acceptPurchaseRequest(sellerId, reqId) TransactionDTO
         +rejectPurchaseRequest(sellerId, reqId) PurchaseRequestDTO
         +confirmTransaction(actorId, txId) TransactionDTO
-        +cancelTransaction(actorId, txId) TransactionDTO
+        +cancelTransaction(actorId, txId, reason) TransactionDTO
+        +disputeTransaction(actorId, txId, reason) TransactionDTO
         +reconcileExpiredTransactions(now) ReconcileSummary
         +remindTransactionPartner(actorId, txId) TransactionDTO
         +cancelTransactionByAdmin(adminId, txId, reason) TransactionDTO
+        +completeTransactionByAdmin(adminId, txId, reason) TransactionDTO
     }
     class ExchangeService {
         +createExchangeOffer(proposerId, input) ExchangeOfferDTO
@@ -109,9 +112,9 @@ Biểu đồ lớp thiết kế thể hiện các dịch vụ nghiệp vụ tr�
 | **`ListingStateMachine`** (`src/lib/listing-state.ts`) | `constants.ts` | `canTransitionListing()`, `canTransitionTransaction()`, `isTransactionOpenForParticipants()`, `canTransitionReport()`, `canTransitionUserStatus()` | `SOLD`, `EXCHANGED`, `COMPLETED`, `CANCELLED`, `RESOLVED`, `DISMISSED`, `ACCEPTED`, `REJECTED` là trạng thái cuối; thành viên chỉ thao tác khi `IN_PROGRESS`; `DISPUTED` chỉ Admin mới được phân xử. |
 | **`AutoModerationEngine`** (`src/lib/auto-moderation.ts`) | `prisma`, `constants.ts` | `evaluateListingContentRisk()`, `evaluateListingAutoModeration()` | Điểm rủi ro luôn nằm trong `0..100`; `riskScore <= 29` tự duyệt `ACTIVE`, `>= 30` đưa vào `PENDING`; giá `< 50.000đ` luôn bị gắn cờ nghi giá ảo. |
 | **`CatalogService`** (`src/features/catalog/service.ts`) | `prisma`, `audit-log.ts`, `validation.ts` | `create/update/delete/mergeCatalogCategory()`, `create/update/delete/mergeCatalogBrand()`, `findOrCreateCatalog*()` | Không xóa danh mục/thương hiệu khi `listingCount > 0`; không cho phép gộp khi `sourceId === targetId`; mọi thao tác Admin đều ghi `AdminAuditLog`; `icon` không chứa emoji thô. |
-| **`ListingService`** (`src/features/listing/service.ts`) | `prisma`, `auto-moderation.ts`, `listing-state.ts`, `notifications.ts` | `createListing()`, `getSellerListings()`, `editListing()`, `toggleListingVisibility()` | Không sửa/ẩn tin ở `IN_TRANSACTION`, `SOLD`, `EXCHANGED`; sửa tin `ACTIVE`/`HIDDEN`/`REJECTED` phải chuyển về `PENDING` kiểm duyệt lại. |
+| **`ListingService`** (`src/features/listing/service.ts`) | `prisma`, `auto-moderation.ts`, `listing-state.ts`, `notifications.ts` | `createListing()`, `getSellerListings()`, `editListing()`, `toggleListingVisibility()`, `deleteListing()` | Không sửa/ẩn tin ở `IN_TRANSACTION`, `SOLD`, `EXCHANGED`; sửa/ẩn tin `ACTIVE` tự từ chối `PurchaseRequest`/`ExchangeOffer` `PENDING` kèm thông báo; chỉ xóa `PENDING`/`HIDDEN`/`REJECTED` chưa có lịch sử giao dịch/hoạt động liên quan. |
 | **`PurchaseService`** (`src/features/purchase/service.ts`) | `prisma`, `listing-state.ts`, `notifications.ts` | `createPurchaseRequest()`, `getBuyerPurchaseRequests()`, `cancelPurchaseRequest()` | Không gửi yêu cầu trên tin của chính mình hoặc tin không `ACTIVE`; không trùng `PENDING` cùng người/cùng tin. |
-| **`TransactionService`** (`src/features/transaction/service.ts`) | `prisma`, `rules.ts`, `listing-state.ts`, `notifications.ts`, `audit-log.ts` | `acceptPurchaseRequest()`, `confirmTransaction()`, `cancelTransaction()`, `reconcileExpiredTransactions()`, `remindTransactionPartner()`, `cancelTransactionByAdmin()` | Một tin đăng chỉ tham gia tối đa 1 giao dịch đang mở (`IN_PROGRESS`/`DISPUTED`); `COMPLETED` luôn set `Listing -> SOLD/EXCHANGED` và lưu `resolutionType`; giao dịch `DISPUTED` đóng băng bộ đếm 7 ngày / 72 giờ; nhắc đối tác giãn cách tối thiểu `12 giờ`. |
+| **`TransactionService`** (`src/features/transaction/service.ts`) | `prisma`, `rules.ts`, `listing-state.ts`, `notifications.ts`, `audit-log.ts` | `acceptPurchaseRequest()`, `confirmTransaction()`, `cancelTransaction()`, `disputeTransaction()`, `reconcileExpiredTransactions()`, `remindTransactionPartner()`, `cancelTransactionByAdmin()`, `completeTransactionByAdmin()` | Một tin đăng chỉ tham gia tối đa 1 giao dịch đang mở (`IN_PROGRESS`/`DISPUTED`); `COMPLETED` luôn set `Listing -> SOLD/EXCHANGED` và lưu `resolutionType`; giao dịch `DISPUTED` đóng băng bộ đếm 7 ngày / 72 giờ; nhắc đối tác giãn cách tối thiểu `12 giờ`. |
 | **`ExchangeService`** (`src/features/exchange/service.ts`) | `prisma`, `listing-state.ts`, `notifications.ts` | `createExchangeOffer()`, `acceptExchangeOffer()`, `updateExchangeOfferStatus()` | Máy mục tiêu bắt buộc `allowExchange = true`; khi `ACCEPTED` khóa đồng thời cả 2 máy và từ chối đơn cạnh tranh trong 1 transaction. |
 | **`AdminReportService`** (`src/features/admin/service.ts`) | `prisma`, `listing-state.ts`, `auto-moderation.ts`, `notifications.ts`, `audit-log.ts` | `createListingReport()`, `moderateListingByAdmin()`, `resolveReportByAdmin()`, `updateUserStatusByAdmin()` | Tin `ACTIVE` đủ `>= 3` báo cáo `PENDING` độc lập tự chuyển `PENDING`; khóa tài khoản tự ẩn tin `ACTIVE -> HIDDEN` và từ chối đơn `PENDING`. |
 
