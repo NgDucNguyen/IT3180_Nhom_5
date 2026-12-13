@@ -3,7 +3,7 @@
 - **Mã phân hệ**: `F08`
 - **Tài liệu liên kết**: [specs/008-admin-report/spec.md](../../specs/008-admin-report/spec.md) · [docs/srs/test-plan.md](test-plan.md) · [specs/traceability-matrix.md](../../specs/traceability-matrix.md)
 - **Người phụ trách**: Thành viên 8 (`TV8` — QA / Test Lead & Report/Admin Owner)
-- **Trạng thái**: Hoàn thành 100% (`11/11` Test Cases Pass)
+- **Trạng thái**: Hoàn thành 100% (`14/14` `report-admin.test.ts` + `11/11` `three-actors.test.ts`; `18/18` TC gắn Vitest)
 
 ---
 
@@ -51,3 +51,26 @@ flowchart LR
     UC2 -. "<<include>>" .-> UC_Auth
     UC3 -. "<<include>>" .-> UC_Auth
     UC4 -. "<<include>>" .-> UC_Auth
+```
+
+---
+
+## 2. Danh mục Use Case (F08 – 6 UC, 6 US, 13 AC)
+
+- **UC-F08-01 (Gửi báo cáo vi phạm tin đăng)**: Người dùng đã đăng nhập gửi báo cáo cho tin đăng `ACTIVE` của người khác (`201`, trạng thái `PENDING`). Tự báo cáo tin của chính mình bị chặn `403`; gửi lặp khi báo cáo trước còn `PENDING` bị chặn `409`.
+- **UC-F08-02 (Xử lý báo cáo vi phạm)**: Chỉ `ADMIN` được truy cập (`USER` thường bị chặn `403`). Quản trị viên nhập `adminNote`, cập nhật trạng thái `RESOLVED` (`200`) và có thể bật tùy chọn từ chối tin vi phạm để chuyển tin sang `REJECTED`.
+- **UC-F08-03 (Quản trị trạng thái tài khoản)**: `ADMIN` thực hiện khóa (`LOCKED`) hoặc mở khóa (`ACTIVE`) tài khoản người dùng. Tài khoản ở trạng thái `LOCKED` bị chặn `403` khi gọi `/api/auth/me`.
+- **UC-F08-04 (Kiểm duyệt tin đăng trên `/admin`)**: Duyệt hoặc từ chối tin đăng chờ kiểm duyệt trên bảng quản trị và thông báo kết quả cho chủ tin.
+- **UC-F08-05 (Dashboard thống kê Admin)**: Cung cấp API `GET /api/admin/stats` tổng hợp số liệu tin đăng, giao dịch, báo cáo, tài khoản và Shop. Giao diện `/admin` hiển thị 4 thẻ KPI và 3 biểu đồ thanh ngang bằng Tailwind thuần (bao gồm nhãn `Đang ẩn (HIDDEN)` và `Đang giao dịch (IN_TRANSACTION)`).
+- **UC-F08-06 (Nhật ký kiểm duyệt & Thông báo quản trị)**: Lưu bảng `AdminAuditLog` (`id`, `adminId`, `action`, `targetType`, `targetId`, `reason`, `metadataJson`, `createdAt`) và truy vấn qua `GET /api/admin/audit-logs` trên tab **Nhật ký kiểm duyệt** tại `/admin`. Mọi hành động quản trị đều gọi `recordAdminAudit` (`RESOLVE_REPORT`, `LOCK_USER`, `UNLOCK_USER`) đồng thời phát `createNotification` (`LISTING_REJECTED`, `ACCOUNT_STATUS_CHANGED`) trong cùng giao dịch cơ sở dữ liệu.
+
+## 3. Hợp đồng API, Phân quyền (RBAC) & Tác dụng phụ giao dịch
+
+- **Phân quyền RBAC**: Toàn bộ API `/api/admin/**` (`GET /api/admin/stats`, `GET /api/admin/audit-logs`, xử lý báo cáo và khóa/mở khóa tài khoản) bắt buộc quyền `ADMIN`; tài khoản `USER` thường bị từ chối với mã `403`.
+- **Bảo mật dữ liệu đầu ra**: Phản hồi từ `GET /api/admin/audit-logs` và các endpoint quản trị tuyệt đối không trả trường `passwordHash` hoặc thông tin xác thực nhạy cảm.
+- **Nhất quán giao dịch**: `recordAdminAudit` và `createNotification` nhận transaction client (`tx?: Prisma.TransactionClient`) để đảm bảo cập nhật nghiệp vụ, bản ghi `AdminAuditLog` và thông báo `Notification` cùng commit hoặc cùng rollback.
+
+## 4. Kiểm thử tự động & Kịch bản E2E
+
+- **Kiểm thử đơn vị và tích hợp (Vitest)**: `tests/report-admin.test.ts` đạt `14/14` tests Pass và `tests/three-actors.test.ts` đạt `11/11` tests Pass (`18/18` Test Cases của `F08` đã gắn trong `specs/traceability-matrix.md`, `AC thiếu TC: 0`).
+- **Kiểm thử E2E (`E2E-01..E2E-04`)**: Bao phủ luồng phối hợp ba tác nhân (người mua, người bán, quản trị viên) từ gửi báo cáo vi phạm, xử lý báo cáo/khóa tài khoản trên `/admin`, ghi nhận `AdminAuditLog` đến phát thông báo cho người dùng liên quan.
