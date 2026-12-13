@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Container } from "@/components/layout";
 import {
   InboxTrayIcon,
@@ -28,6 +29,14 @@ export default async function SellerListingsPage({
   const status = statusValue && isListingStatus(statusValue) ? statusValue : undefined;
   if (!status) params.delete("status");
   const result = await getSellerListings(user.id, params);
+  // Sửa/ẩn/bỏ ẩn có thể làm trang cuối của bộ lọc biến mất sau khi tải lại.
+  const lastPage = Math.max(1, Math.ceil(result.total / result.limit));
+  if (result.page > lastPage) {
+    if (lastPage === 1) params.delete("page");
+    else params.set("page", String(lastPage));
+    const query = params.toString();
+    redirect(query ? `/seller/listings?${query}` : "/seller/listings");
+  }
 
   return (
     <main className="py-8 sm:py-10">

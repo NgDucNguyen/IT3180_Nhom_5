@@ -253,3 +253,60 @@ Tiêu đề đề xuất: `feat(listing): hoàn thiện nghiệp vụ và hồ s
 Mô tả PR dẫn tới kết quả DOC-F03-11 và tám tài liệu trên, ghi rõ lệnh truy vết
 gốc bị thiếu, giới hạn Navbar TV4 và các đề xuất TV2/TV8. Người dùng tự mở PR,
 nhờ ít nhất một thành viên approve và dùng **Create a merge commit**.
+
+## Phase 7: Hai lỗi phát hiện khi rà soát — DOC-F03-12
+
+- [X] **T031** Bổ sung AC/TC cho specsJson tương đương và SSR quay về trang hợp lệ, xác nhận hồi quy bằng test trước khi sửa.
+- [X] **T032** Sửa so sánh thông số theo giá trị JSON; giữ nguyên no-op ACTIVE/HIDDEN và kiểm tra sửa thật/REJECTED vẫn duyệt lại.
+- [X] **T033** Sửa trang quản lý tin SSR để giữ bộ lọc và quay về trang hợp lệ sau sửa/ẩn/bỏ ẩn hàng cuối.
+- [X] **T034** Bổ sung Browser regression, cập nhật spec/test-cases và kết quả, chạy check/build/trace, audit scope rồi commit/push.
+
+### Kiểm chứng DOC-F03-12 — 2026-12-13
+
+- Đã đồng bộ main `b812c98` vào cùng nhánh `feat/tv3-docs-and-business-fixes`.
+  Main đã có PR TV3 trước đó và tài liệu API tổng hợp của TV2; không chỉnh
+  sửa các file thiết kế dùng chung hoặc thay đổi hợp đồng API/schema.
+- **No-op JSON:** so sánh giá trị JSON bằng `isDeepStrictEqual`, giữ nguyên
+  chuỗi specsJson/updatedAt/status/PR/EO nếu chỉ khác định dạng hoặc thứ tự
+  khóa. Sửa giá trị/kiểu hoặc xóa trường vẫn gửi duyệt lại và đóng yêu cầu chờ;
+  REJECTED lưu lại vẫn PENDING. Thứ tự ảnh bìa được giữ theo luật gallery cũ.
+- **Phân trang:** trang SSR `/seller/listings` redirect page vượt trang cuối
+  về trang cuối hợp lệ, giữ status filter. Bao phủ cả sửa, ẩn, bỏ ẩn và tải
+  lại khi dữ liệu thay đổi. GET API và Pagination TV4 giữ nguyên.
+- Đã viết test trước code: **7 lượt fail đúng lỗi** trong 18 lượt hồi quy;
+  sau sửa **18/18 Pass**. Lượt check toàn bộ đầu tiên phát hiện spy Prisma
+  trong test lỗi query cũ không khôi phục hàm proxy cho các test chạy sau;
+  đã khôi phục hàm gốc trong `finally`, chỉ sửa `tests/listing.test.ts`.
+- `npm run check`: **Pass, 546/546 test trong 16 file**, riêng F03 **171/171**.
+  Bổ sung **5 mã TC / 1 AC**, F03 hiện **38 AC / 72 TC canonical**, có đầy đủ
+  alias AC/TC-07..09 trong tên Vitest; năm TC mới đã được cập nhật **Pass**
+  trong spec và test-cases sau khi chạy.
+- `npm run build`: **Pass**, Next.js 16.4.6, Turbopack mặc định.
+- Browser trên dev, snapshot riêng: **17/17 ca Pass**, không pageerror.
+  Hai ca mới kiểm tra JSON đảo thứ tự nhiều khóa qua API, dữ liệu legacy mở
+  form rồi lưu không sửa, giữ yêu cầu mua PENDING; sửa/ẩn/bỏ ẩn hàng cuối
+  trang hai trở về trang một với 20 tin và đúng bộ lọc. Ba thao tác phân trang
+  được chạy ở Light 1280px và Dark 390px; ma trận form Light/Dark của lần
+  trước vẫn chạy lại. Script chờ ảnh decode và dùng selector trường đang
+  hiển thị để tránh DOM được Next giữ ẩn. Có **16 ảnh** trong lần chạy này,
+  giữ local, không commit PNG.
+- Kiểm tra riêng trên production: **4 tình huống Pass** — ẩn/sửa hàng cuối
+  trang hai, PATCH JSON đảo khóa và mở/lưu thông số legacy không thay đổi.
+  Tin không bị đưa lại PENDING hoặc từ chối yêu cầu mua khi nội dung không đổi.
+- **Giới hạn production đã biết ở T015 vẫn giữ nguyên:** upload trả 201 và file
+  tồn tại nhưng GET URL ảnh mới trên `npm start` có thể trả 404 cho tới khi
+  khởi động lại server. Vì vậy không báo toàn bộ luồng upload Browser trên
+  production Pass; dùng `npm run dev` cho vận hành local theo repo. Hai bản
+  sửa lần này không thay đổi cơ chế lưu/phục vụ ảnh.
+- `node scripts/trace-specs.mjs`: vẫn **Blocked, MODULE_NOT_FOUND**, vì main
+  chưa khôi phục script. Kiểm tra bổ trợ trong TEMP: **141 AC / 208 TC**,
+  **208/208 TC gắn Vitest, 0 AC thiếu TC**; không ghi lại ma trận chung.
+- Kiểm tra tài liệu Pass: **38 AC / 72 TC alias**, **72 liên kết tới đúng dòng
+  source**, **265 liên kết tương đối tồn tại** trong các tài liệu thay đổi.
+  Đối chiếu 12 Mermaid của ba UC không đổi nội dung, giữ kết quả render đã
+  kiểm chứng ở Phase 6; không phát sinh diagram hoặc trạng thái nghiệp vụ mới.
+- Diff của lần sửa này chỉ **14 file TV3**: service, trang SSR, hai bộ kiểm thử
+  Vitest/Browser và tài liệu/truy vết liên quan. Không sửa code/test owner khác,
+  schema, dependency/config; file `next-env.d.ts` tự sinh được trả về bản main.
+  Log/JSON/bằng chứng giữ local tại
+  `src/features/listing/evidence/final-report/rebuild-docs/two-fixes/`.

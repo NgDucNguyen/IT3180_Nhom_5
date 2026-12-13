@@ -3,12 +3,15 @@ import { readFile, readdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
+import { AUTH_COOKIE_NAME, createSessionToken, PUBLIC_USER_SELECT } from "@/lib/auth";
 import { CONDITION, EXCHANGE_OFFER_STATUS, LISTING_STATUS, LISTING_STATUS_VALUES, LISTING_UPLOAD_CONFIG, NOTIFICATION_TYPE, PURCHASE_REQUEST_STATUS, REPORT_STATUS, ROLES, TRANSACTION_STATUS, TRANSACTION_TYPE, USER_STATUS, type ListingStatus } from "@/lib/constants";
 import * as notifications from "@/lib/notifications";
 import * as moderation from "@/lib/auto-moderation";
 import { listingApi } from "@/features/listing/api";
+import * as listingPageAuth from "@/features/listing/page-auth";
+import SellerListingsPage from "@/app/seller/listings/page";
 import { POST as create, GET as list } from "@/app/api/listings/route";
 import { DELETE as remove, PATCH as edit } from "@/app/api/listings/[id]/route";
 import { PATCH as hide } from "@/app/api/listings/[id]/hide/route";
@@ -19,6 +22,11 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
   return { ...actual, unlink: vi.fn(actual.unlink) };
 });
+
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...await importOriginal<typeof import("next/navigation")>(),
+  redirect: vi.fn((url: string): never => { throw new Error(`TV3_REDIRECT:${url}`); }),
+}));
 
 const suffix = randomUUID();
 const previousSecret = process.env.JWT_SECRET;
@@ -838,9 +846,14 @@ describe.sequential("F03 / UC-07..09 — Lỗi mạng và quyền quản trị",
     await expectNetworkFailure("/api/listings/fixture/hide", "PATCH");
   });
   it("TC-F03-02-01-04-1 [AC-F03-02-01-04] TC-09.1.4-1 [AC-09.1.4]: truy vấn lỗi trả 500 an toàn, không lộ dữ liệu", async () => {
+    const originalTransaction = prisma.$transaction;
     const spy = vi.spyOn(prisma, "$transaction").mockRejectedValueOnce(new Error("TV3 query timeout"));
     try { await expectError(await list(request("?mine=true", "GET", undefined, cookie(ownerId))), 500, "INTERNAL_ERROR"); }
-    finally { spy.mockRestore(); }
+    finally {
+      spy.mockRestore();
+      // Prisma dùng proxy, khôi phục hàm gốc để các test sau không phụ thuộc thứ tự.
+      prisma.$transaction = originalTransaction;
+    }
   });
   it("TC-F03-03-01-04-4 [AC-F03-03-01-04] TC-08.1.4-4 [AC-08.1.4]: ADMIN không sửa tin kể cả dữ liệu sở hữu cũ", async () => {
     const row = await prisma.listing.create({ data: { ...input, sellerId: adminId, status: LISTING_STATUS.PENDING }, select: { id: true } });
@@ -850,4 +863,108 @@ describe.sequential("F03 / UC-07..09 — Lỗi mạng và quyền quản trị",
     const row = await prisma.listing.create({ data: { ...input, sellerId: adminId, status: LISTING_STATUS.ACTIVE }, select: { id: true } });
     await expectError(await hide(request(`/${row.id}/hide`, "PATCH", undefined, cookie(adminId)), context(row.id)), 403, "FORBIDDEN");
   });
+});
+
+describe.sequential("F03 / UC-08..09 — Hồi quy JSON và trang cuối", () => {
+  const sameSpecs = [
+    { label: "đảo thứ tự khóa", stored: '{"cpu":"i5","ram":"16 GB"}', incoming: '{"ram":"16 GB","cpu":"i5"}' },
+    { label: "khoảng trắng JSON", stored: '{"cpu":"i5","ram":"16 GB"}', incoming: '{\n  "cpu": "i5",\n  "ram": "16 GB"\n}' },
+    { label: "dữ liệu legacy có định dạng", stored: '{\n  "cpu": "i5",\n  "ram": "16 GB"\n}', incoming: '{"cpu":"i5","ram":"16 GB"}' },
+  ];
+  it.each([LISTING_STATUS.ACTIVE, LISTING_STATUS.HIDDEN].flatMap((status) => sameSpecs.map((variant) => ({ status, ...variant }))))(
+    "TC-F03-03-01-03-4 [AC-F03-03-01-03] TC-08.1.3-4 [AC-08.1.3]: no-op $status với $label", async ({ status, stored, incoming }) => {
+      const rows = await pendingInterests();
+      const before = await prisma.listing.update({ where: { id: rows.listing.id }, data: { status, specsJson: stored },
+        select: { status: true, specsJson: true, updatedAt: true } });
+      const response = await edit(request(`/${rows.listing.id}`, "PATCH", {
+        specsJson: incoming, expectedUpdatedAt: before.updatedAt.toISOString(),
+      }, cookie(ownerId)), context(rows.listing.id));
+      expect(response.status).toBe(200);
+      const { data }: { data: SellerListing } = await response.json();
+      expect(data).toMatchObject({ status, specsJson: stored, updatedAt: before.updatedAt.toISOString() });
+      expect(await prisma.listing.findUniqueOrThrow({ where: { id: rows.listing.id },
+        select: { status: true, specsJson: true, updatedAt: true } })).toEqual(before);
+      expect((await prisma.purchaseRequest.findUniqueOrThrow({ where: { id: rows.purchase.id }, select: { status: true } })).status)
+        .toBe(PURCHASE_REQUEST_STATUS.PENDING);
+      expect((await prisma.exchangeOffer.findMany({ where: { id: { in: rows.offers.map((row) => row.id) } }, select: { status: true } }))
+        .every((row) => row.status === EXCHANGE_OFFER_STATUS.PENDING)).toBe(true);
+      expect(await prisma.notification.count({ where: { message: { contains: rows.listing.id } } })).toBe(0);
+    },
+  );
+
+  const changedSpecs = [
+    { label: "giá trị", stored: '{"ram":"16 GB"}', incoming: '{"ram":"32 GB"}' },
+    { label: "kiểu dữ liệu", stored: '{"ram":16}', incoming: '{"ram":"16"}' },
+    { label: "xóa trường", stored: '{"cpu":"i5","ram":"16 GB"}', incoming: '{"cpu":"i5"}' },
+  ];
+  it.each([LISTING_STATUS.ACTIVE, LISTING_STATUS.HIDDEN].flatMap((status) => changedSpecs.map((variant) => ({ status, ...variant }))))(
+    "TC-F03-03-01-03-5 [AC-F03-03-01-03] TC-08.1.3-5 [AC-08.1.3]: $status thay đổi $label vẫn duyệt lại", async ({ status, stored, incoming }) => {
+      const rows = await pendingInterests();
+      await prisma.listing.update({ where: { id: rows.listing.id }, data: { status, specsJson: stored }, select: { id: true } });
+      const response = await edit(request(`/${rows.listing.id}`, "PATCH", { specsJson: incoming }, cookie(ownerId)), context(rows.listing.id));
+      expect(response.status).toBe(200);
+      expect((await response.json()).data).toMatchObject({ status: LISTING_STATUS.PENDING, specsJson: incoming });
+      expect((await prisma.purchaseRequest.findUniqueOrThrow({ where: { id: rows.purchase.id }, select: { status: true } })).status)
+        .toBe(PURCHASE_REQUEST_STATUS.REJECTED);
+      expect((await prisma.exchangeOffer.findMany({ where: { id: { in: rows.offers.map((row) => row.id) } }, select: { status: true } }))
+        .every((row) => row.status === EXCHANGE_OFFER_STATUS.REJECTED)).toBe(true);
+      expect(await prisma.notification.count({ where: { message: { contains: rows.listing.id } } })).toBe(5);
+    },
+  );
+
+  it("TC-F03-03-01-03-6 [AC-F03-03-01-03] TC-08.1.3-6 [AC-08.1.3]: REJECTED lưu JSON tương đương vẫn gửi lại PENDING", async () => {
+    const row = await fixture(LISTING_STATUS.REJECTED);
+    await prisma.listing.update({ where: { id: row.id }, data: { specsJson: sameSpecs[2].stored }, select: { id: true } });
+    const response = await edit(request(`/${row.id}`, "PATCH", { specsJson: sameSpecs[2].incoming }, cookie(ownerId)), context(row.id));
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.status).toBe(LISTING_STATUS.PENDING);
+  });
+
+  async function pagedFixture(status: ListingStatus, count: number) {
+    const user = await prisma.user.create({ data: { email: `tv3-page-${randomUUID()}@example.test`, fullName: "TV3 phân trang",
+      passwordHash: "fixture-not-used-for-login", role: ROLES.SELLER, status: USER_STATUS.ACTIVE }, select: PUBLIC_USER_SELECT });
+    userIds.push(user.id);
+    if (count) await prisma.listing.createMany({ data: Array.from({ length: count }, (_, n) => ({
+      ...input, title: `TV3 trang ${n}`, sellerId: user.id, status, createdAt: new Date(Date.UTC(2026, 0, n + 1)),
+    })) });
+    return user;
+  }
+
+  it.each([
+    { action: "ẩn", status: LISTING_STATUS.ACTIVE },
+    { action: "sửa", status: LISTING_STATUS.ACTIVE },
+    { action: "bỏ ẩn", status: LISTING_STATUS.HIDDEN },
+  ])("TC-F03-02-01-05-1 [AC-F03-02-01-05] TC-09.1.5-1 [AC-09.1.5]: $action tin cuối trang hai giữ bộ lọc", async ({ action, status }) => {
+    const user = await pagedFixture(status, 21);
+    const query = `?mine=true&status=${status}&page=2`;
+    const { data: before }: { data: SellerListingsResult } = await (await list(request(query, "GET", undefined, cookie(user.id)))).json();
+    expect(before.items).toHaveLength(1);
+    const row = before.items[0];
+    const response = action === "sửa"
+      ? await edit(request(`/${row.id}`, "PATCH", { price: row.price + 1, expectedUpdatedAt: row.updatedAt }, cookie(user.id)), context(row.id))
+      : await hide(request(`/${row.id}/hide`, "PATCH", { expectedUpdatedAt: row.updatedAt }, cookie(user.id)), context(row.id));
+    expect(response.status).toBe(200);
+    const { data: first }: { data: SellerListingsResult } = await (await list(request(`?mine=true&status=${status}`, "GET", undefined, cookie(user.id)))).json();
+    expect(first.items).toHaveLength(20);
+    expect(first.total).toBe(20);
+    const guard = vi.spyOn(listingPageAuth, "requireListingPageUser").mockResolvedValue(user);
+    vi.mocked(redirect).mockClear();
+    try {
+      await expect(SellerListingsPage({ searchParams: Promise.resolve({ status, page: "2" }) }))
+        .rejects.toThrow(`TV3_REDIRECT:/seller/listings?status=${status}`);
+      expect(redirect).toHaveBeenCalledExactlyOnceWith(`/seller/listings?status=${status}`);
+    } finally { guard.mockRestore(); }
+  });
+
+  it.each([{ count: 0, page: "1" }, { count: 21, page: "2" }])(
+    "TC-F03-02-01-05-2 [AC-F03-02-01-05] TC-09.1.5-2 [AC-09.1.5]: $count tin, trang $page hợp lệ không redirect", async ({ count, page }) => {
+      const user = await pagedFixture(LISTING_STATUS.ACTIVE, count);
+      const guard = vi.spyOn(listingPageAuth, "requireListingPageUser").mockResolvedValue(user);
+      vi.mocked(redirect).mockClear();
+      try {
+        expect(await SellerListingsPage({ searchParams: Promise.resolve({ status: LISTING_STATUS.ACTIVE, page }) })).toBeTruthy();
+        expect(redirect).not.toHaveBeenCalled();
+      } finally { guard.mockRestore(); }
+    },
+  );
 });

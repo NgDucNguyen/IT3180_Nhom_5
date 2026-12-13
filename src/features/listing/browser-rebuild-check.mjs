@@ -62,7 +62,7 @@ async function openEdit(name = title) {
   await (await article(name)).getByRole("button", { name: "Sửa tin", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Chỉnh sửa tin đăng" });
   await shown(dialog);
-  await page.locator('select[name="categoryId"]:not([disabled])').waitFor();
+  await page.locator('select[name="categoryId"]:not([disabled]):visible').waitFor();
   return dialog;
 }
 async function openConfirm(action, name = title) {
@@ -97,7 +97,7 @@ async function fileExists(url) {
 }
 async function listing(id) {
   return prisma.listing.findUnique({ where: { id }, select: { id: true, price: true, title: true, status: true,
-    condition: true, specsJson: true, imagesJson: true, categoryId: true, brandId: true } });
+    condition: true, specsJson: true, imagesJson: true, categoryId: true, brandId: true, updatedAt: true } });
 }
 async function waitListing(id, expected) {
   await page.waitForFunction(async ({ id, expected }) => {
@@ -123,22 +123,23 @@ try {
   });
   await page.goto("/listings/create");
   await shown(page.getByRole("heading", { name: "Đăng tin thiết bị", exact: true }));
-  await page.locator('select[name="categoryId"]:not([disabled])').waitFor();
+  await page.locator('select[name="categoryId"]:not([disabled]):visible').waitFor();
   await run("TC-07.1.4-1", async () => {
-    await page.locator('[name="title"]').fill(title);
-    await page.locator('[name="price"]').fill("1500000");
-    await page.locator('textarea[name="description"]').fill("Thiết bị kiểm thử giao diện, mô tả rõ tình trạng và phụ kiện kèm theo.");
-    await page.locator('[name="categoryId"]').selectOption("__custom__");
-    await page.locator('[name="customCategoryName"]').fill(`Máy kiểm thử ${stamp}`);
-    await page.locator('[name="brandId"]').selectOption("__custom__");
-    await page.locator('[name="customBrandName"]').fill(`Nhãn thử ${stamp}`);
-    assert.equal(await page.locator('[name="customCategoryName"]').inputValue(), `Máy kiểm thử ${stamp}`);
+    await page.locator('[name="title"]:visible').fill(title);
+    await page.locator('[name="price"]:visible').fill("1500000");
+    await page.locator('[name="spec-ram"]:visible').fill("16 GB");
+    await page.locator('textarea[name="description"]:visible').fill("Thiết bị kiểm thử giao diện, mô tả rõ tình trạng và phụ kiện kèm theo.");
+    await page.locator('[name="categoryId"]:visible').selectOption("__custom__");
+    await page.locator('[name="customCategoryName"]:visible').fill(`Máy kiểm thử ${stamp}`);
+    await page.locator('[name="brandId"]:visible').selectOption("__custom__");
+    await page.locator('[name="customBrandName"]:visible').fill(`Nhãn thử ${stamp}`);
+    assert.equal(await page.locator('[name="customCategoryName"]:visible').inputValue(), `Máy kiểm thử ${stamp}`);
   });
   await run("TC-07.1.5-2", async () => {
-    await page.locator('[name="condition"]').selectOption(CONDITION.LIKE_NEW);
-    await page.locator('[name="condition"]').selectOption("__custom__");
-    assert.equal(await page.locator('[name="customConditionGroup"]').inputValue(), CONDITION.LIKE_NEW);
-    await page.locator('[name="customConditionText"]').fill("Máy đẹp, xước nhẹ viền");
+    await page.locator('[name="condition"]:visible').selectOption(CONDITION.LIKE_NEW);
+    await page.locator('[name="condition"]:visible').selectOption("__custom__");
+    assert.equal(await page.locator('[name="customConditionGroup"]:visible').inputValue(), CONDITION.LIKE_NEW);
+    await page.locator('[name="customConditionText"]:visible').fill("Máy đẹp, xước nhẹ viền");
   });
   const png = await page.evaluate(() => {
     const canvas = document.createElement("canvas"); canvas.width = 30; canvas.height = 20;
@@ -148,10 +149,11 @@ try {
   const files = [1, 2, 3].map((n) => ({ name: `tv3-${n}.png`, mimeType: "image/png", buffer: Buffer.from(png, "base64") }));
   let gallery;
   await run("TC-07.2.1-1", async () => {
-    await page.locator('#listing-image-files').setInputFiles(files);
+    await page.locator('#listing-image-files:visible').setInputFiles(files);
     gallery = page.getByRole("list", { name: "Ảnh thiết bị" });
     await gallery.locator("li").nth(2).waitFor();
     assert.equal(await gallery.locator("img").count(), 3);
+    await gallery.locator("img").evaluateAll((images) => Promise.all(images.map((image) => image.decode())));
     assert(await gallery.locator("img").evaluateAll((images) => images.every((image) => image.complete && image.naturalWidth > 0)));
   });
   await run("TC-07.2.5-1", async () => {
@@ -163,12 +165,12 @@ try {
   });
   await run("TC-07.2.6-1", async () => {
     await abortOnce("POST", "/api/listings/upload", async () => {
-      await page.locator('#listing-image-files').setInputFiles(files[0]);
+      await page.locator('#listing-image-files:visible').setInputFiles(files[0]);
       await shown(page.getByText(networkMessage, { exact: true }));
       assert.equal(await gallery.locator("li").count(), 2);
-      assert(await page.locator('#listing-image-files').isEnabled());
+      assert(await page.locator('#listing-image-files:visible').isEnabled());
     });
-    await page.locator('#listing-image-files').setInputFiles(files[0]);
+    await page.locator('#listing-image-files:visible').setInputFiles(files[0]);
     await gallery.locator("li").nth(2).waitFor();
     await gallery.getByRole("button", { name: "Gỡ ảnh 3", exact: true }).click();
     assert.equal(await gallery.locator("li").count(), 2);
@@ -177,7 +179,7 @@ try {
     await abortOnce("POST", "/api/listings", async () => {
       await page.getByRole("button", { name: "Gửi tin chờ duyệt", exact: true }).click();
       await shown(page.getByRole("alert").filter({ hasText: networkMessage }));
-      assert.equal(await page.locator('[name="title"]').inputValue(), title);
+      assert.equal(await page.locator('[name="title"]:visible').inputValue(), title);
       assert(await page.getByRole("button", { name: "Gửi tin chờ duyệt", exact: true }).isEnabled());
     });
   });
@@ -199,16 +201,16 @@ try {
   await page.goto("/seller/listings");
   await run("TC-08.1.7-1", async () => {
     await openEdit();
-    assert.equal(await page.locator('[name="condition"]').inputValue(), "__custom__");
-    assert.equal(await page.locator('[name="customConditionGroup"]').inputValue(), CONDITION.LIKE_NEW);
-    assert.equal(await page.locator('[name="customConditionText"]').inputValue(), "Máy đẹp, xước nhẹ viền");
+    assert.equal(await page.locator('[name="condition"]:visible').inputValue(), "__custom__");
+    assert.equal(await page.locator('[name="customConditionGroup"]:visible').inputValue(), CONDITION.LIKE_NEW);
+    assert.equal(await page.locator('[name="customConditionText"]:visible').inputValue(), "Máy đẹp, xước nhẹ viền");
   });
   await run("TC-08.1.8-1", async () => {
-    await page.locator('[name="price"]').fill("1600000");
+    await page.locator('[name="price"]:visible').fill("1600000");
     await abortOnce("PATCH", `/api/listings/${id}`, async () => {
       await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
       await shown(page.getByRole("alert").filter({ hasText: networkMessage }));
-      assert.equal(await page.locator('[name="price"]').inputValue(), "1600000");
+      assert.equal(await page.locator('[name="price"]:visible').inputValue(), "1600000");
       assert.equal((await listing(id)).price, 1500000);
       assert(await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).isEnabled());
     });
@@ -231,6 +233,29 @@ try {
   await prisma.listing.update({ where: { id }, data: { status: LISTING_STATUS.ACTIVE }, select: { id: true } });
   const request = await api(buyer, "POST", "/api/purchase-requests", { listingId: id, offeredPrice: 0 });
   await page.goto("/seller/listings");
+  await run("TC-08.1.3-4", async () => {
+    const before = await listing(id);
+    const reordered = JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(before.specsJson)).reverse()));
+    assert.notEqual(reordered, before.specsJson, "Fixture phải có nhiều khóa JSON để kiểm tra đổi thứ tự");
+    const saved = await api(context, "PATCH", `/api/listings/${id}`, {
+      specsJson: reordered, expectedUpdatedAt: before.updatedAt.toISOString(),
+    });
+    assert.equal(saved.status, LISTING_STATUS.ACTIVE);
+    assert.equal(saved.updatedAt, before.updatedAt.toISOString());
+    // Mở và lưu dữ liệu legacy có khoảng trắng, không thay đổi ô nhập nào.
+    const legacy = await prisma.listing.update({ where: { id },
+      data: { specsJson: JSON.stringify(JSON.parse(before.specsJson), null, 2) }, select: { specsJson: true, updatedAt: true } });
+    await page.goto("/seller/listings");
+    await openEdit();
+    await page.getByRole("dialog").getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    const after = await listing(id);
+    assert.equal(after.status, LISTING_STATUS.ACTIVE);
+    assert.equal(after.updatedAt.toISOString(), legacy.updatedAt.toISOString());
+    assert.equal(after.specsJson, legacy.specsJson);
+    assert.equal((await prisma.purchaseRequest.findUnique({ where: { id: request.id }, select: { status: true } })).status,
+      PURCHASE_REQUEST_STATUS.PENDING);
+  });
   await run("TC-09.2.5-1", async () => {
     const dialog = await openConfirm("Ẩn tin");
     await shown(dialog.getByText(/từ chối tự động/));
@@ -320,6 +345,37 @@ try {
     assert.equal(await page.getByRole("article").count(), 20);
     await page.getByRole("navigation", { name: "Lọc trạng thái tin đăng" }).getByRole("link", { name: "Đã bán", exact: true }).click();
     await shown(page.getByText("Chưa có tin ở trạng thái này", { exact: true }));
+  });
+  await run("TC-09.1.5-1", async () => {
+    await prisma.listing.create({ data: { sellerId: users[0], categoryId: created.categoryId,
+      title: `${title} extra page`, description: "Thiết bị kiểm thử trang sau sửa, ẩn và bỏ ẩn.",
+      price: 1000000, condition: CONDITION.GOOD, status: LISTING_STATUS.ACTIVE }, select: { id: true } });
+    for (const view of [{ mode: "light", width: 1280 }, { mode: "dark", width: 390 }]) {
+      await page.setViewportSize({ width: view.width, height: 900 });
+      await theme(view.mode);
+      for (const action of ["hide", "edit", "unhide"]) {
+        const status = action === "unhide" ? LISTING_STATUS.HIDDEN : LISTING_STATUS.ACTIVE;
+        await prisma.listing.updateMany({ where: { sellerId: users[0] }, data: { status } });
+        await page.goto(`/seller/listings?status=${status}&page=2`);
+        await page.getByRole("article").waitFor();
+        assert.equal(await page.getByRole("article").count(), 1);
+        const name = await page.getByRole("article").getAttribute("aria-label");
+        if (action === "edit") {
+          await openEdit(name);
+          const price = page.locator('input[name="price"]:visible');
+          await price.fill(String(Number(await price.inputValue()) + 1));
+          await page.getByRole("dialog").getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
+        } else {
+          const dialog = await openConfirm(action === "hide" ? "Ẩn tin" : "Bỏ ẩn", name);
+          await dialog.getByRole("button", { name: action === "hide" ? "Ẩn tin" : "Bỏ ẩn tin", exact: true }).click();
+        }
+        await page.waitForURL((url) => url.pathname === "/seller/listings"
+          && url.searchParams.get("status") === status && url.searchParams.get("page") !== "2");
+        assert.equal(await page.getByRole("article").count(), 20);
+        assert.equal(await page.getByText("Chưa có tin ở trạng thái này", { exact: true }).count(), 0);
+        await screenshot(`${action}-last-page-${view.mode}-${view.width}`);
+      }
+    }
   });
   assert.deepEqual(errors, [], "Có lỗi JavaScript trên giao diện");
 } catch (error) {

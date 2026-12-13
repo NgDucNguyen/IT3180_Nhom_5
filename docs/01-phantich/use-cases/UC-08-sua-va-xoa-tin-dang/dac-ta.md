@@ -1,6 +1,6 @@
 # Use Case: Sửa và xóa tin đăng
 
-> TV3 - BA Lead & Listing Owner. Nguồn thực thi: main a3de171 và nhánh feat/tv3-docs-and-business-fixes.
+> TV3 - BA Lead & Listing Owner. Nguồn thực thi: main b812c98 và nhánh feat/tv3-docs-and-business-fixes.
 
 ## 1. Thông tin chung
 
@@ -38,7 +38,7 @@ Sửa nội dung/ảnh và xóa tin thuộc sở hữu theo điều kiện bảo
   2. expectedUpdatedAt nếu gửi phải là ISO UTC đúng phiên bản đã đọc; stale trả 409 trước khi ghi. Không gửi vẫn tương thích client cũ.
   3. Chuẩn hóa input/canonical catalog, giữ ảnh legacy khi gallery không đổi, giữ nhóm condition khi sửa conditionDetail.
 - **S-2: Cập nhật và đóng yêu cầu cũ**
-  1. Tính changed/needsReview. No-op ACTIVE/HIDDEN giữ cả status/updatedAt; REJECTED lưu lại về PENDING.
+  1. Tính changed/needsReview. specsJson so sánh theo giá trị/kiểu sau parse, bỏ qua thứ tự khóa và khoảng trắng JSON; nếu tương đương giữ nguyên chuỗi gốc, status/updatedAt và yêu cầu chờ của ACTIVE/HIDDEN. Khác giá trị/kiểu hoặc thêm/xóa trường vẫn duyệt lại. REJECTED lưu lại vẫn về PENDING; thứ tự ảnh bìa không thay đổi theo quy tắc này.
   2. updateMany có id/sellerId/status/updatedAt cũ; count != 1 trả 409 và rollback.
   3. Khi gửi duyệt lại, chỉ PR/EO PENDING liên quan được chuyển REJECTED; EO xét cả targetListingId/offeredListingId. Thông báo buyer và hai bên offer nằm cùng tx. Không đổi trạng thái tin đối ứng.
   4. Sau commit dọn URL đã gỡ nếu là UUID upload và không còn listing nào tham chiếu. Không xóa /images, URL ngoài hoặc file dùng chung; ENOENT là đã dọn. I/O lỗi trả imageCleanupPending, DB đã lưu vẫn được báo đúng.
@@ -105,7 +105,7 @@ Sửa nội dung/ảnh và xóa tin thuộc sở hữu theo điều kiện bảo
 |---|---|---|---|---|
 | AC-08.1.1 | Happy, Security/Rule | chủ tin thay đổi nội dung tin `ACTIVE`/`HIDDEN` hoặc lưu lại tin `REJECTED` | gửi `PATCH /api/listings/[id]` | cập nhật thành công (`200`) và chuyển về `PENDING` bằng helper TV2. Không được bỏ ẩn tin PENDING để lách duyệt; UI thông báo rõ "Chờ duyệt lại" khi sửa HIDDEN. |
 | AC-08.1.2 | Negative, Security | tin đang `IN_TRANSACTION`/`SOLD`/`EXCHANGED` hoặc người gọi không phải chủ tin | gửi `PATCH /api/listings/[id]` | trả `409 CONFLICT` (trạng thái khóa/cuối) hoặc `403 FORBIDDEN` (sai chủ sở hữu). |
-| AC-08.1.3 | Happy, Security, Edge | PATCH hợp lệ chỉ chứa một phần nội dung hoặc lưu không đổi nội dung | chủ tin lưu | giữ các trường không gửi, bỏ qua sellerId/status giả mạo, xóa exchangePreference nếu tắt nhận trao đổi; tin PENDING giữ PENDING, ACTIVE/HIDDEN không đổi nội dung giữ nguyên trạng thái. |
+| AC-08.1.3 | Happy, Security, Edge | PATCH hợp lệ chỉ chứa một phần nội dung hoặc lưu không đổi nội dung | chủ tin lưu | Giữ các trường không gửi, owner/status hợp lệ và luật tắt trao đổi. specsJson tương đương theo giá trị/kiểu giữ JSON gốc, status/updatedAt và yêu cầu chờ; khác định dạng/thứ tự khóa không phải thay đổi nội dung. Khác giá trị/kiểu hoặc thêm/xóa trường phải duyệt lại; REJECTED gửi lại vẫn PENDING. |
 | AC-08.1.4 | Negative, Conflict | PATCH rỗng/sai dữ liệu/tham chiếu catalog sai hoặc id không tồn tại | gửi cập nhật | trả 400 VALIDATION_ERROR hoặc 404 NOT_FOUND và không ghi nội dung hay trạng thái mới. |
 | AC-08.1.5 | Happy/Boundary, Exception/Timeout | tin đã duyệt có yêu cầu mua/đổi PENDING | sửa nội dung thực sự | chuyển tin về PENDING, tự từ chối yêu cầu/offer liên quan ở cả hai vai trò và ghi thông báo cùng transaction; lỗi thông báo rollback tất cả, no-op giữ nguyên yêu cầu. |
 | AC-08.1.6 | Happy/Boundary, Exception/Timeout | gallery thay đổi | sửa tin commit | dọn file upload không dùng chung theo quy tắc AC-F03-03-02-05; lỗi I/O trả imageCleanupPending cùng dữ liệu đã lưu. |

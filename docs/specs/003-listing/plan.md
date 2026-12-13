@@ -144,3 +144,17 @@ hoặc chức năng để khớp ảnh chụp trong PDF. Giới hạn phục v�
 - Kiểm chứng Vitest/typecheck, build, Mermaid/link/trace, UI Light/Dark desktop/
   mobile. Ảnh/log giữ local, không commit PNG. Commit/push tự động sau kiểm tra;
   trước push fetch lại main và audit toàn bộ đường dẫn thay đổi thuộc TV3.
+
+## DOC-F03-12: Hồi quy no-op JSON và trang rỗng sau mutation
+
+- Base đã đồng bộ main `b812c98`; nhánh giữ `feat/tv3-docs-and-business-fixes`.
+- So sánh specsJson theo cấu trúc JSON, giữ phân biệt kiểu/giá trị và giữ nguyên
+  JSON gốc nếu tương đương. Chỉ bỏ qua khác định dạng/thứ tự khóa, không bỏ qua
+  sửa nội dung thật hoặc quy tắc gửi lại REJECTED. Không đổi thứ tự gallery.
+- Trang SSR quản lý tin đưa page vượt giới hạn về trang cuối hợp lệ, giữ status
+  filter. Không đổi GET API, Pagination dùng chung hoặc file của TV khác.
+- Viết test hồi quy trước code, kiểm tra PR/EO/Notification/updatedAt bằng DB thật;
+  test trang SSR dùng guard/redirect seam, query thật và cookie của fixture riêng.
+- Kiểm chứng Browser trên snapshot riêng cho no-op legacy và ba thao tác
+  sửa/ẩn/bỏ ẩn hàng cuối trang hai. Chạy check/build/trace, ghi đúng giới hạn script
+  gốc còn thiếu, cập nhật TC/AC alias/tài liệu rồi commit và push.

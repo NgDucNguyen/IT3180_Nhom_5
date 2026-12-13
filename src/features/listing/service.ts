@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { isDeepStrictEqual } from "node:util";
 import { prisma } from "@/lib/prisma";
 import { evaluateListingAutoModeration } from "@/lib/auto-moderation";
 import {
@@ -179,6 +180,16 @@ function assertListingVersion(row: ListingRow, expectedUpdatedAt?: string): void
   }
 }
 
+function sameSpecsJson(left: string | null, right: string | null): boolean {
+  if (left === right) return true;
+  if (left === null || right === null) return false;
+  try {
+    const leftValue: unknown = JSON.parse(left);
+    const rightValue: unknown = JSON.parse(right);
+    return isDeepStrictEqual(leftValue, rightValue);
+  } catch { return false; }
+}
+
 export async function editListing(sellerId: string, id: string, input: Partial<ListingInput>, expectedUpdatedAt?: string): Promise<SellerListing> {
   const result = await prisma.$transaction(async (tx) => {
     const row = await getOwnedListing(tx, id, sellerId);
@@ -190,6 +201,10 @@ export async function editListing(sellerId: string, id: string, input: Partial<L
     // Giữ dữ liệu ảnh cũ khi người bán chỉ sửa thông tin khác của tin.
     if (updates.imagesJson !== undefined && updates.imagesJson !== row.imagesJson) {
       updates.imagesJson = validateListingImages(updates.imagesJson);
+    }
+    // Khác định dạng/thứ tự khóa JSON không làm đổi nội dung, giữ dữ liệu gốc.
+    if (updates.specsJson !== undefined && sameSpecsJson(updates.specsJson, row.specsJson)) {
+      updates.specsJson = row.specsJson;
     }
     if (!(input.allowExchange ?? row.allowExchange)) updates.exchangePreference = null;
     const changed = (
