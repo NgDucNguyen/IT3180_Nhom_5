@@ -42,6 +42,8 @@ classDiagram
         +canTransitionPurchaseRequest(from, to) boolean
         +canTransitionExchangeOffer(from, to) boolean
         +canTransitionTransaction(from, to) boolean
+        +isTransactionOpenForParticipants(status) boolean
+        +isTransactionTerminal(status) boolean
         +canTransitionReport(from, to) boolean
         +canTransitionUserStatus(from, to) boolean
         +isTransactionReadyToComplete(params) boolean
@@ -104,12 +106,12 @@ Biểu đồ lớp thiết kế thể hiện các dịch vụ nghiệp vụ tr�
 
 | Lớp / Module | Phụ thuộc chính | Phương thức công khai tiêu biểu | Bất biến (`<<invariant>>`) |
 |---|---|---|---|
-| **`ListingStateMachine`** (`src/lib/listing-state.ts`) | `constants.ts` | `canTransitionListing()`, `canTransitionTransaction()`, `canTransitionReport()`, `canTransitionUserStatus()` | `SOLD`, `EXCHANGED`, `COMPLETED`, `CANCELLED`, `RESOLVED`, `DISMISSED`, `ACCEPTED`, `REJECTED` là trạng thái cuối không thể chuyển tiếp. |
+| **`ListingStateMachine`** (`src/lib/listing-state.ts`) | `constants.ts` | `canTransitionListing()`, `canTransitionTransaction()`, `isTransactionOpenForParticipants()`, `canTransitionReport()`, `canTransitionUserStatus()` | `SOLD`, `EXCHANGED`, `COMPLETED`, `CANCELLED`, `RESOLVED`, `DISMISSED`, `ACCEPTED`, `REJECTED` là trạng thái cuối; thành viên chỉ thao tác khi `IN_PROGRESS`; `DISPUTED` chỉ Admin mới được phân xử. |
 | **`AutoModerationEngine`** (`src/lib/auto-moderation.ts`) | `prisma`, `constants.ts` | `evaluateListingContentRisk()`, `evaluateListingAutoModeration()` | Điểm rủi ro luôn nằm trong `0..100`; `riskScore <= 29` tự duyệt `ACTIVE`, `>= 30` đưa vào `PENDING`; giá `< 50.000đ` luôn bị gắn cờ nghi giá ảo. |
 | **`CatalogService`** (`src/features/catalog/service.ts`) | `prisma`, `audit-log.ts`, `validation.ts` | `create/update/delete/mergeCatalogCategory()`, `create/update/delete/mergeCatalogBrand()`, `findOrCreateCatalog*()` | Không xóa danh mục/thương hiệu khi `listingCount > 0`; không cho phép gộp khi `sourceId === targetId`; mọi thao tác Admin đều ghi `AdminAuditLog`; `icon` không chứa emoji thô. |
 | **`ListingService`** (`src/features/listing/service.ts`) | `prisma`, `auto-moderation.ts`, `listing-state.ts`, `notifications.ts` | `createListing()`, `getSellerListings()`, `editListing()`, `toggleListingVisibility()` | Không sửa/ẩn tin ở `IN_TRANSACTION`, `SOLD`, `EXCHANGED`; sửa tin `ACTIVE`/`HIDDEN`/`REJECTED` phải chuyển về `PENDING` kiểm duyệt lại. |
 | **`PurchaseService`** (`src/features/purchase/service.ts`) | `prisma`, `listing-state.ts`, `notifications.ts` | `createPurchaseRequest()`, `getBuyerPurchaseRequests()`, `cancelPurchaseRequest()` | Không gửi yêu cầu trên tin của chính mình hoặc tin không `ACTIVE`; không trùng `PENDING` cùng người/cùng tin. |
-| **`TransactionService`** (`src/features/transaction/service.ts`) | `prisma`, `rules.ts`, `listing-state.ts`, `notifications.ts`, `audit-log.ts` | `acceptPurchaseRequest()`, `confirmTransaction()`, `cancelTransaction()`, `reconcileExpiredTransactions()`, `remindTransactionPartner()`, `cancelTransactionByAdmin()` | Một tin đăng chỉ tham gia tối đa 1 giao dịch `IN_PROGRESS`; `COMPLETED` cập nhật `Listing -> SOLD/EXCHANGED`; nhắc đối tác giãn cách tối thiểu `12 giờ`. |
+| **`TransactionService`** (`src/features/transaction/service.ts`) | `prisma`, `rules.ts`, `listing-state.ts`, `notifications.ts`, `audit-log.ts` | `acceptPurchaseRequest()`, `confirmTransaction()`, `cancelTransaction()`, `reconcileExpiredTransactions()`, `remindTransactionPartner()`, `cancelTransactionByAdmin()` | Một tin đăng chỉ tham gia tối đa 1 giao dịch đang mở (`IN_PROGRESS`/`DISPUTED`); `COMPLETED` luôn set `Listing -> SOLD/EXCHANGED` và lưu `resolutionType`; giao dịch `DISPUTED` đóng băng bộ đếm 7 ngày / 72 giờ; nhắc đối tác giãn cách tối thiểu `12 giờ`. |
 | **`ExchangeService`** (`src/features/exchange/service.ts`) | `prisma`, `listing-state.ts`, `notifications.ts` | `createExchangeOffer()`, `acceptExchangeOffer()`, `updateExchangeOfferStatus()` | Máy mục tiêu bắt buộc `allowExchange = true`; khi `ACCEPTED` khóa đồng thời cả 2 máy và từ chối đơn cạnh tranh trong 1 transaction. |
 | **`AdminReportService`** (`src/features/admin/service.ts`) | `prisma`, `listing-state.ts`, `auto-moderation.ts`, `notifications.ts`, `audit-log.ts` | `createListingReport()`, `moderateListingByAdmin()`, `resolveReportByAdmin()`, `updateUserStatusByAdmin()` | Tin `ACTIVE` đủ `>= 3` báo cáo `PENDING` độc lập tự chuyển `PENDING`; khóa tài khoản tự ẩn tin `ACTIVE -> HIDDEN` và từ chối đơn `PENDING`. |
 
@@ -141,11 +143,11 @@ Biểu đồ lớp thiết kế thể hiện các dịch vụ nghiệp vụ tr�
 - **Luồng xử lý chi tiết:** Thực hiện trong `prisma.$transaction`: (1) cập nhật `ExchangeOffer` từ `PENDING` sang `ACCEPTED` với điều kiện trạng thái cũ; (2) khóa nguyên tử `targetListingId` và `offeredListingId` từ `ACTIVE` sang `IN_TRANSACTION` bằng `updateMany` (nếu `count !== 1` lập tức rollback + `409 CONFLICT`); (3) từ chối hàng loạt `ExchangeOffer` và `PurchaseRequest` `PENDING` khác gắn vào 1 trong 2 máy; (4) tạo `Transaction` và phát thông báo.
 
 ### 4.3. `reconcileExpiredTransactions(now)` (Đối soát giao dịch treo)
-- **Tiền điều kiện:** Có giao dịch đang ở trạng thái `IN_PROGRESS`.
-- **Hậu điều kiện:** Tự động đóng các giao dịch quá hạn và đồng bộ lại trạng thái `Listing` + gửi thông báo.
+- **Tiền điều kiện:** Giao dịch đang ở trạng thái `IN_PROGRESS` (các giao dịch đã chuyển sang `DISPUTED` được đóng băng hoàn toàn, không tham gia đối soát tự động).
+- **Hậu điều kiện:** Tự động đóng các giao dịch quá hạn, ghi nhận `resolutionType` (`AUTO_CANCELLED` / `AUTO_COMPLETED`), đồng bộ lại trạng thái `Listing` và gửi thông báo.
 - **Luồng xử lý chi tiết:**
-  1. Nếu `buyerConfirmed === false && sellerConfirmed === false` và `now - createdAt >= 7 ngày`: chuyển `Transaction -> CANCELLED`, mở lại các tin `IN_TRANSACTION -> ACTIVE` và gửi thông báo tự động hủy cho cả hai bên.
-  2. Nếu có đúng 1 bên đã xác nhận (`firstConfirmedAt != null`) và `now - firstConfirmedAt >= 72 giờ`: chuyển `Transaction -> COMPLETED`, set `completedAt = now`, chuyển tin chính/phụ sang `SOLD` hoặc `EXCHANGED`, và gửi thông báo hoàn tất tự động.
+  1. Nếu `status === IN_PROGRESS`, `buyerConfirmed === false && sellerConfirmed === false` và `now - createdAt >= 7 ngày`: chuyển `Transaction -> CANCELLED` (`resolutionType = AUTO_CANCELLED`), mở lại các tin `IN_TRANSACTION -> ACTIVE` và gửi thông báo tự động hủy cho cả hai bên.
+  2. Nếu `status === IN_PROGRESS`, có đúng 1 bên đã xác nhận (`firstConfirmedAt != null`) và `now - firstConfirmedAt >= 72 giờ`: chuyển `Transaction -> COMPLETED` (`resolutionType = AUTO_COMPLETED`), set `completedAt = now`, chuyển tin chính/phụ sang `SOLD` hoặc `EXCHANGED`, và gửi thông báo hoàn tất tự động.
 
 ### 4.4. `mergeCatalogCategory()` & `mergeCatalogBrand()` (Gộp danh mục / thương hiệu rác)
 - **Tiền điều kiện:** Admin `ACTIVE`, `sourceId !== targetId`, cả nguồn và đích tồn tại.

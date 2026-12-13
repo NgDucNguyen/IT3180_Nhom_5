@@ -125,12 +125,28 @@ export const TRANSACTION_TYPE_VALUES = Object.values(TRANSACTION_TYPE);
 
 export const TRANSACTION_STATUS = {
   IN_PROGRESS: "IN_PROGRESS",
+  /** Đang tranh chấp — đóng băng bộ đếm tự hủy 7 ngày / tự hoàn tất 72 giờ chờ Admin phân xử */
+  DISPUTED: "DISPUTED",
   COMPLETED: "COMPLETED",
   CANCELLED: "CANCELLED",
 } as const;
 export type TransactionStatus =
   (typeof TRANSACTION_STATUS)[keyof typeof TRANSACTION_STATUS];
 export const TRANSACTION_STATUS_VALUES = Object.values(TRANSACTION_STATUS);
+
+export const TRANSACTION_RESOLUTION_TYPE = {
+  MUTUAL_CONFIRMED: "MUTUAL_CONFIRMED",
+  AUTO_COMPLETED: "AUTO_COMPLETED",
+  USER_CANCELLED: "USER_CANCELLED",
+  AUTO_CANCELLED: "AUTO_CANCELLED",
+  ADMIN_CANCELLED: "ADMIN_CANCELLED",
+  ADMIN_COMPLETED: "ADMIN_COMPLETED",
+} as const;
+export type TransactionResolutionType =
+  (typeof TRANSACTION_RESOLUTION_TYPE)[keyof typeof TRANSACTION_RESOLUTION_TYPE];
+export const TRANSACTION_RESOLUTION_TYPE_VALUES = Object.values(
+  TRANSACTION_RESOLUTION_TYPE,
+);
 
 /** Thời hạn tự động xử lý giao dịch treo khi đối tác không xác nhận. */
 export const TRANSACTION_TIMEOUT_MS = {
@@ -201,6 +217,7 @@ export const AUDIT_ACTION = {
   DELETE_BRAND: "DELETE_BRAND",
   MERGE_BRAND: "MERGE_BRAND",
   CANCEL_TRANSACTION: "CANCEL_TRANSACTION",
+  COMPLETE_TRANSACTION: "COMPLETE_TRANSACTION",
 } as const;
 export type AuditAction = (typeof AUDIT_ACTION)[keyof typeof AUDIT_ACTION];
 export const AUDIT_ACTION_VALUES = Object.values(AUDIT_ACTION);
@@ -287,6 +304,12 @@ export function isTransactionType(value: string): value is TransactionType {
 
 export function isTransactionStatus(value: string): value is TransactionStatus {
   return (TRANSACTION_STATUS_VALUES as string[]).includes(value);
+}
+
+export function isTransactionResolutionType(
+  value: string,
+): value is TransactionResolutionType {
+  return (TRANSACTION_RESOLUTION_TYPE_VALUES as string[]).includes(value);
 }
 
 export function isReportStatus(value: string): value is ReportStatus {

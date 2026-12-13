@@ -50,6 +50,7 @@ model User {
   offersReceived   ExchangeOffer[]   @relation("OfferReceiver")
   dealsAsBuyer     Transaction[]     @relation("DealBuyer")
   dealsAsSeller    Transaction[]     @relation("DealSeller")
+  dealsDisputed    Transaction[]     @relation("DealDisputer")
   reports          Report[]
   cartItems        CartItem[]
   notifications        Notification[]
@@ -206,9 +207,11 @@ model ExchangeOffer {
 // ---------------------------------------------------------------------------
 // 7. TRANSACTION  (giao dịch đã phát sinh)
 // type   : PURCHASE | EXCHANGE
-// status : IN_PROGRESS | COMPLETED | CANCELLED
+// status : IN_PROGRESS | DISPUTED | COMPLETED | CANCELLED
 // secondaryListingId : chỉ dùng khi type = EXCHANGE (thiết bị thứ 2 của giao dịch)
 // purchaseRequestId / exchangeOfferId: nguồn phát sinh giao dịch (nullable)
+// disputedAt / disputedById / disputeReason: mốc đóng băng bộ đếm khi có tranh chấp
+// resolutionType / resolutionReason: loại kết thúc (MUTUAL_CONFIRMED | AUTO_COMPLETED | USER_CANCELLED | AUTO_CANCELLED | ADMIN_CANCELLED | ADMIN_COMPLETED) và lý do
 // Mỗi purchaseRequest / exchangeOffer chỉ sinh ra tối đa 1 transaction (@unique).
 // ---------------------------------------------------------------------------
 model Transaction {
@@ -225,6 +228,11 @@ model Transaction {
   firstConfirmedAt   DateTime?
   lastRemindedAt     DateTime?
   status             String    @default("IN_PROGRESS")
+  disputedAt         DateTime?
+  disputedById       String?
+  disputeReason      String?
+  resolutionType     String?
+  resolutionReason   String?
   completedAt        DateTime?
   createdAt          DateTime  @default(now())
 
@@ -232,13 +240,16 @@ model Transaction {
   secondaryListing Listing?         @relation("DealSecondaryListing", fields: [secondaryListingId], references: [id])
   buyer            User             @relation("DealBuyer", fields: [buyerId], references: [id])
   seller           User             @relation("DealSeller", fields: [sellerId], references: [id])
+  disputedBy       User?            @relation("DealDisputer", fields: [disputedById], references: [id])
   purchaseRequest  PurchaseRequest? @relation(fields: [purchaseRequestId], references: [id])
   exchangeOffer    ExchangeOffer?   @relation(fields: [exchangeOfferId], references: [id])
   reviews          Review[]
 
   @@index([status])
+  @@index([status, createdAt])
   @@index([buyerId])
   @@index([sellerId])
+  @@index([disputedById])
   @@index([listingId])
   @@map("transactions")
 }
