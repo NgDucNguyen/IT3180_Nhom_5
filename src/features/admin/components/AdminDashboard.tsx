@@ -1236,7 +1236,7 @@ export function AdminDashboard({
         </div>
       )}
 
-      {/* TAB 3: NGƯỜI DÙNG & SHOP */}
+      {/* TAB 3: THÀNH VIÊN & QUẢN TRỊ */}
       {tab === "users" && (
         <div className="space-y-3">
           {users.map((u) => {
@@ -1245,7 +1245,7 @@ export function AdminDashboard({
               u.role === ROLES.ADMIN
                 ? "Quản trị viên"
                 : u.role === ROLES.SELLER
-                  ? "Chủ Shop"
+                  ? "Thành viên"
                   : "Người mua";
             const roleClass =
               u.role === ROLES.ADMIN
@@ -1324,7 +1324,7 @@ export function AdminDashboard({
                       ) : (
                         <span className="inline-flex items-center gap-1">
                           <CheckIcon className="h-3.5 w-3.5 shrink-0" />
-                          Xác minh Shop
+                          Kiểm tra hồ sơ
                         </span>
                       )}
                     </Button>
@@ -1363,7 +1363,7 @@ export function AdminDashboard({
               { id: AUDIT_ACTION.DISMISS_REPORT, label: "Bỏ qua báo cáo" },
               { id: AUDIT_ACTION.LOCK_USER, label: "Khóa tài khoản" },
               { id: AUDIT_ACTION.UNLOCK_USER, label: "Mở khóa" },
-              { id: AUDIT_ACTION.VERIFY_SHOP, label: "Xác minh Shop" },
+              { id: AUDIT_ACTION.VERIFY_SHOP, label: "Kiểm tra hồ sơ" },
               { id: AUDIT_ACTION.UNVERIFY_SHOP, label: "Gỡ xác minh" },
               { id: AUDIT_ACTION.CANCEL_TRANSACTION, label: "Hủy giao dịch treo" },
             ].map((item) => (
@@ -1393,7 +1393,7 @@ export function AdminDashboard({
             <EmptyState
               icon={<ClipboardIcon className="h-7 w-7 text-[#7c4a2d]" />}
               title="Chưa có bản ghi nhật ký kiểm duyệt nào"
-              description="Mọi thao tác duyệt tin, xử lý báo cáo, khóa tài khoản và xác minh Shop của Admin sẽ được lưu tự động tại đây."
+              description="Mọi thao tác duyệt tin, xử lý báo cáo, khóa tài khoản và quản lý tài khoản của Admin sẽ được lưu tự động tại đây."
             />
           ) : (
             <div className="space-y-3">
