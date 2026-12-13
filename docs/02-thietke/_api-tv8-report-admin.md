@@ -37,3 +37,25 @@ Tài liệu đóng góp cho `docs/02-thietke/04-hop-dong-api.md`, tuân thủ kh
 }
 ```
 - **Lỗi có thể trả:** `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 CONFLICT`.
+
+## `PATCH /api/admin/transactions/[id]/complete`
+
+Quản trị viên phân xử chốt hoàn tất giao dịch ở trạng thái `DISPUTED`.
+
+* **Request body:**
+```json
+{
+  "reason": "Người mua đã nhận và kiểm tra thiết bị đầy đủ"
+}
+```
+* **Response `200 OK`** (`Cache-Control: no-store`):
+```json
+{
+  "data": {
+    "id": "tx_example",
+    "status": "COMPLETED",
+    "resolutionType": "ADMIN_COMPLETED"
+  }
+}
+```
+* **Lỗi `400 Bad Request`:** Khi `reason` rỗng hoặc vượt quá 500 ký tự.

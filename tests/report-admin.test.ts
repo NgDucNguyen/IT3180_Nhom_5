@@ -20,6 +20,8 @@ import { PATCH as resolveReport } from "@/app/api/reports/[id]/route";
 import { GET as listAdminListings } from "@/app/api/admin/listings/route";
 import { PATCH as approveListing } from "@/app/api/admin/listings/[id]/approve/route";
 import { PATCH as rejectListing } from "@/app/api/admin/listings/[id]/reject/route";
+import { PATCH as completeTransaction } from "@/app/api/admin/transactions/[id]/complete/route";
+import { PATCH as cancelTransaction } from "@/app/api/admin/transactions/[id]/cancel/route";
 import { GET as listAdminUsers } from "@/app/api/admin/users/route";
 import { PATCH as updateUserStatus } from "@/app/api/admin/users/[id]/status/route";
 import { PATCH as verifyShop } from "@/app/api/admin/shops/[id]/verify/route";
@@ -807,5 +809,224 @@ describe("F08 - Báo cáo vi phạm & Quản trị Admin", () => {
         (n) => n.type === NOTIFICATION_TYPE.ACCOUNT_STATUS_CHANGED,
       ).length,
     ).toBe(2);
+  });
+
+  it("TC-F08-02-01-03-1 [AC-F08-02-01-01]: Admin gỡ tin ACTIVE kèm reason tự từ chối đơn PENDING và ghi AuditLog", async () => {
+    const activeListing = await createListingFixture(LISTING_STATUS.ACTIVE);
+    const offeredListing = await createListingFixture(LISTING_STATUS.ACTIVE);
+    const pr = await prisma.purchaseRequest.create({
+      data: {
+        listingId: activeListing.id,
+        buyerId: reporter1Id,
+        offeredPrice: 20000000,
+        status: "PENDING",
+      },
+      select: { id: true },
+    });
+    const offer = await prisma.exchangeOffer.create({
+      data: {
+        targetListingId: activeListing.id,
+        offeredListingId: offeredListing.id,
+        proposerId: reporter2Id,
+        receiverId: sellerId,
+        cashTopUp: 0,
+        status: "PENDING",
+      },
+      select: { id: true },
+    });
+
+    try {
+      const reason = "Phát hiện thông số pin không trung thực";
+      const res = await rejectListing(
+        makeRequest(
+          `/api/admin/listings/${activeListing.id}/reject`,
+          "PATCH",
+          { reason },
+          cookie(admin1Id),
+        ),
+        context(activeListing.id),
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+
+      const updatedListing = await prisma.listing.findUnique({
+        where: { id: activeListing.id },
+        select: { status: true },
+      });
+      const updatedPr = await prisma.purchaseRequest.findUnique({
+        where: { id: pr.id },
+        select: { status: true },
+      });
+      const updatedOffer = await prisma.exchangeOffer.findUnique({
+        where: { id: offer.id },
+        select: { status: true },
+      });
+      expect(updatedListing?.status).toBe(LISTING_STATUS.REJECTED);
+      expect(updatedPr?.status).toBe("REJECTED");
+      expect(updatedOffer?.status).toBe("REJECTED");
+
+      const audit = await prisma.adminAuditLog.findFirst({
+        where: {
+          targetType: AUDIT_TARGET_TYPE.LISTING,
+          targetId: activeListing.id,
+          action: AUDIT_ACTION.REJECT_LISTING,
+        },
+        orderBy: { createdAt: "desc" },
+        select: { metadataJson: true },
+      });
+      expect(audit?.metadataJson ?? "").toContain(reason);
+    } finally {
+      await prisma.exchangeOffer.deleteMany({ where: { id: offer.id } });
+      await prisma.purchaseRequest.deleteMany({ where: { id: pr.id } });
+    }
+  });
+
+  it("TC-F08-04-01-03-1 [AC-F08-04-01-01]: Khóa tài khoản ẩn tin ACTIVE sang HIDDEN và từ chối yêu cầu mua PENDING", async () => {
+    const tempUser = await prisma.user.create({
+      data: {
+        fullName: "Temp Lock Seller",
+        email: `temp-lock-${randomUUID()}@example.com`,
+        passwordHash: "hashed-password",
+        role: ROLES.USER,
+        status: USER_STATUS.ACTIVE,
+      },
+      select: { id: true },
+    });
+    const tempListing = await prisma.listing.create({
+      data: {
+        title: `Temp Lock Listing ${randomUUID()}`,
+        description: "Thiết bị kiểm thử khóa tài khoản",
+        price: 5000000,
+        condition: Object.values(CONDITION)[0],
+        status: LISTING_STATUS.ACTIVE,
+        allowExchange: false,
+        sellerId: tempUser.id,
+        categoryId: catalogId,
+        brandId,
+      },
+      select: { id: true },
+    });
+    const pr = await prisma.purchaseRequest.create({
+      data: {
+        listingId: tempListing.id,
+        buyerId: reporter1Id,
+        offeredPrice: 4800000,
+        status: "PENDING",
+      },
+      select: { id: true },
+    });
+
+    try {
+      const res = await updateUserStatus(
+        makeRequest(
+          `/api/admin/users/${tempUser.id}/status`,
+          "PATCH",
+          { status: USER_STATUS.LOCKED },
+          cookie(admin1Id),
+        ),
+        context(tempUser.id),
+      );
+      expect(res.status).toBe(200);
+
+      const afterListing = await prisma.listing.findUnique({
+        where: { id: tempListing.id },
+        select: { status: true },
+      });
+      const afterPr = await prisma.purchaseRequest.findUnique({
+        where: { id: pr.id },
+        select: { status: true },
+      });
+      expect(afterListing?.status).toBe(LISTING_STATUS.HIDDEN);
+      expect(afterPr?.status).toBe("REJECTED");
+    } finally {
+      await prisma.purchaseRequest.deleteMany({ where: { id: pr.id } });
+      await prisma.listing.deleteMany({ where: { id: tempListing.id } });
+      await prisma.notification.deleteMany({ where: { userId: tempUser.id } });
+      await prisma.adminAuditLog.deleteMany({
+        where: { targetType: AUDIT_TARGET_TYPE.USER, targetId: tempUser.id },
+      });
+      await prisma.user.deleteMany({ where: { id: tempUser.id } });
+    }
+  });
+
+  it("TC-F08-04-02-01-1 [AC-F08-04-02-01]: Admin phân xử DISPUTED (chốt hoàn tất bắt buộc reason và hủy mở lại tin)", async () => {
+    const listingComplete = await createListingFixture(
+      LISTING_STATUS.IN_TRANSACTION,
+    );
+    const listingCancel = await createListingFixture(
+      LISTING_STATUS.IN_TRANSACTION,
+    );
+    const txComplete = await prisma.transaction.create({
+      data: {
+        type: "PURCHASE",
+        listingId: listingComplete.id,
+        buyerId: reporter1Id,
+        sellerId,
+        status: "DISPUTED",
+        disputedAt: new Date(),
+        disputedById: reporter1Id,
+        disputeReason: "Cần Admin xác nhận biên bản bàn giao",
+      },
+      select: { id: true },
+    });
+    const txCancel = await prisma.transaction.create({
+      data: {
+        type: "PURCHASE",
+        listingId: listingCancel.id,
+        buyerId: reporter2Id,
+        sellerId,
+        status: "DISPUTED",
+        disputedAt: new Date(),
+        disputedById: reporter2Id,
+        disputeReason: "Người bán không đến điểm hẹn",
+      },
+      select: { id: true },
+    });
+
+    try {
+      const emptyRes = await completeTransaction(
+        makeRequest(
+          `/api/admin/transactions/${txComplete.id}/complete`,
+          "PATCH",
+          { reason: "   " },
+          cookie(admin1Id),
+        ),
+        context(txComplete.id),
+      );
+      await expectError(emptyRes, 400, "VALIDATION_ERROR");
+
+      const okComplete = await completeTransaction(
+        makeRequest(
+          `/api/admin/transactions/${txComplete.id}/complete`,
+          "PATCH",
+          { reason: "Hai bên đã xác nhận nhận máy đầy đủ" },
+          cookie(admin1Id),
+        ),
+        context(txComplete.id),
+      );
+      expect(okComplete.status).toBe(200);
+      expect(okComplete.headers.get("cache-control")).toBe("no-store");
+
+      const okCancel = await cancelTransaction(
+        makeRequest(
+          `/api/admin/transactions/${txCancel.id}/cancel`,
+          "PATCH",
+          { reason: "Hủy tranh chấp và mở lại tin đăng" },
+          cookie(admin1Id),
+        ),
+        context(txCancel.id),
+      );
+      expect(okCancel.status).toBe(200);
+
+      const afterCancelListing = await prisma.listing.findUnique({
+        where: { id: listingCancel.id },
+        select: { status: true },
+      });
+      expect(afterCancelListing?.status).toBe(LISTING_STATUS.ACTIVE);
+    } finally {
+      await prisma.transaction.deleteMany({
+        where: { id: { in: [txComplete.id, txCancel.id] } },
+      });
+    }
   });
 });
