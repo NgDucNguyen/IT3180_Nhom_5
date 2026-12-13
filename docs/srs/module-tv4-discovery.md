@@ -1,6 +1,7 @@
 # SRS — Module Khám phá, Tìm kiếm & Lọc + UI/UX Design System (TV4)
 
-**Phiên bản:** 1.0 · **Ngày:** Sprint 1 · **Người viết:** TV4 (UI/UX Lead & Discovery Owner)
+**Phiên bản:** 3.0 · **Cập nhật:** Sprint 3 (12/12/2026) · **Người viết:** TV4 (UI/UX Lead & Discovery Owner)
+**Tài liệu đối chiếu:** [`specs/004-discovery/spec.md`](../../specs/004-discovery/spec.md) · [`docs/ui/wireframes-and-screens.md`](../ui/wireframes-and-screens.md) · [`tests/discovery.test.ts`](../../tests/discovery.test.ts)
 
 ---
 
@@ -9,11 +10,11 @@
 Phân hệ của **Thành viên 4 (TV4)** đảm nhận 2 vai trò song song trong dự án **ElectroSwap C2C**:
 
 1. **Mũ 1 — UI/UX Lead (Design System, Wireframe & Shared Layout):**
-   - Thiết kế Wireframe 4 màn hình lõi và xây dựng khung giao diện dùng chung (`Navbar`, `Footer`, `Container`, hệ màu Indigo/Slate/Violet trong `src/app/globals.css`).
-   - Xây dựng trọn bộ **13 UI Components dùng chung** (`src/components/ui/`) gồm: `Button`, `Input`, `Textarea`, `Select`, `Card`, `StatusBadge` (`Badge`), `PriceText`, `ListingCard`, `Pagination`, `EmptyState`, `ErrorState`, `PageLoader`, `Modal`, `ConfirmDialog`, `ModulePlaceholder`.
-   - Khởi tạo sẵn các route khung (placeholder) và **3 Action Slots** trên trang chi tiết để 7 thành viên còn lại gắn tính năng mà không xung đột (Merge Conflict) vào `layout.tsx` hay `Navbar`.
+   - Thiết kế Wireframe các màn hình lõi và xây dựng khung giao diện dùng chung (`Navbar` tích hợp `NotificationBell`, `Footer`, `Container`, `CompareBar`, hệ màu Indigo/Slate/Violet trong `src/app/globals.css`).
+   - Xây dựng trọn bộ **14 UI Components dùng chung** (`src/components/ui/`) gồm: `Button`, `Input`, `Textarea`, `Select`, `Card`, `StatusBadge` (`Badge`), `PriceText`, `ListingCard`, `Pagination`, `EmptyState`, `ErrorState`, `PageLoader`, `Modal`, `ConfirmDialog` (+ `ModulePlaceholder`).
+   - Khởi tạo sẵn các route khung và **3 Action Slots** trên trang chi tiết để 7 thành viên còn lại gắn tính năng mà không xung đột (Merge Conflict) vào `layout.tsx` hay `Navbar`.
 2. **Mũ 2 — Chủ sở hữu Module Discovery (`src/features/discovery/`):**
-   - Xây dựng hoàn chỉnh **Trang chủ (`/`)**, **Trang Khám phá & Lọc đa tiêu chí (`/listings`)**, và **Trang Chi tiết thiết bị (`/listings/[id]`)** truy vấn trực tiếp từ CSDL SQLite qua Prisma Server Components.
+   - Xây dựng hoàn chỉnh **Trang chủ (`/`)**, **Trang Khám phá & Lọc đa tiêu chí (`/listings`)**, **Trang Chi tiết thiết bị (`/listings/[id]`)** kèm **Modal Lightbox** thư viện ảnh, và **Trang So sánh cấu hình thiết bị (`/compare`)** kèm thanh nổi **`CompareBar`** truy vấn trực tiếp từ CSDL SQLite qua Prisma Server Components.
 
 ---
 
@@ -34,11 +35,14 @@ Phân hệ của **Thành viên 4 (TV4)** đảm nhận 2 vai trò song song tro
 
 ```mermaid
 flowchart TD
-    Navbar["Thanh điều hướng chung (Navbar)\nTìm kiếm nhanh + Menu 8 phân hệ"] --> Home["Trang chủ (/)\nHero + Thống kê + Danh mục + Tin nổi bật"]
+    Navbar["Thanh điều hướng chung (Navbar + NotificationBell)\nMenu theo vai trò + Chuông thông báo (TV5 API)"] --> Home["Trang chủ (/)\nHero + Danh mục + Tin nhận trao đổi + Tin mới"]
     Navbar --> Listings["Trang Khám phá & Bộ lọc (/listings)\nTìm từ khoá + Lọc đa tiêu chí + Sắp xếp + Phân trang"]
+    Navbar --> Compare["Trang So sánh cấu hình (/compare)\nĐối chiếu 2–3 thiết bị ACTIVE + Highlight khác biệt"]
     Home -->|"Chọn danh mục / Xem tất cả"| Listings
-    Home -->|"Bấm vào ListingCard"| Detail["Trang Chi tiết sản phẩm (/listings/[id])\nGallery ảnh + Bảng specsJson + Người bán"]
+    Home -->|"Bấm vào ListingCard"| Detail["Trang Chi tiết sản phẩm (/listings/[id])\nGallery ảnh + Modal Lightbox + Bảng specsJson + Người bán"]
     Listings -->|"Bấm vào ListingCard"| Detail
+    Listings -->|"Chọn + So sánh (CompareBar)"| Compare
+    Detail -->|"Chọn + So sánh (CompareBar)"| Compare
 
     Detail -->|"Action Slot 1 (Modal/Form)"| SlotTV5["[TV5] Gửi yêu cầu mua\nPOST /api/purchase-requests"]
     Detail -->|"Action Slot 2 (Modal/Form)"| SlotTV7["[TV7] Đề nghị trao đổi thiết bị\nPOST /api/exchange-offers"]
@@ -145,6 +149,44 @@ flowchart TD
   - **E3 (Tin đăng không bật `allowExchange`):** Nút Action Slot 2 ("Đề nghị trao đổi thiết bị" của TV7) tự động chuyển sang trạng thái `disabled` kèm giải thích rõ ràng.
 - **Hậu điều kiện:** Hiển thị đầy đủ dữ liệu chi tiết và sẵn sàng kích hoạt 3 Action Slots cho TV5, TV7, TV8.
 
+#### UC-F04-05 — So sánh cấu hình thiết bị (`specsJson`) (`/compare`) *(Sprint 3)*
+- **Actor:** Guest, Registered User, Seller, Admin
+- **Mã đối chiếu Spec:** `UC-F04-05` / `US-F04-05-01` (`specs/004-discovery/spec.md`)
+- **Tiền điều kiện:** CSDL có các thiết bị ở trạng thái `ACTIVE`; trình duyệt hỗ trợ `localStorage` cho thanh chọn `CompareBar` (hoặc người dùng truy cập trực tiếp URL `/compare?ids=id1,id2,id3`).
+- **Luồng chính:**
+  1. Người dùng bấm nút `+ So sánh` (`CompareToggleButton`) trên `ListingCard` hoặc trang chi tiết `/listings/[id]` để chọn tối đa **3 thiết bị `ACTIVE`**. Danh sách được lưu tại `localStorage` và đồng bộ tức thì qua sự kiện `COMPARE_CHANGED_EVENT` (`elade:compare-changed`) lên thanh nổi `CompareBar` cố định cuối màn hình.
+  2. Người dùng bấm **"So sánh ngay"** trên `CompareBar` (hoặc chọn mục **So sánh** trên `Navbar`) để mở `/compare?ids=id1,id2,id3`. Nếu vào `/compare` không kèm `?ids=`, `ComparePageClient` tự khôi phục danh sách từ `localStorage`.
+  3. Server Component gọi `normalizeCompareIds()` (khử trùng lặp, cắt tối đa 3 ID) và `getListingsForComparison()` truy vấn Prisma **chỉ các tin `status = "ACTIVE"`** với `select` tường minh (**tuyệt đối không trả `passwordHash`**), giữ nguyên thứ tự yêu cầu.
+  4. Hệ thống gọi `buildComparisonMatrix(listings)` gộp toàn bộ khóa `specsJson`, chuyển sang nhãn tiếng Việt qua `formatSpecLabel()`, tính `hasDifference` cho từng hàng và xác định mức giá thấp nhất (**`Giá tốt nhất`**).
+  5. Giao diện hiển thị bảng so sánh 2–3 cột cạnh nhau, làm nổi bật hàng khác biệt, hỗ trợ checkbox **"Chỉ hiện thông số khác biệt"**, bỏ chọn từng thiết bị hoặc **"Xoá tất cả"** (đồng bộ cả URL và `localStorage`).
+- **Luồng thay thế / ngoại lệ:**
+  - **E1 (Chọn thiết bị thứ 4):** `toggleCompareItem()` giữ nguyên 3 thiết bị đã chọn và phát cảnh báo đạt giới hạn tối đa 3 máy trên `CompareBar` / `CompareToggleButton`.
+  - **E2 (URL chứa > 3 ID, ID trùng, ID không tồn tại hoặc tin không `ACTIVE` như `PENDING`/`HIDDEN`/`REJECTED`/`SOLD`/`EXCHANGED`):** `normalizeCompareIds()` và `getListingsForComparison()` tự loại trùng, cắt tối đa 3 ID và bỏ qua tin không `ACTIVE`; giao diện hiển thị thông báo số tin bị bỏ qua và dọn ID hết hạn khỏi `localStorage`.
+  - **E3 (`specsJson` là `null`, rỗng hoặc hỏng cú pháp JSON):** `buildComparisonMatrix()` bắt lỗi an toàn không ném exception, trả `null` để ô thông số hiển thị `—`.
+  - **E4 (Danh sách so sánh rỗng hoặc mới có 1 máy):** Hiển thị `EmptyState` / banner nhắc chọn thêm kèm 4 thiết bị `ACTIVE` gợi ý.
+- **Hậu điều kiện:** Không làm thay đổi dữ liệu CSDL; URL `/compare?ids=...` có thể chia sẻ trực tiếp.
+
+#### UC-F04-06 — Chuông thông báo trên `Navbar` & Lightbox thư viện ảnh *(Sprint 3)*
+- **Actor:** Registered User / Seller / Admin (Chuông thông báo `NotificationBell`); Guest / Registered User / Seller / Admin (Lightbox ảnh trên `/listings/[id]`)
+- **Mã đối chiếu Spec:** `UC-F04-06` / `US-F04-06-01` (`specs/004-discovery/spec.md`)
+- **Tiền điều kiện:**
+  - Với `NotificationBell`: Người dùng đã đăng nhập; các API `/api/notifications/**` của TV5 đã sẵn sàng.
+  - Với Lightbox: Người dùng đang xem một tin hợp lệ tại `/listings/[id]`.
+- **Luồng chính:**
+  1. **Chuông thông báo (`NotificationBell`):**
+     - `Navbar.tsx` mount **duy nhất 1 instance `<NotificationBell userId={user.id} />`** dùng chung responsive cho cả Desktop & Mobile (tránh fetch lặp 2 lần).
+     - Component gọi `GET /api/notifications?page=1&limit=8`, hiển thị badge số chưa đọc qua `formatUnreadBadge()` (ẩn khi `<= 0`, hiển thị `"99+"` khi `> 99`).
+     - Khi mở dropdown, hiển thị danh sách thông báo kèm icon phân loại (`NOTIFICATION_TYPE`), thời gian tương đối (`formatNotificationRelativeTime`) và nút **"Đánh dấu tất cả đã đọc"** (`PATCH /api/notifications/read-all`).
+     - Khi click một thông báo: cập nhật trạng thái đã đọc tức thì, gọi `PATCH /api/notifications/[id]/read` và điều hướng tới đường dẫn nội bộ an toàn đã qua `resolveSafeNotificationLink(item.link)`.
+  2. **Modal Lightbox (`ListingImageGallery`):**
+     - Hiển thị ảnh chính cùng dải thumbnail từ `imagesJson`, cho phép bấm thumbnail hoặc mũi tên `‹` / `›` để đổi ảnh.
+     - Bấm vào ảnh chính hoặc nút **"Phóng to"** để mở Modal Lightbox toàn màn hình (khóa cuộn nền, hiển thị chỉ số `Ảnh X / N`, hỗ trợ phím `Esc` đóng, mũi tên `←` / `→` chuyển ảnh vòng tròn qua `getNextGalleryIndex()` và dải thumbnail bên dưới).
+- **Luồng thay thế / ngoại lệ:**
+  - **E1 (Link thông báo là URL ngoài hoặc protocol-relative `//...`):** `resolveSafeNotificationLink()` chặn và đưa về `/`.
+  - **E2 (API trả 401/404 hoặc lỗi mạng):** Giữ trạng thái rỗng an toàn hoặc hiển thị nút **"Thử lại"** trong dropdown, không làm sập `Navbar`.
+  - **E3 (Thiết bị chỉ có 1 ảnh hoặc `imagesJson` rỗng/lỗi):** Fallback về `/images/placeholder-device.svg`; `getNextGalleryIndex()` giữ chỉ số `0` an toàn, không vượt biên.
+- **Hậu điều kiện:** Trạng thái `isRead` của thông báo được đồng bộ về server qua API của TV5; thao tác Lightbox hoàn toàn ở phía client.
+
 ---
 
 ## 4. YÊU CẦU CHỨC NĂNG (FR)
@@ -159,6 +201,8 @@ flowchart TD
 | **FR-4.06** | Trang chi tiết (`/listings/[id]`) hiển thị bộ sưu tập ảnh `ListingImageGallery`, bảng thông số kỹ thuật từ `specsJson`, mô tả, thông tin người bán và sản phẩm cùng danh mục. | Bắt buộc |
 | **FR-4.07** | Thiết kế sẵn **3 Action Slots** (`data-slot="tv5-purchase-action"`, `data-slot="tv7-exchange-action"`, `data-slot="tv8-report-action"`) kèm Modal tích hợp cho TV5, TV7, TV8. | Bắt buộc |
 | **FR-4.08** | Tạo sẵn các trang khung (placeholder routes) cho các phân hệ chưa code xong để không ai phải sửa `Navbar` hoặc `layout.tsx`. | Bắt buộc |
+| **FR-4.09** | Xây dựng trang So sánh cấu hình `/compare` (đối chiếu 2–3 tin `ACTIVE`, highlight `Giá tốt nhất` & hàng khác biệt, checkbox `"Chỉ hiện thông số khác biệt"`) cùng thanh nổi `CompareBar` tối đa 3 slot và nút `CompareToggleButton`. | Bắt buộc (Sprint 3) |
+| **FR-4.10** | Tích hợp `NotificationBell` (1 instance trên `Navbar`, badge `99+`, kết nối 3 API `/api/notifications/**` của TV5) và Modal Lightbox phóng to thư viện ảnh trên `/listings/[id]` (`Esc`, `←` / `→`, thumbnails). | Bắt buộc (Sprint 3) |
 
 ---
 
@@ -201,17 +245,21 @@ flowchart TD
 - [x] **AC-4.03:** Nhập `minPrice=30000000&maxPrice=10000000` (min > max) hệ thống tự động đảo lại thành `10.000.000 ₫ – 30.000.000 ₫` và trả kết quả đúng.
 - [x] **AC-4.04:** Các tin ở trạng thái `PENDING` (ví dụ `listing-10` trong seed) không xuất hiện trên `/listings` và không xem được trên `/listings/listing-10`.
 - [x] **AC-4.05:** Trang `/listings/listing-01` hiển thị đầy đủ ảnh, bảng thông số `specsJson`, thông tin người bán (không lộ `passwordHash`), và đủ 3 vùng Action Slots cho TV5, TV7, TV8.
-- [x] **AC-4.06:** Toàn bộ bộ kiểm thử `npm run check` (`tsc --noEmit && vitest run`) vượt qua 100%.
+- [x] **AC-4.06:** Toàn bộ bộ kiểm thử `npm run check` (`tsc --noEmit && vitest run`) vượt qua 100% (`367/367` tests toàn repo; riêng TV4 đạt `17/17` `tests/discovery.test.ts`, `4/4` `tests/cart.test.ts`, `10/10` `tests/shop.test.ts`).
+- [x] **AC-F04-05-01-01 .. AC-F04-05-01-03 (`UC-F04-05`):** So sánh 2–3 tin `ACTIVE` không lộ `passwordHash`, gộp khóa `specsJson` và đánh dấu `hasDifference`; loại trùng/giới hạn tối đa 3/lọc bỏ tin không `ACTIVE`; xử lý `specsJson` null/hỏng không crash (`TC-F04-05-01-01-1`..`03-1` Pass).
+- [x] **AC-F04-06-01-01 .. AC-F04-06-01-02 (`UC-F04-06`):** `resolveSafeNotificationLink` chặn link ngoài, `formatUnreadBadge` xử lý mốc `0`/`5`/`99+`, và `getNextGalleryIndex` chuyển ảnh vòng tròn chính xác trong Gallery/Lightbox (`TC-F04-06-01-01-1`..`02-1` Pass).
 
 ---
 
 ## 8. TRUY VẾT (TRACEABILITY MATRIX)
 
-| Mã yêu cầu | File hiện thực (Implementation) | File kiểm thử (Test) |
+| Mã yêu cầu / UC | File hiện thực (Implementation) | File kiểm thử (Test) |
 |---|---|---|
 | **FR-4.01** | `src/components/layout/Navbar.tsx`, `src/components/layout/Footer.tsx`, `src/app/layout.tsx` | Kiểm thử giao diện & điều hướng |
 | **FR-4.02** | `src/components/ui/ListingCard.tsx`, `StatusBadge.tsx`, `PriceText.tsx`, `Button.tsx`, `Input.tsx`, `Textarea.tsx`, `Select.tsx`, `Modal.tsx`, `ConfirmDialog.tsx`, `EmptyState.tsx`, `ErrorState.tsx`, `PageLoader.tsx`, `Pagination.tsx` | `tests/discovery.test.ts` |
-| **FR-4.03** | `src/app/page.tsx`, `src/features/discovery/queries.ts` (`getHomeDiscoveryData`) | `tests/discovery.test.ts` |
-| **FR-4.04, FR-4.05** | `src/app/listings/page.tsx`, `src/features/discovery/components/DiscoveryFilterBar.tsx`, `src/features/discovery/queries.ts` (`searchPublicListings`), `src/features/discovery/utils.ts` (`parseDiscoveryFilters`) | `tests/discovery.test.ts` |
-| **FR-4.06** | `src/app/listings/[id]/page.tsx`, `src/features/discovery/components/ListingImageGallery.tsx`, `src/features/discovery/queries.ts` (`getListingDetailById`) | `tests/discovery.test.ts` |
-| **FR-4.07** | `src/features/discovery/components/ListingActionSlots.tsx` | `tests/discovery.test.ts` |
+| **FR-4.03 (`UC-F04-01`)** | `src/app/page.tsx`, `src/features/discovery/queries.ts` (`getHomeFeaturedData`) | `tests/discovery.test.ts` (`TC-F04-01-01-01-1`) |
+| **FR-4.04, FR-4.05 (`UC-F04-02`)** | `src/app/listings/page.tsx`, `src/features/discovery/components/DiscoveryFilterBar.tsx`, `src/features/discovery/queries.ts` (`searchActiveListings`), `src/features/discovery/utils.ts` (`normalizeDiscoverySearchParams`) | `tests/discovery.test.ts` (`TC-F04-02-01-01-1`, `TC-F04-02-01-02-1`) |
+| **FR-4.06 (`UC-F04-03`)** | `src/app/listings/[id]/page.tsx`, `src/features/discovery/components/ListingImageGallery.tsx`, `src/features/discovery/queries.ts` (`getListingDetailById`) | `tests/discovery.test.ts` (`TC-F04-03-01-01-1`..`03-1`) |
+| **FR-4.07 (`UC-F04-04`)** | `src/features/discovery/components/ListingActionSlots.tsx`, `src/app/api/cart/**` | `tests/cart.test.ts` (`TC-F04-04-01-01-1`, `TC-F04-04-01-02-1`) |
+| **FR-4.09 (`UC-F04-05`)** | `src/app/compare/page.tsx`, `src/features/discovery/compare.ts`, `compare-storage.ts`, `queries.ts` (`getListingsForComparison`), `CompareBar.tsx`, `ComparePageClient.tsx`, `CompareToggleButton.tsx` | `tests/discovery.test.ts` (`TC-F04-05-01-01-1`..`03-1`) |
+| **FR-4.10 (`UC-F04-06`)** | `src/components/layout/NotificationBell.tsx`, `notification-utils.ts`, `Navbar.tsx`, `src/features/discovery/components/ListingImageGallery.tsx`, `src/features/discovery/utils.ts` (`getNextGalleryIndex`) | `tests/discovery.test.ts` (`TC-F04-06-01-01-1`, `TC-F04-06-01-02-1`) |

@@ -1,7 +1,8 @@
 # SRS — Design System & Module Khám Phá, Tìm Kiếm, Lọc (TV4)
 
-**Phiên bản:** 1.0 · **Học phần:** Nhập môn Công nghệ phần mềm (IT3180) — Nhóm 5  
-**Người phụ trách:** Thành viên 4 (Mũ 1: UI/UX Lead · Mũ 2: Module Discovery)
+**Phiên bản:** 3.0 · **Cập nhật:** Sprint 3 (12/12/2026) · **Học phần:** Nhập môn Công nghệ phần mềm (IT3180) — Nhóm 5
+**Người phụ trách:** Thành viên 4 (Mũ 1: UI/UX Lead · Mũ 2: Module Discovery, Compare, Shop & Cart)
+**Đồng bộ:** [`specs/004-discovery/spec.md`](../../specs/004-discovery/spec.md) · [`docs/ui/wireframes-and-screens.md`](../ui/wireframes-and-screens.md)
 
 ---
 
@@ -15,10 +16,8 @@
 ### 1.2 Mục tiêu Mũ 2 — Module Khám phá, Tìm kiếm & Lọc (Discovery)
 - Hiển thị **Trang chủ (`/`)** và **Trang danh sách sản phẩm (`/listings`)** truy vấn trực tiếp từ Prisma SQLite Database.
 - Cung cấp **Tìm kiếm theo từ khóa (`q`)** và **Bộ lọc đa tiêu chí** (Danh mục `category`, Thương hiệu `brand`, Tình trạng `condition`, Khoảng giá `minPrice` – `maxPrice`, Nhận trao đổi `allowExchange`, Sắp xếp `sort`, Phân trang `page`).
-- Xây dựng **Trang chi tiết sản phẩm (`/listings/[id]`)** chuẩn hóa bảng thông số kỹ thuật (`specsJson`), thông tin người bán và thiết kế sẵn **3 Vùng nút bấm (Action Slots)** cho:
-  - **TV5:** Gửi yêu cầu mua (`PurchaseRequest`)
-  - **TV7:** Đề nghị trao đổi thiết bị (`ExchangeOffer`)
-  - **TV8:** Báo cáo tin vi phạm (`Report`)
+- Xây dựng **Trang chi tiết sản phẩm (`/listings/[id]`)** chuẩn hóa bảng thông số kỹ thuật (`specsJson`), **Modal Lightbox** phóng to thư viện ảnh (`imagesJson`), thông tin người bán và **3 Vùng nút bấm (Action Slots)** cho TV5, TV7, TV8.
+- Xây dựng **Trang So sánh cấu hình thiết bị (`/compare`)** kèm thanh nổi **`CompareBar`** (tối đa 3 thiết bị `ACTIVE`, highlight giá tốt nhất và hàng khác biệt) và tích hợp **Chuông thông báo `NotificationBell`** trên `Navbar` (kết nối 3 API `/api/notifications/**` của TV5).
 
 ---
 
@@ -68,10 +67,11 @@ Mọi trạng thái của 5 thực thể chính (`Listing`, `PurchaseRequest`, `
 
 ```mermaid
 flowchart TD
-    subgraph SharedLayout["Khung Giao Diện Chung (Navbar & Footer - TV4)"]
+    subgraph SharedLayout["Khung Giao Diện Chung (Navbar + NotificationBell + CompareBar + Footer - TV4)"]
         Home["Trang chủ (/)\nDanh mục nổi bật + Tin nhận trao đổi + Tin mới"]
         Discovery["Trang Khám phá & Lọc (/listings)\nTìm từ khóa + Bộ lọc đa tiêu chí + Phân trang"]
-        Detail["Trang Chi tiết sản phẩm (/listings/[id])\nThông số specsJson + Người bán + 3 Action Slots"]
+        Compare["Trang So sánh cấu hình (/compare)\n2–3 thiết bị ACTIVE + Highlight khác biệt"]
+        Detail["Trang Chi tiết sản phẩm (/listings/[id])\nLightbox ảnh + specsJson + Người bán + 3 Action Slots"]
     end
 
     subgraph MemberRoutes["Các Phân Hệ Tích Hợp (TV1, TV3, TV5, TV6, TV7, TV8)"]
@@ -88,6 +88,9 @@ flowchart TD
     Home -->|"Bấm vào ListingCard"| Detail
     Discovery -->|"Áp dụng Bộ lọc / Phân trang"| Discovery
     Discovery -->|"Bấm vào ListingCard"| Detail
+    Discovery -->|"Chọn + So sánh (CompareBar)"| Compare
+    Detail -->|"Chọn + So sánh (CompareBar)"| Compare
+    Compare -->|"Xem chi tiết"| Detail
 
     Detail -->|"Action Slot 1: Gửi yêu cầu mua"| TV5
     Detail -->|"Action Slot 2: Đề nghị trao đổi thiết bị"| TV7
@@ -179,6 +182,46 @@ flowchart TD
 
 ---
 
+### UC-F04-05: So sánh cấu hình thiết bị (`specsJson`) (`/compare`) *(Sprint 3)*
+
+- **Actor:** Guest, Registered User, Seller, Admin
+- **Đối chiếu Spec:** `UC-F04-05` / `US-F04-05-01` (`specs/004-discovery/spec.md`)
+- **Tiền điều kiện:** Hệ thống có các tin đăng `ACTIVE`; người dùng chọn thiết bị qua nút `+ So sánh` (`CompareToggleButton`) hoặc truy cập trực tiếp `/compare?ids=id1,id2,id3`.
+- **Luồng sự kiện chính (Basic Flow):**
+  1. Người dùng chọn tối đa **3 thiết bị `ACTIVE`** từ `ListingCard` hoặc trang `/listings/[id]`; danh sách lưu tại `localStorage` và đồng bộ qua sự kiện Observer `COMPARE_CHANGED_EVENT` (`elade:compare-changed`) tới thanh nổi `CompareBar`.
+  2. Người dùng mở `/compare?ids=id1,id2,id3` (hoặc `/compare` tự khôi phục từ `localStorage`).
+  3. Server Component gọi `normalizeCompareIds()` và `getListingsForComparison()` chỉ truy vấn các tin `ACTIVE` (không lộ `passwordHash`), giữ đúng thứ tự yêu cầu.
+  4. `buildComparisonMatrix(listings)` gộp toàn bộ khóa `specsJson` kèm nhãn tiếng Việt (`formatSpecLabel`), đánh dấu `hasDifference` cho từng hàng thông số và tìm giá thấp nhất (`Giá tốt nhất`).
+  5. `ComparePageClient` hiển thị bảng so sánh cạnh nhau 2–3 cột, hỗ trợ checkbox **"Chỉ hiện thông số khác biệt"**, bỏ chọn từng máy hoặc **"Xoá tất cả"**.
+- **Luồng thay thế / Ngoại lệ:**
+  - **E1 (Chọn quá 3 thiết bị):** Giữ nguyên 3 máy đã chọn và hiện cảnh báo giới hạn tối đa 3 thiết bị.
+  - **E2 (URL chứa ID trùng, > 3 ID, ID giả hoặc tin không `ACTIVE`):** Loại trùng, cắt tối đa 3 ID, bỏ qua tin không `ACTIVE`, hiển thị cảnh báo số tin bị bỏ qua và dọn ID hết hạn khỏi `localStorage`.
+  - **E3 (`specsJson` bị `null` hoặc lỗi cú pháp JSON):** Không crash, trả giá trị `null` để ô thông số hiển thị `—`.
+- **Hậu điều kiện:** Không làm thay đổi CSDL; URL `/compare?ids=...` chia sẻ được trực tiếp.
+
+---
+
+### UC-F04-06: Chuông thông báo trên `Navbar` & Lightbox thư viện ảnh *(Sprint 3)*
+
+- **Actor:** Registered User / Seller / Admin (`NotificationBell`); Guest / Registered User / Seller / Admin (`Lightbox`)
+- **Đối chiếu Spec:** `UC-F04-06` / `US-F04-06-01` (`specs/004-discovery/spec.md`)
+- **Tiền điều kiện:** Đã đăng nhập (cho `NotificationBell`, dùng API `/api/notifications/**` của TV5); đang xem chi tiết tin hợp lệ tại `/listings/[id]` (cho `Lightbox`).
+- **Luồng sự kiện chính (Basic Flow):**
+  1. **`NotificationBell` (1 instance duy nhất trên `Navbar` cho cả Desktop & Mobile):**
+     - Gọi `GET /api/notifications?page=1&limit=8`, hiển thị badge chưa đọc qua `formatUnreadBadge()` (ẩn nếu `<= 0`, hiện `99+` khi `> 99`).
+     - Mở dropdown xem danh sách kèm icon theo `NOTIFICATION_TYPE` và thời gian tương đối; hỗ trợ nút **"Đánh dấu tất cả đã đọc"** (`PATCH /api/notifications/read-all`).
+     - Click từng thông báo: cập nhật tức thì trên UI, gọi `PATCH /api/notifications/[id]/read` và chuyển trang tới đường dẫn nội bộ hợp lệ qua `resolveSafeNotificationLink(item.link)`.
+  2. **Modal Lightbox (`ListingImageGallery` trên `/listings/[id]`):**
+     - Hiển thị ảnh chính + dải thumbnail từ `imagesJson`, bấm ảnh chính hoặc **"Phóng to"** mở Lightbox toàn màn hình.
+     - Hỗ trợ phím `Esc` để đóng, mũi tên `←` / `→` chuyển ảnh vòng tròn qua `getNextGalleryIndex()`, click nền để đóng và chọn nhanh trên dải thumbnail.
+- **Luồng thay thế / Ngoại lệ:**
+  - **E1 (Link thông báo trỏ ra ngoài hoặc bắt đầu bằng `//`):** `resolveSafeNotificationLink()` chặn và trả về `/`.
+  - **E2 (API thông báo trả 401/404 hoặc lỗi mạng):** Giữ trạng thái rỗng an toàn hoặc hiện nút *"Thử lại"*, không ảnh hưởng luồng duyệt trang.
+  - **E3 (Thiết bị chỉ có 1 ảnh hoặc mảng `imagesJson` rỗng):** Fallback ảnh `/images/placeholder-device.svg`; `getNextGalleryIndex()` giữ nguyên chỉ số `0` an toàn.
+- **Hậu điều kiện:** Trạng thái `isRead` được cập nhật đồng bộ qua API của TV5; Lightbox không thay đổi CSDL.
+
+---
+
 ## 6. YÊU CẦU CHỨC NĂNG (FR) & PHI CHỨC NĂNG (NFR)
 
 | Mã | Loại | Nội dung yêu cầu | Mức độ |
@@ -187,7 +230,9 @@ flowchart TD
 | **FR-4.02** | UI Kit | `ListingCard` và `StatusBadge` hiển thị đồng nhất dữ liệu thiết bị và toàn bộ trạng thái hệ thống | Bắt buộc |
 | **FR-4.03** | Discovery | Trang chủ (`/`) và Trang danh sách (`/listings`) chỉ hiển thị công khai các tin có `status = ACTIVE` | Bắt buộc |
 | **FR-4.04** | Discovery | Hỗ trợ lọc kết hợp theo Từ khóa, Danh mục, Thương hiệu, Tình trạng, Khoảng giá, Nhận trao đổi | Bắt buộc |
-| **FR-4.05** | Detail | Trang chi tiết (`/listings/[id]`) hiển thị bảng thông số kỹ thuật từ `specsJson` và 3 vùng Action Slots (TV5, TV7, TV8) | Bắt buộc |
+| **FR-4.05** | Detail | Trang chi tiết (`/listings/[id]`) hiển thị bảng thông số kỹ thuật từ `specsJson`, Lightbox ảnh và 3 vùng Action Slots (TV5, TV7, TV8) | Bắt buộc |
+| **FR-4.06** | Compare | Trang `/compare` & `CompareBar` cho phép chọn tối đa 3 tin `ACTIVE`, so sánh `specsJson`, highlight `Giá tốt nhất` & hàng khác biệt | Bắt buộc (Sprint 3) |
+| **FR-4.07** | Notification UI | `NotificationBell` trên `Navbar` (1 instance responsive, badge `99+`, đọc 1 / đọc tất cả qua `/api/notifications/**` của TV5) | Bắt buộc (Sprint 3) |
 | **NFR-4.01** | Bảo mật | Tuyệt đối không truy vấn hoặc trả về trường `passwordHash` của `User` trong mọi câu lệnh Prisma | Bắt buộc |
 | **NFR-4.02** | Kiến trúc | Chỉ sử dụng Prisma singleton từ `@/lib/prisma` trong Server Component, không gọi trong Client Component | Bắt buộc |
 | **NFR-4.03** | Chất lượng | TypeScript `strict: true`, không sử dụng `any`, giao diện hỗ trợ Responsive trên Mobile, Tablet và Desktop | Bắt buộc |
@@ -204,6 +249,10 @@ flowchart TD
 | **AC-4.04** | Xem chi tiết tin `ACTIVE` (`lst-iphone15pm`) trả về đủ thông số `specs`, thông tin người bán (không có `passwordHash`); xem tin `PENDING` (`lst-tab-s9`) hoặc ID không tồn tại trả về `null` | `src/features/discovery/queries.ts`, `src/app/listings/[id]/page.tsx` | `tests/discovery.test.ts` |
 | **AC-4.05** | Người dùng đã đăng nhập thêm/xóa thiết bị `ACTIVE` vào giỏ hàng (`/api/cart`), đồng bộ số lượng tức thì lên `Navbar` qua sự kiện Observer `elade:cart-changed` | `src/features/cart/service.ts`, `src/features/cart/events.ts`, `src/features/cart/components/AppSessionProvider.tsx` | `tests/cart.test.ts` |
 | **AC-4.06** | Người mua nâng cấp tài khoản Mở Shop (`POST /api/shop/upgrade` chuyển `USER` → `SELLER`), cập nhật giao diện Shop (`GET/PATCH /api/shop/me`), xem Gian hàng công khai (`/shops/[slug]`) và Admin xác minh `Shop Uy Tín` | `src/features/shop/service.ts`, `src/app/api/shop/**`, `src/app/api/shops/**` | `tests/shop.test.ts` |
+| **AC-F04-05-01-01 .. 03** | So sánh 2–3 tin `ACTIVE` (không lộ `passwordHash`), gộp khóa `specsJson` & đánh dấu `hasDifference`; loại trùng/giới hạn tối đa 3/lọc tin không `ACTIVE`; chịu lỗi `specsJson` null/hỏng | `src/app/compare/page.tsx`, `src/features/discovery/compare.ts`, `queries.ts`, `CompareBar.tsx`, `ComparePageClient.tsx` | `tests/discovery.test.ts` (`TC-F04-05-01-01-1`..`03-1`) |
+| **AC-F04-06-01-01 .. 02** | `NotificationBell` lọc link nội bộ an toàn, format badge `0`/`5`/`99+`; `ListingImageGallery` Lightbox tính đúng chỉ số vòng tròn `getNextGalleryIndex` | `src/components/layout/NotificationBell.tsx`, `notification-utils.ts`, `ListingImageGallery.tsx`, `utils.ts` | `tests/discovery.test.ts` (`TC-F04-06-01-01-1`..`02-1`) |
+
+> **Kết quả kiểm chứng Sprint 3:** `npm run check` đạt `367/367` tests Pass (13/13 file test), trong đó phân hệ TV4 gồm `tests/discovery.test.ts` (`17/17`), `tests/cart.test.ts` (`4/4`) và `tests/shop.test.ts` (`10/10`).
 
 ---
 
@@ -309,6 +358,36 @@ sequenceDiagram
     API-->>Form: 201 Created { data: { shop, user } }
     Form->>Bus: notifyAuthChanged() -> dispatchEvent("elade:auth-changed")
     Form-->>Buyer: Cập nhật Navbar sang vai trò "Chủ Shop" & chuyển tới gian hàng
+```
+
+### 8.4 `SD-DISC-02` — So sánh Cấu hình (`/compare`) & Chuông thông báo (`NotificationBell`) *(Sprint 3)*
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Người dùng
+    participant Card as ListingCard / CompareToggleButton
+    participant Bar as CompareBar (localStorage + Event Bus)
+    participant Page as ComparePage (/compare SSR)
+    participant DB as Prisma Singleton (SQLite)
+    participant Bell as NotificationBell (Navbar)
+    participant NotifAPI as /api/notifications/** (TV5)
+
+    User->>Card: Bấm "+ So sánh" (tối đa 3 tin ACTIVE)
+    Card->>Bar: toggleCompareItem() -> dispatchEvent("elade:compare-changed")
+    Bar-->>User: Hiển thị CompareBar (hoặc cảnh báo nếu chọn máy thứ 4)
+    User->>Page: Mở /compare?ids=id1,id2,id3
+    Page->>DB: getListingsForComparison(ids) [where status = ACTIVE, không passwordHash]
+    DB-->>Page: Danh sách tin ACTIVE hợp lệ
+    Page-->>User: Render bảng so sánh specsJson (Giá tốt nhất + highlight Khác biệt)
+
+    User->>Bell: Đăng nhập / Mở chuông thông báo trên Navbar
+    Bell->>NotifAPI: GET /api/notifications?page=1&limit=8
+    NotifAPI-->>Bell: { items, unreadCount, total }
+    User->>Bell: Chọn 1 thông báo (hoặc "Đánh dấu tất cả đã đọc")
+    Bell->>NotifAPI: PATCH /api/notifications/[id]/read (hoặc /read-all)
+    NotifAPI-->>Bell: 200 OK
+    Bell-->>User: Điều hướng tới resolveSafeNotificationLink(item.link)
 ```
 
 ---

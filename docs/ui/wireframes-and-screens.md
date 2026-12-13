@@ -3,7 +3,8 @@
 - **Dự án:** ElectroSwap C2C (Elade — Electronics Trading & Exchange Marketplace)
 - **Học phần:** Nhập môn Công nghệ phần mềm (IT3180) — Nhóm 5
 - **Chủ trì (Mũ 1 — UI/UX Lead):** Thành viên 4 (TV4)
-- **Phạm vi:** Toàn bộ **18 màn hình chức năng (`M-01` → `M-18`)** tương ứng **21 route `page.tsx`** trong `src/app/`, hệ thống **Shared Layout** (`src/components/layout/`) và **14 UI Components tái sử dụng** (`src/components/ui/`).
+- **Phiên bản:** 3.0 — Cập nhật Sprint 3 (đồng bộ `main` `af6ce61`: `/compare`, `CompareBar`, `NotificationBell`, `Lightbox`)
+- **Phạm vi:** Toàn bộ **19 màn hình chức năng (`M-01` → `M-19`)** tương ứng **22 route `page.tsx`** trong `src/app/`, hệ thống **Shared Layout** (`src/components/layout/`, gồm `NotificationBell`) và **14 UI Components tái sử dụng** (`src/components/ui/`) cùng `CompareBar` & `Lightbox`.
 
 ---
 
@@ -12,7 +13,8 @@
 Giao diện hệ thống được thiết kế theo phương pháp **Component-Driven UI** trên nền **Next.js 16 App Router** và **Tailwind CSS v4**, tuân thủ các nguyên tắc thiết kế giao diện người dùng tại **Chương 7 (Mục 7.7)** giáo trình *Nhập môn Công nghệ phần mềm (IT3180)*:
 
 1. **Khung bố cục thống nhất (Shared Shell):**
-   - `Navbar` (`src/components/layout/Navbar.tsx`): Thanh điều hướng cố định (`sticky top-0`), tự động thích ứng menu theo 4 vai trò (`Guest`, `USER` — Người mua, `SELLER` — Chủ Shop kiêm Người mua, `ADMIN` — Quản trị viên) và hiển thị huy hiệu đếm số lượng thiết bị trong Giỏ hàng theo thời gian thực qua `AppSessionProvider`.
+   - `Navbar` (`src/components/layout/Navbar.tsx`): Thanh điều hướng cố định (`sticky top-0`), tự động thích ứng menu theo 4 vai trò (`Guest`, `USER` — Người mua, `SELLER` — Chủ Shop kiêm Người mua, `ADMIN` — Quản trị viên), hiển thị huy hiệu đếm số lượng thiết bị trong Giỏ hàng qua `AppSessionProvider` và gắn duy nhất **1 instance `NotificationBell`** (`src/components/layout/NotificationBell.tsx`) dùng chung cho cả Desktop & Mobile.
+   - `CompareBar` (`src/features/discovery/components/CompareBar.tsx`): Thanh nổi cố định cuối màn hình (`fixed inset-x-0 bottom-0`), đồng bộ tối đa 3 thiết bị `ACTIVE` qua `localStorage` và sự kiện `COMPARE_CHANGED_EVENT` (`elade:compare-changed`), tự ẩn trên `/compare` hoặc khi danh sách trống.
    - `Container` (`src/components/layout/Container.tsx`) & `Footer` (`src/components/layout/Footer.tsx`): Chuẩn hóa chiều rộng tối đa `max-w-7xl`, lưới đáp ứng (Responsive Grid) từ Mobile (`1 cột`), Tablet (`2 cột`) đến Desktop (`3–4 cột` hoặc tỷ lệ `7/12 – 5/12`).
 2. **Hệ màu ngữ nghĩa (Semantic Color Tokens — `src/app/globals.css`):**
    - **Thương hiệu & Mua thẳng (`--primary`):** Indigo 600 (`#4f46e5`)
@@ -25,13 +27,13 @@ Giao diện hệ thống được thiết kế theo phương pháp **Component-D
 
 ---
 
-## 2. Sơ đồ Phân cấp Toàn bộ Màn hình (Site Map — 18 Màn hình / 21 Routes)
+## 2. Sơ đồ Phân cấp Toàn bộ Màn hình (Site Map — 19 Màn hình / 22 Routes)
 
-Sơ đồ dưới đây thể hiện cấu trúc phân cấp của toàn bộ 18 màn hình chức năng và 4 đường dẫn bí danh (alias routes) đang vận hành trong `src/app/`:
+Sơ đồ dưới đây thể hiện cấu trúc phân cấp của toàn bộ 19 màn hình chức năng và 4 đường dẫn bí danh (alias routes) đang vận hành trong `src/app/`:
 
 ```mermaid
 flowchart TD
-    Root["Khung Giao Diện Chung (RootLayout + AppSessionProvider + Navbar + Footer)"]
+    Root["Khung Giao Diện Chung (RootLayout + AppSessionProvider + Navbar & NotificationBell + Footer + CompareBar)"]
 
     Root --> PublicGroup["Cụm Công khai & Khám phá (Guest / Mọi Actor)"]
     Root --> AuthGroup["Cụm Tài khoản & Cá nhân (TV1 & TV4)"]
@@ -41,26 +43,27 @@ flowchart TD
 
     PublicGroup --> M01["M-01: Trang chủ Khám phá\n(/)"]
     PublicGroup --> M05["M-05: Tìm kiếm & Lọc đa tiêu chí\n(/listings)"]
-    PublicGroup --> M06["M-06: Chi tiết thiết bị & specsJson\n(/listings/[id])"]
+    PublicGroup --> M19["M-19: So sánh cấu hình thiết bị\n(/compare)"]
+    PublicGroup --> M06["M-06: Chi tiết thiết bị, Lightbox & specsJson\n(/listings/[id])"]
     M06 --> M07["M-07: Cụm Hộp thoại 3 Action Slots\n(Modal Mua / Trao đổi / Báo cáo)"]
     PublicGroup --> M09["M-09: Danh bạ Cửa hàng\n(/shops)"]
     PublicGroup --> M10["M-10: Gian hàng công khai Shop\n(/shops/[slug])"]
 
     AuthGroup --> M02["M-02: Đăng nhập\n(/login)"]
     AuthGroup --> M03["M-03: Đăng ký tài khoản\n(/register)"]
-    AuthGroup --> M04["M-04: Hồ sơ cá nhân\n(/profile)"]
+    AuthGroup --> M04["M-04: Hồ sơ cá nhân & Đổi mật khẩu\n(/profile)"]
     AuthGroup --> M08["M-08: Giỏ hàng quan tâm\n(/cart)"]
 
     SellerGroup --> M11["M-11: Đăng ký Mở Shop (USER -> SELLER)\n(/seller/upgrade)"]
     SellerGroup --> M12["M-12: Thiết lập & Giao diện Shop\n(/seller/shop)"]
-    SellerGroup --> M13["M-13: Đăng tin thiết bị mới\n(/listings/create)"]
+    SellerGroup --> M13["M-13: Đăng tin & Upload nhiều ảnh\n(/listings/create)"]
     SellerGroup --> M14["M-14: Quản lý & Sửa tin bán\n(/seller/listings | alias: /my-listings)"]
 
     DealGroup --> M15["M-15: Yêu cầu mua đã gửi\n(/buyer/requests | alias: /my-requests)"]
     DealGroup --> M16["M-16: Đề nghị Trao đổi 2 chiều\n(/exchanges | alias: /exchange)"]
     DealGroup --> M17["M-17: Đơn bán & Lịch sử giao dịch\n(/transactions | alias: /my-transactions)"]
 
-    AdminGroup --> M18["M-18: Bảng điều khiển Quản trị viên\n(/admin — 5 Tab nghiệp vụ)"]
+    AdminGroup --> M18["M-18: Bảng điều khiển Quản trị viên\n(/admin — Thống kê, Duyệt tin, Báo cáo, User, Audit Log)"]
 ```
 
 ---
@@ -75,7 +78,10 @@ flowchart LR
     M01 -->|"Tìm từ khóa / Chọn danh mục"| M05["M-05: Bộ lọc (/listings)"]
     M01 -->|"Xem danh bạ Shop"| M09["M-09: Cửa hàng (/shops)"]
     M09 --> M10["M-10: Gian hàng (/shops/[slug])"]
-    M05 -->|"Chọn thẻ sản phẩm"| M06["M-06: Chi tiết (/listings/[id])"]
+    M05 -->|"Chọn thẻ sản phẩm"| M06["M-06: Chi tiết & Lightbox (/listings/[id])"]
+    M05 -->|"Chọn + So sánh (tối đa 3)"| M19["M-19: So sánh cấu hình (/compare)"]
+    M06 -->|"Chọn + So sánh / CompareBar"| M19
+    M19 -->|"Xem chi tiết máy đã chọn"| M06
     M10 -->|"Chọn thẻ sản phẩm"| M06
 
     M06 -->|"Chưa đăng nhập"| M02["M-02: Đăng nhập (/login)"]
@@ -90,6 +96,8 @@ flowchart LR
 
     M15 -->|"Người bán chấp nhận"| M17["M-17: Giao dịch 2 chiều (/transactions)"]
     M16 -->|"Chủ máy chấp nhận"| M17
+    Bell["NotificationBell (Navbar)"] -.->|"Click thông báo -> đọc & điều hướng"| M17
+    Bell -.->|"Thông báo duyệt tin / trao đổi"| M16
 
     M04["M-04: Hồ sơ (/profile)"] -->|"Nâng cấp USER -> SELLER"| M11["M-11: Mở Shop (/seller/upgrade)"]
     M11 --> M12["M-12: Cài đặt Shop (/seller/shop)"]
@@ -100,9 +108,9 @@ flowchart LR
 
 ---
 
-## 4. Danh mục Chi tiết 18 Màn hình Giao diện (`M-01` → `M-18`)
+## 4. Danh mục Chi tiết 19 Màn hình Giao diện (`M-01` → `M-19`)
 
-Bảng dưới đây đối chiếu toàn bộ 18 màn hình chức năng với file mã nguồn thực tế, quyền truy cập, UI Kit sử dụng và API kết nối:
+Bảng dưới đây đối chiếu toàn bộ 19 màn hình chức năng với file mã nguồn thực tế, quyền truy cập, UI Kit sử dụng và API kết nối:
 
 | Mã MH | Tên màn hình | Đường dẫn Route (kèm Alias) | File hiện thực (`src/app/...`) | Actor sử dụng | Thành phần UI Kit & Feature chính | Chủ sở hữu |
 |---|---|---|---|---|---|---|
@@ -111,7 +119,7 @@ Bảng dưới đây đối chiếu toàn bộ 18 màn hình chức năng với 
 | **M-03** | Đăng ký tài khoản | `/register` | `src/app/(auth)/register/page.tsx` | `Guest` | `Card`, `Input`, `Button`, `RegisterForm` | **TV1** |
 | **M-04** | Hồ sơ cá nhân & Vai trò | `/profile` | `src/app/profile/page.tsx` | `USER`, `SELLER`, `ADMIN` | `Card`, `Input`, `Button`, `StatusBadge`, `ProfileView` | **TV1** |
 | **M-05** | Khám phá, Tìm kiếm & Lọc đa tiêu chí | `/listings` | `src/app/listings/page.tsx` (+ `loading.tsx`, `error.tsx`) | Tất cả | `DiscoveryFilterBar`, `ListingCard`, `Pagination`, `EmptyState`, `ErrorState`, `PageLoader` | **TV4** |
-| **M-06** | Chi tiết thiết bị & Thông số `specsJson` | `/listings/[id]` | `src/app/listings/[id]/page.tsx` (+ `loading.tsx`) | Tất cả | `ListingImageGallery`, `StatusBadge`, `PriceText`, `AddToCartButton`, `ListingActionSlots` | **TV4** |
+| **M-06** | Chi tiết thiết bị, Lightbox & Thông số `specsJson` | `/listings/[id]` | `src/app/listings/[id]/page.tsx` (+ `loading.tsx`) | Tất cả | `ListingImageGallery` (kèm Modal Lightbox `Esc`/`←`/`→`), `CompareToggleButton`, `StatusBadge`, `PriceText`, `AddToCartButton`, `ListingActionSlots` | **TV4** |
 | **M-07** | Cụm Hộp thoại Hành động (3 Action Slots) | Nội tuyến trên `/listings/[id]` | `src/features/discovery/components/ListingActionSlots.tsx` | `USER`, `SELLER` | `Modal`, `Input`, `Select`, `Textarea`, `Button` cho Mua (TV5), Trao đổi (TV7), Báo cáo (TV8) | **TV4** (khung) + **TV5/7/8** |
 | **M-08** | Giỏ hàng / Danh sách quan tâm | `/cart` | `src/app/cart/page.tsx` | `USER`, `SELLER` | `CartView`, `Card`, `PriceText`, `StatusBadge`, `Button`, `EmptyState` | **TV4** |
 | **M-09** | Danh bạ Cửa hàng công khai | `/shops` | `src/app/shops/page.tsx` | Tất cả | `Card`, `Input` tìm Shop, Huy hiệu `Shop Uy Tín`, Thống kê tin đang bán / nhận đổi | **TV4** |
@@ -123,10 +131,11 @@ Bảng dưới đây đối chiếu toàn bộ 18 màn hình chức năng với 
 | **M-15** | Quản lý Yêu cầu mua đã gửi | `/buyer/requests` *(alias: `/my-requests`)* | `src/app/buyer/requests/page.tsx`, `src/app/my-requests/page.tsx` | `USER`, `SELLER` | `BuyerRequestsClient`, Tab lọc trạng thái, `StatusBadge`, `PriceText`, `ConfirmDialog` hủy đơn | **TV5** |
 | **M-16** | Quản lý Đề nghị Trao đổi 2 chiều | `/exchanges` *(alias: `/exchange`)* | `src/app/exchanges/page.tsx`, `src/app/exchange/page.tsx` | `USER`, `SELLER` | `ExchangeDashboard`, 2 Tab *Đã nhận / Đã gửi*, So sánh cặp máy `X ⇄ Y` + `cashTopUp` | **TV7** |
 | **M-17** | Đơn mua đến & Lịch sử Giao dịch | `/transactions` *(alias: `/my-transactions`)* | `src/app/transactions/page.tsx`, `src/app/my-transactions/page.tsx` | `USER`, `SELLER` | `TransactionsWorkspace`, Duyệt đơn mua đến, Xác nhận hoàn tất 2 chiều (`buyerConfirmed` & `sellerConfirmed`) | **TV6** |
-| **M-18** | Bảng điều khiển Quản trị viên | `/admin` | `src/app/admin/page.tsx` | `ADMIN` | `AdminDashboard` (5 khu vực: Duyệt tin `PENDING`, Xử lý `Report`, Khóa/Mở `User`, Xác minh `Shop`, CRUD `Category`/`Brand`) | **TV8** + **TV2** |
+| **M-18** | Bảng điều khiển Quản trị viên | `/admin` | `src/app/admin/page.tsx` | `ADMIN` | `AdminDashboard` (KPI & biểu đồ Tailwind, Duyệt tin `PENDING`, Xử lý `Report`, Khóa/Mở `User`, Xác minh `Shop`, Nhật ký `AdminAuditLog`) | **TV8** + **TV2** |
+| **M-19** | So sánh cấu hình thiết bị (`specsJson`) | `/compare` *(kèm `?ids=id1,id2,id3`)* | `src/app/compare/page.tsx` | Tất cả | `ComparePageClient`, `CompareBar`, `CompareToggleButton`, `PriceText`, `StatusBadge`, `EmptyState`, `ListingCard` gợi ý | **TV4** |
 
 > [!NOTE]
-> Tổng số file `page.tsx` trong `src/app/` là **21 routes** = **17 route chính** (`M-01..M-06`, `M-08..M-18`) + **4 route bí danh tương thích ngược** (`/my-listings`, `/my-requests`, `/exchange`, `/my-transactions`), kết hợp cùng **Cụm 3 Hộp thoại Hành động (`M-07`)** tạo thành trọn bộ **18 màn hình chức năng**.
+> Tổng số file `page.tsx` trong `src/app/` là **22 routes** = **18 route chính** (`M-01..M-06`, `M-08..M-19`) + **4 route bí danh tương thích ngược** (`/my-listings`, `/my-requests`, `/exchange`, `/my-transactions`), kết hợp cùng **Cụm 3 Hộp thoại Hành động (`M-07`)**, **Chuông thông báo `NotificationBell`**, **Thanh nổi `CompareBar`** và **Modal Lightbox** tạo thành trọn bộ **19 màn hình chức năng**.
 
 ---
 
@@ -262,6 +271,90 @@ Bảng dưới đây đối chiếu toàn bộ 18 màn hình chức năng với 
 +---------------------------------------------------------------------------------------+
 ```
 
+### 5.5 Cụm Thành phần Mới Sprint 3 (`M-19 /compare`, `CompareBar`, `NotificationBell`, `Modal Lightbox`)
+
+#### Wireframe 1 — Trang So sánh cấu hình thiết bị (`M-19`: `/compare?ids=id1,id2,id3`)
+```text
++-------------------------------------------------------------------------------------------+
+| Breadcrumb: Trang chủ / Khám phá / So sánh cấu hình thiết bị      [ ← Quay lại Khám phá ] |
+| ⚖️ So sánh cấu hình thiết bị — Đối chiếu tối đa 3 thiết bị đang mở bán                    |
++-------------------------------------------------------------------------------------------+
+| [Đang so sánh 3/3 thiết bị]  Có 4/6 thông số khác nhau                                    |
+|                                   [x] Chỉ hiện thông số khác biệt          [ Xoá tất cả ] |
++--------------------+-----------------------+-----------------------+----------------------+
+| TIÊU CHÍ SO SÁNH   | [Ảnh 4:3]         [✕] | [Ảnh 4:3]         [✕] | [Ảnh 4:3]        [✕] |
+|                    | Điện thoại • Apple    | Điện thoại • Samsung  | Điện thoại • Xiaomi  |
+|                    | iPhone 15 Pro Max     | Galaxy S24 Ultra      | Xiaomi 14 Ultra      |
+|                    | [Xem chi tiết →][Bỏ]  | [Xem chi tiết →][Bỏ]  | [Xem chi tiết →][Bỏ] |
++--------------------+-----------------------+-----------------------+----------------------+
+| 💰 Giá niêm yết    | 25.900.000 ₫          | 23.500.000 ₫          | 18.900.000 ₫         |
+|                    |                       |                       | [✓ Giá tốt nhất]     |
++--------------------+-----------------------+-----------------------+----------------------+
+| ✨ Tình trạng      | [Như mới]             | [Như mới]             | [Tốt]                |
+| 🔄 Hỗ trợ trao đổi | [✓ Nhận trao đổi]     | [✓ Nhận trao đổi]     | [Chỉ bán thẳng]      |
+| 🏪 Shop / Người bán| An Tech Store ✓       | Bình Mobile ✓         | Chi Hub              |
++--------------------+-----------------------+-----------------------+----------------------+
+| ⚙️ BẢNG SO SÁNH THÔNG SỐ KỸ THUẬT (specsJson)                                             |
++--------------------+-----------------------+-----------------------+----------------------+
+| Màn hình [Khác biệt]| 6.7 inch OLED 120Hz  | 6.8 inch AMOLED 120Hz | 6.73 inch LTPO 120Hz |
+| Chip     [Khác biệt]| Apple A17 Pro        | Snapdragon 8 Gen 3    | Snapdragon 8 Gen 3   |
+| RAM                | 8 GB                  | 12 GB                 | 16 GB                |
+| Pin      [Khác biệt]| 98%                   | 5000 mAh              | —  (fallback null)   |
++--------------------+-----------------------+-----------------------+----------------------+
+```
+
+#### Wireframe 2 — Thanh nổi `CompareBar` (Cố định cuối màn hình — `fixed inset-x-0 bottom-0`)
+```text
++-------------------------------------------------------------------------------------------+
+| [⚠️ Cảnh báo khi chọn máy thứ 4: Đã đạt tối đa 3 thiết bị so sánh — hãy bỏ bớt 1 máy] [✕] |
+| +---------------------+ +---------------------+ +---------------------+  Đã chọn 2/3      |
+| | [Ảnh] iPhone 15PM [✕]| | [Ảnh] S24 Ultra  [✕]| | + Chọn thêm thiết bị|  [ Xoá tất cả ]  |
+| |       25.900.000 ₫  | |       23.500.000 ₫  | |        (3/3)        |  [⚖️ So sánh (2)→]|
+| +---------------------+ +---------------------+ +---------------------+                   |
++-------------------------------------------------------------------------------------------+
+* Tự động ẩn khi danh sách rỗng hoặc người dùng đang ở ngay trang /compare.
+```
+
+#### Wireframe 3 — Chuông thông báo `NotificationBell` trên `Navbar` (1 instance Desktop & Mobile)
+```text
+Navbar (Desktop & Mobile — mount duy nhất 1 <NotificationBell userId={user.id} />):
++---------------------------------------------------------------------------+
+| [Logo ELADE] ...  [🚀 Mở Shop]  [🛒 Giỏ (2)]  [🔔 Thông báo (99+)] [👤 ▼] |
++------------------------------------------------------------+--------------+
+                                                             v
+                                    +---------------------------------------+
+                                    | THÔNG BÁO [3 mới] [Đánh dấu tất cả ✓] |
+                                    +---------------------------------------+
+                                    | [🛒] Có yêu cầu mua mới           (●) |
+                                    |      Nguyễn Văn Mua gửi yêu cầu...    |
+                                    |      2 phút trước  -> /transactions   |
+                                    +---------------------------------------+
+                                    | [✅] Tin đăng đã được duyệt           |
+                                    |      iPhone 15 Pro Max đã lên sàn     |
+                                    |      1 giờ trước   -> /listings/...   |
+                                    +---------------------------------------+
+* Click item: đánh dấu đã đọc (PATCH /api/notifications/[id]/read) + điều hướng nội bộ an toàn.
+* Badge tự format: <= 0 ẩn, 1..99 hiện số nguyên, > 99 hiện "99+".
+```
+
+#### Wireframe 4 — Modal Lightbox phóng to ảnh trên `/listings/[id]` (`ListingImageGallery`)
+```text
++===========================================================================================+
+| iPhone 15 Pro Max 256GB Titan Tự Nhiên                                               [✕]  |
+| Ảnh 1 / 4 · Dùng phím ← / → để chuyển ảnh, Esc để đóng                                    |
++===========================================================================================+
+|                                                                                           |
+|       [ ‹ ]                     +---------------------------+                     [ › ]   |
+|     (ArrowLeft)                 |                           |                 (ArrowRight)|
+|                                 |     ẢNH PHÓNG TO (72vh)   |                             |
+|                                 |      object-contain       |                             |
+|                                 +---------------------------+                             |
+|                                                                                           |
+|                     [Thumb 1*]   [Thumb 2]   [Thumb 3]   [Thumb 4]                        |
++===========================================================================================+
+* Hỗ trợ chuyển ảnh vòng tròn (getNextGalleryIndex), khóa cuộn nền, đóng bằng Esc / click nền.
+```
+
 ---
 
 ## 6. Đánh giá Tính dùng được theo 7 Nguyên tắc ISO 9241-110 (Chương 7 Giáo trình)
@@ -270,9 +363,9 @@ Bảng dưới đây đối chiếu toàn bộ 18 màn hình chức năng với 
 
 | STT | Nguyên tắc ISO 9241-110 | Cách hiện thực cụ thể trên giao diện ElectroSwap C2C |
 |---|---|---|
-| **1** | **Phù hợp với nhiệm vụ** (*Suitability for the task*) | Phân tách rõ nút **Mua** (màu Indigo) và nút **Đề nghị trao đổi** (màu Violet); trên trang chi tiết tự động khóa nút Trao đổi nếu chủ tin đặt `allowExchange = false`, tránh thao tác thừa. |
-| **2** | **Tự mô tả** (*Self-descriptiveness*) | Mọi trạng thái kỹ thuật (`PENDING`, `IN_TRANSACTION`, `EXCHANGED`...) đều được ánh xạ qua `<StatusBadge />` sang nhãn Tiếng Việt dễ hiểu kèm màu ngữ nghĩa nhất quán trên toàn bộ 18 màn hình. |
-| **3** | **Khả năng điều khiển** (*Controllability*) | Bộ lọc `/listings` đồng bộ hai chiều với URL Query String (`?q=...&category=...&sort=...`), có chip hiển thị từng bộ lọc đang bật, nút *"Đặt lại"* và phân trang `<Pagination />` chủ động. |
+| **1** | **Phù hợp với nhiệm vụ** (*Suitability for the task*) | Phân tách rõ nút **Mua** (màu Indigo), nút **Đề nghị trao đổi** (màu Violet) và bàn **So sánh cấu hình `/compare`** làm nổi bật giá tốt nhất + hàng thông số khác biệt; tự động khóa nút Trao đổi nếu `allowExchange = false`. |
+| **2** | **Tự mô tả** (*Self-descriptiveness*) | Mọi trạng thái kỹ thuật (`PENDING`, `IN_TRANSACTION`, `EXCHANGED`...) đều được ánh xạ qua `<StatusBadge />` sang nhãn Tiếng Việt dễ hiểu kèm màu ngữ nghĩa nhất quán trên toàn bộ 19 màn hình; chuông `NotificationBell` hiển thị badge chưa đọc (`99+`) và thời gian tương đối rõ ràng. |
+| **3** | **Khả năng điều khiển** (*Controllability*) | Bộ lọc `/listings` đồng bộ hai chiều với URL Query String (`?q=...&category=...&sort=...`); bảng `/compare` cho phép bật/tắt `"Chỉ hiện thông số khác biệt"`, gỡ từng máy; Lightbox hỗ trợ điều khiển trực tiếp bằng phím `Esc`, `←`, `→` và dải thumbnail. |
 | **4** | **Phù hợp với kỳ vọng người dùng** (*Conformity with user expectations*) | Tuân thủ chuẩn sàn TMĐT quen thuộc: `Navbar` có ô giỏ hàng kèm badge số lượng cập nhật tức thì qua sự kiện Observer `CART_CHANGED_EVENT`, Breadcrumb phân cấp rõ ràng, định dạng tiền tệ VNĐ (`25.900.000 ₫`). |
 | **5** | **Khả năng chịu lỗi** (*Error tolerance*) | Các hành động nhạy cảm (Ẩn/Xóa tin, Hủy đơn, Hủy giao dịch, Khóa user) đều có hộp thoại `<ConfirmDialog />` xác nhận; nhập `minPrice > maxPrice` tự động hoán đổi thông minh thay vì báo lỗi trống; lỗi JSON `specsJson` có fallback an toàn. |
 | **6** | **Phù hợp để cá nhân hóa** (*Suitability for individualization*) | Chủ Shop được tự chọn 1 trong 5 bảng màu giao diện cửa hàng (`SHOP_THEME_MAP`: Indigo, Emerald, Amber, Rose, Slate), tải ảnh đại diện riêng và tùy chỉnh khẩu hiệu/đường dẫn `slug` tại `/seller/shop`. |
