@@ -10,7 +10,7 @@ import { POST as createOffer, GET as listOffers } from "@/app/api/exchange-offer
 import { POST as acceptOffer } from "@/app/api/exchange-offers/[id]/accept/route";
 import { POST as rejectOffer } from "@/app/api/exchange-offers/[id]/reject/route";
 import { POST as cancelOffer } from "@/app/api/exchange-offers/[id]/cancel/route";
-import { listExchangeOffers, listExchangeTargets } from "@/features/exchange/service";
+import { listExchangeOffers, listExchangeTargets, reconcileExpiredExchangeOffers } from "@/features/exchange/service";
 import { ExchangesWorkspace } from "@/features/exchange/components/ExchangesWorkspace";
 import { ExchangeOfferModal } from "@/features/exchange/components/ExchangeOfferModal";
 import {
@@ -20,6 +20,7 @@ import {
   TRANSACTION_STATUS, CONDITION, ROLES, USER_STATUS, NOTIFICATION_TYPE,
 } from "@/lib/constants";
 import {
+  EXCHANGE_PENDING_TTL_MS,
   validateCreateExchangeOffer,
   type CreateExchangeOfferInput,
 } from "@/features/exchange/validation";
@@ -191,6 +192,7 @@ describe.sequential("F07 — API trao đổi với database local", () => {
   let owner = "";
   let proposer = "";
   let outsider = "";
+  let admin = "";
 
   function request(userId?: string, body?: unknown, query = "", raw?: string) {
     return new NextRequest(`http://localhost/api/exchange-offers${query}`, {
@@ -205,7 +207,7 @@ describe.sequential("F07 — API trao đổi với database local", () => {
 
   async function listing(sellerId: string, status: string = LISTING_STATUS.ACTIVE) {
     const row = await prisma.listing.create({
-      data: { sellerId, categoryId, title: "Thiết bị fixture TV7", description: "Kiểm thử trao đổi",
+      data: { sellerId, categoryId, title: `Thiết bị TV7 ${randomUUID()}`, description: "Kiểm thử trao đổi",
         price: 1_000_000, condition: CONDITION.GOOD, allowExchange: true, status },
       select: { id: true },
     });
@@ -224,6 +226,7 @@ describe.sequential("F07 — API trao đổi với database local", () => {
 
   const context = (id: string) => ({ params: Promise.resolve({ id }) });
   const listingStatus = async (id: string) => (await prisma.listing.findUniqueOrThrow({ where: { id }, select: { status: true } })).status;
+  const listingTitle = async (id: string) => (await prisma.listing.findUniqueOrThrow({ where: { id }, select: { title: true } })).title;
   const offerStatus = async (id: string) => (await prisma.exchangeOffer.findUniqueOrThrow({ where: { id }, select: { status: true } })).status;
 
   beforeAll(async () => {
@@ -238,6 +241,12 @@ describe.sequential("F07 — API trao đổi với database local", () => {
       userIds.push(user.id);
     }
     [owner, proposer, outsider] = userIds;
+    admin = (await prisma.user.create({
+      data: { email: `tv7-admin-${suffix}@example.test`, fullName: "TV7 Admin",
+        passwordHash: "fixture-not-used-for-login", role: ROLES.ADMIN, status: USER_STATUS.ACTIVE },
+      select: { id: true },
+    })).id;
+    userIds.push(admin);
     categoryId = (await prisma.category.create({
       data: { name: "Danh mục fixture TV7", slug: `tv7-${suffix}` }, select: { id: true },
     })).id;
@@ -512,7 +521,7 @@ describe.sequential("F07 — API trao đổi với database local", () => {
     const { x, y, id } = await pair();
     const z = await listing(outsider);
     const unrelated = await listing(owner);
-    const competitors: { id: string; proposerId: string }[] = [];
+    const competitors: { id: string; proposerId: string; targetListing: { title: string }; offeredListing: { title: string } }[] = [];
     for (const [targetListingId, offeredListingId, proposerId, receiverId] of [
       [x, z, outsider, owner], [y, z, outsider, proposer],
       [z, x, owner, outsider], [z, y, proposer, outsider],
@@ -520,7 +529,7 @@ describe.sequential("F07 — API trao đổi với database local", () => {
       competitors.push(await prisma.exchangeOffer.create({
         data: { targetListingId, offeredListingId, proposerId, receiverId,
           status: EXCHANGE_OFFER_STATUS.PENDING },
-        select: { id: true, proposerId: true },
+        select: { id: true, proposerId: true, targetListing: { select: { title: true } }, offeredListing: { select: { title: true } } },
       }));
     }
     const untouched = await prisma.exchangeOffer.create({
@@ -537,7 +546,9 @@ describe.sequential("F07 — API trao đổi với database local", () => {
     expect(created).toHaveLength(5);
     for (const competitor of competitors) {
       expect(await offerStatus(competitor.id)).toBe(EXCHANGE_OFFER_STATUS.REJECTED);
-      const matching = created.filter((item) => item.message.includes(competitor.id));
+      const matching = created.filter((item) => item.message ===
+        `Đề nghị đổi ${competitor.offeredListing.title} lấy ${competitor.targetListing.title} bị từ chối vì một thiết bị đã tham gia giao dịch khác.`);
+      expect(created.every((item) => !item.message.includes(competitor.id))).toBe(true);
       expect(matching).toHaveLength(1);
       expect(matching[0]).toMatchObject({ userId: competitor.proposerId,
         type: NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED, link: "/exchanges", isRead: false });
@@ -566,7 +577,9 @@ describe.sequential("F07 — API trao đổi với database local", () => {
     const created = await notifications(previousIds);
     expect(created).toHaveLength(3);
     for (const purchase of requests.filter((item) => item.listingId !== unrelated)) {
-      const matching = created.filter((item) => item.message.includes(purchase.id));
+      const title = await listingTitle(purchase.listingId);
+      const matching = created.filter((item) => item.type === NOTIFICATION_TYPE.PURCHASE_REQUEST_REJECTED && item.message.includes(title));
+      expect(created.every((item) => !item.message.includes(purchase.id))).toBe(true);
       expect(matching).toHaveLength(1);
       expect(matching[0]).toMatchObject({ userId: purchase.buyerId,
         type: NOTIFICATION_TYPE.PURCHASE_REQUEST_REJECTED, link: "/buyer/requests", isRead: false });
@@ -671,5 +684,335 @@ describe.sequential("F07 — API trao đổi với database local", () => {
       expect(await notifications()).toEqual(beforeRepeat);
     },
   );
+
+
+  it.each([
+    [-1, 400], [0, 201], [1, 201], [2_147_483_646, 201],
+    [2_147_483_647, 201], [2_147_483_648, 400], [0.5, 400],
+  ])("TC-21.1.3-1 [AC-21.1.3]: API kiểm tra biên tiền bù %s -> %s", async (cashTopUp, status) => {
+    const x = await listing(owner);
+    const y = await listing(proposer);
+    const response = await createOffer(request(proposer, { targetListingId: x, offeredListingId: y, cashTopUp }));
+    expect(response.status).toBe(status);
+    if (status === 201) expect((await response.json()).data.cashTopUp).toBe(cashTopUp);
+    else expect(await prisma.exchangeOffer.count({ where: { offeredListingId: y } })).toBe(0);
+  });
+
+  it("TC-21.1.3-2 [AC-21.1.3]: ADMIN bị chặn toàn bộ API kể cả đọc và không phát thông báo", async () => {
+    const { x, y, id } = await pair();
+    const before = await notifications();
+    for (const response of [
+      await listOffers(request(admin)),
+      await createOffer(request(admin, { targetListingId: x, offeredListingId: y })),
+      await acceptOffer(request(admin, {}), context(id)),
+      await rejectOffer(request(admin, {}), context(id)),
+      await cancelOffer(request(admin, {}), context(id)),
+    ]) {
+      expect(response.status).toBe(403);
+      expect((await response.json()).error.code).toBe("FORBIDDEN");
+    }
+    expect(await offerStatus(id)).toBe(EXCHANGE_OFFER_STATUS.PENDING);
+    expect(await notifications()).toEqual(before);
+  });
+
+  it("TC-21.1.1-2 [AC-21.1.1]: USER gửi máy ACTIVE không bật allowExchange và hiển thị quy ước tiền bù", async () => {
+    const x = await listing(owner);
+    const y = await listing(proposer);
+    await prisma.user.update({ where: { id: proposer }, data: { role: ROLES.USER } });
+    await prisma.listing.update({ where: { id: y }, data: { allowExchange: false } });
+    try {
+      const response = await createOffer(request(proposer, { targetListingId: x, offeredListingId: y, cashTopUp: 0 }));
+      expect(response.status).toBe(201);
+      const html = renderToStaticMarkup(createElement(ExchangeOfferModal, {
+        open: true, targetListing: { id: x, title: await listingTitle(x) }, onClose: () => {}, onCreated: () => {},
+      }));
+      expect(html).toContain("Tiền bù do bạn trả cho người nhận");
+      expect(html).toContain("nhờ bên kia gửi đề nghị ngược lại");
+      expect(html).toContain("không cần bật Nhận trao đổi");
+    } finally {
+      await prisma.user.update({ where: { id: proposer }, data: { role: ROLES.SELLER } });
+    }
+  });
+
+  it("TC-21.1.3-3 [AC-21.1.3]: chặn tự đổi 403 và tin mục tiêu không nhận trao đổi 409", async () => {
+    const x = await listing(owner);
+    const ownedY = await listing(owner);
+    expect((await createOffer(request(owner, { targetListingId: x, offeredListingId: ownedY }))).status).toBe(403);
+    const y = await listing(proposer);
+    await prisma.listing.update({ where: { id: x }, data: { allowExchange: false } });
+    expect((await createOffer(request(proposer, { targetListingId: x, offeredListingId: y }))).status).toBe(409);
+    expect(await prisma.exchangeOffer.count({ where: { targetListingId: x } })).toBe(0);
+  });
+
+  it("TC-21.1.5-1 [AC-21.1.5]: chặn cặp thiết bị PENDING ngược chiều", async () => {
+    const { x, y } = await pair();
+    const before = await notifications();
+    const reverse = await createOffer(request(owner, { targetListingId: y, offeredListingId: x }));
+    expect(reverse.status).toBe(409);
+    expect((await reverse.json()).error.code).toBe("CONFLICT");
+    expect(await notifications()).toEqual(before);
+  });
+
+  it.each(["same", "reverse"] as const)(
+    "TC-21.1.5-2 [AC-21.1.5]: hai request đồng thời %s chỉ tạo một đề nghị", async (direction) => {
+      const x = await listing(owner);
+      const y = await listing(proposer);
+      const first = () => createOffer(request(proposer, { targetListingId: x, offeredListingId: y }));
+      const second = direction === "same" ? first
+        : () => createOffer(request(owner, { targetListingId: y, offeredListingId: x }));
+      const responses = await Promise.all([first(), second()]);
+      expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
+      expect(await prisma.exchangeOffer.count({ where: { status: EXCHANGE_OFFER_STATUS.PENDING, OR: [
+        { targetListingId: x, offeredListingId: y }, { targetListingId: y, offeredListingId: x },
+      ] } })).toBe(1);
+    },
+  );
+
+  it("TC-21.1.5-3 [AC-21.1.5]: máy Y có tối đa 5 đề nghị, hủy một đề nghị thì gửi tiếp được", async () => {
+    const y = await listing(proposer);
+    let firstId = "";
+    for (let index = 0; index < 5; index++) {
+      const x = await listing(owner);
+      const response = await createOffer(request(proposer, { targetListingId: x, offeredListingId: y }));
+      expect(response.status).toBe(201);
+      if (index === 0) firstId = (await response.json()).data.id;
+    }
+    const sixth = await listing(owner);
+    const before = await notifications();
+    expect((await createOffer(request(proposer, { targetListingId: sixth, offeredListingId: y }))).status).toBe(409);
+    expect(await notifications()).toEqual(before);
+    expect((await cancelOffer(request(proposer, {}), context(firstId))).status).toBe(200);
+    expect((await createOffer(request(proposer, { targetListingId: sixth, offeredListingId: y }))).status).toBe(201);
+    expect(await prisma.exchangeOffer.count({ where: { offeredListingId: y, status: EXCHANGE_OFFER_STATUS.PENDING } })).toBe(5);
+  });
+
+  it("TC-21.1.5-4 [AC-21.1.5]: tranh suất thứ 5 không vượt giới hạn spam", async () => {
+    const y = await listing(proposer);
+    for (let index = 0; index < 4; index++) {
+      const x = await listing(owner);
+      expect((await createOffer(request(proposer, { targetListingId: x, offeredListingId: y }))).status).toBe(201);
+    }
+    const x = await listing(owner);
+    const z = await listing(owner);
+    const responses = await Promise.all([x, z].map((targetListingId) =>
+      createOffer(request(proposer, { targetListingId, offeredListingId: y }))));
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
+    expect(await prisma.exchangeOffer.count({ where: { offeredListingId: y, status: EXCHANGE_OFFER_STATUS.PENDING } })).toBe(5);
+  });
+
+  it.each(["reject", "cancel"] as const)(
+    "TC-21.2.1-2 [AC-21.2.1]: thông báo %s dùng đúng hai tên thiết bị, không chứa mã đơn", async (action) => {
+      const { x, y, id } = await pair();
+      const before = (await notifications()).map((item) => item.id);
+      const handler = action === "reject" ? rejectOffer : cancelOffer;
+      expect((await handler(request(action === "reject" ? owner : proposer, {}), context(id))).status).toBe(200);
+      const created = await notifications(before);
+      expect(created).toHaveLength(1);
+      expect(created[0].message).toContain(await listingTitle(x));
+      expect(created[0].message).toContain(await listingTitle(y));
+      expect(created[0].message).not.toContain(id);
+      expect(created[0].message).not.toContain(x);
+      expect(created[0].message).not.toContain(y);
+    },
+  );
+
+  it("TC-21.3.1-1 [AC-21.3.1]: đúng mốc 7 ngày tự CANCELLED, báo hai bên và không báo lặp", async () => {
+    const { x, y, id } = await pair();
+    const now = new Date();
+    await prisma.exchangeOffer.update({ where: { id }, data: { createdAt: new Date(now.getTime() - EXCHANGE_PENDING_TTL_MS) } });
+    const before = (await notifications()).map((item) => item.id);
+    expect(await reconcileExpiredExchangeOffers(proposer, now)).toBe(1);
+    expect(await offerStatus(id)).toBe(EXCHANGE_OFFER_STATUS.CANCELLED);
+    expect(await listingStatus(x)).toBe(LISTING_STATUS.ACTIVE);
+    expect(await listingStatus(y)).toBe(LISTING_STATUS.ACTIVE);
+    const created = await notifications(before);
+    expect(created).toHaveLength(2);
+    expect(created.map((item) => item.userId).sort()).toEqual([owner, proposer].sort());
+    for (const item of created) {
+      expect(item).toMatchObject({ type: NOTIFICATION_TYPE.EXCHANGE_OFFER_CANCELLED, link: "/exchanges", isRead: false });
+      expect(item.message).toContain(await listingTitle(x));
+      expect(item.message).toContain(await listingTitle(y));
+      expect(item.message).not.toContain(id);
+    }
+    expect(await reconcileExpiredExchangeOffers(owner, now)).toBe(0);
+    expect(await notifications(before)).toEqual(created);
+  });
+
+  it("TC-21.3.2-1 [AC-21.3.2]: trước hạn 1ms và đề nghị terminal không bị đối soát", async () => {
+    const { id } = await pair();
+    const now = new Date();
+    await prisma.exchangeOffer.update({ where: { id }, data: { createdAt: new Date(now.getTime() - EXCHANGE_PENDING_TTL_MS + 1) } });
+    expect(await reconcileExpiredExchangeOffers(owner, now)).toBe(0);
+    expect(await offerStatus(id)).toBe(EXCHANGE_OFFER_STATUS.PENDING);
+    for (const status of [EXCHANGE_OFFER_STATUS.ACCEPTED, EXCHANGE_OFFER_STATUS.REJECTED, EXCHANGE_OFFER_STATUS.CANCELLED]) {
+      await prisma.exchangeOffer.update({ where: { id }, data: { status, createdAt: new Date(now.getTime() - EXCHANGE_PENDING_TTL_MS - 1) } });
+      expect(await reconcileExpiredExchangeOffers(owner, now)).toBe(0);
+      expect(await offerStatus(id)).toBe(status);
+    }
+  });
+
+  it("TC-21.3.3-1 [AC-21.3.3]: đối soát chỉ tác động đề nghị của người truy cập", async () => {
+    const { id } = await pair();
+    await prisma.exchangeOffer.update({ where: { id }, data: { createdAt: new Date(Date.now() - EXCHANGE_PENDING_TTL_MS - 1000) } });
+    expect(await reconcileExpiredExchangeOffers(outsider)).toBe(0);
+    expect(await offerStatus(id)).toBe(EXCHANGE_OFFER_STATUS.PENDING);
+    const response = await listOffers(request(owner, undefined, "?box=received&limit=100"));
+    expect(response.status).toBe(200);
+    expect(await offerStatus(id)).toBe(EXCHANGE_OFFER_STATUS.CANCELLED);
+  });
+
+  it("TC-21.3.5-1 [AC-21.3.5]: thông báo lỗi thì rollback cả đối soát hết hạn", async () => {
+    const { id } = await pair();
+    await prisma.exchangeOffer.update({ where: { id }, data: { createdAt: new Date(Date.now() - EXCHANGE_PENDING_TTL_MS - 1000) } });
+    const before = await notifications();
+    const spy = vi.spyOn(notificationHelpers, "createNotifications").mockRejectedValueOnce(new Error("TV7 expiry notification failure"));
+    try {
+      await expect(reconcileExpiredExchangeOffers(owner)).rejects.toThrow("TV7 expiry notification failure");
+    } finally { spy.mockRestore(); }
+    expect(await offerStatus(id)).toBe(EXCHANGE_OFFER_STATUS.PENDING);
+    expect(await notifications()).toEqual(before);
+    // Dọn bằng đường nghiệp vụ để không ảnh hưởng những case tiếp theo.
+    await reconcileExpiredExchangeOffers(owner);
+  });
+
+  it("TC-21.3.1-2 [AC-21.3.1]: tạo mới tự giải phóng cặp cũ đã hết hạn", async () => {
+    const { x, y, id } = await pair();
+    await prisma.exchangeOffer.update({ where: { id }, data: { createdAt: new Date(Date.now() - EXCHANGE_PENDING_TTL_MS - 1000) } });
+    expect((await createOffer(request(proposer, { targetListingId: x, offeredListingId: y }))).status).toBe(201);
+    expect(await offerStatus(id)).toBe(EXCHANGE_OFFER_STATUS.CANCELLED);
+    expect(await prisma.exchangeOffer.count({ where: { targetListingId: x, offeredListingId: y, status: EXCHANGE_OFFER_STATUS.PENDING } })).toBe(1);
+  });
+
+  it.each(["accept", "reject", "cancel"] as const)(
+    "TC-22.1.5-3 [AC-22.1.5]: %s đề nghị hết hạn trả 409 nhưng giữ kết quả tự hủy", async (action) => {
+      const { x, y, id } = await pair();
+      await prisma.exchangeOffer.update({ where: { id }, data: { createdAt: new Date(Date.now() - EXCHANGE_PENDING_TTL_MS - 1000) } });
+      const handler = action === "accept" ? acceptOffer : action === "reject" ? rejectOffer : cancelOffer;
+      expect((await handler(request(action === "cancel" ? proposer : owner, {}), context(id))).status).toBe(409);
+      expect(await offerStatus(id)).toBe(EXCHANGE_OFFER_STATUS.CANCELLED);
+      expect(await listingStatus(x)).toBe(LISTING_STATUS.ACTIVE);
+      expect(await listingStatus(y)).toBe(LISTING_STATUS.ACTIVE);
+      expect(await prisma.transaction.count({ where: { exchangeOfferId: id } })).toBe(0);
+    },
+  );
+
+  it("TC-22.1.5-1 [AC-22.1.5]: hai lần chấp nhận đồng thời chỉ sinh một giao dịch và một thông báo", async () => {
+    const { x, y, id } = await pair();
+    const before = (await notifications()).map((item) => item.id);
+    const responses = await Promise.all([1, 2].map(() => acceptOffer(request(owner, {}), context(id))));
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+    expect(await prisma.transaction.count({ where: { exchangeOfferId: id } })).toBe(1);
+    expect(await listingStatus(x)).toBe(LISTING_STATUS.IN_TRANSACTION);
+    expect(await listingStatus(y)).toBe(LISTING_STATUS.IN_TRANSACTION);
+    expect(await notifications(before)).toHaveLength(1);
+  });
+
+  it("TC-22.1.5-2 [AC-22.1.5]: hai đề nghị cùng máy Y chấp nhận đồng thời không khóa lẻ máy thua", async () => {
+    const { x, y, id } = await pair();
+    const z = await listing(outsider);
+    const second = await createOffer(request(proposer, { targetListingId: z, offeredListingId: y }));
+    expect(second.status).toBe(201);
+    const secondId = (await second.json()).data.id as string;
+    const responses = await Promise.all([
+      acceptOffer(request(owner, {}), context(id)), acceptOffer(request(outsider, {}), context(secondId)),
+    ]);
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+    const transactions = await prisma.transaction.findMany({ where: { exchangeOfferId: { in: [id, secondId] } }, select: { listingId: true } });
+    expect(transactions).toHaveLength(1);
+    expect(await listingStatus(y)).toBe(LISTING_STATUS.IN_TRANSACTION);
+    const winner = transactions[0].listingId;
+    expect(await listingStatus(winner)).toBe(LISTING_STATUS.IN_TRANSACTION);
+    expect(await listingStatus(winner === x ? z : x)).toBe(LISTING_STATUS.ACTIVE);
+    expect([await offerStatus(id), await offerStatus(secondId)].sort()).toEqual([
+      EXCHANGE_OFFER_STATUS.ACCEPTED, EXCHANGE_OFFER_STATUS.REJECTED,
+    ].sort());
+  });
+
+  it("TC-22.2.5-1 [AC-22.2.5]: chấp nhận và hủy đồng thời chỉ một thao tác thắng", async () => {
+    const { x, y, id } = await pair();
+    const responses = await Promise.all([
+      acceptOffer(request(owner, {}), context(id)), cancelOffer(request(proposer, {}), context(id)),
+    ]);
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+    const accepted = (await offerStatus(id)) === EXCHANGE_OFFER_STATUS.ACCEPTED;
+    expect(await prisma.transaction.count({ where: { exchangeOfferId: id } })).toBe(accepted ? 1 : 0);
+    expect(await listingStatus(x)).toBe(accepted ? LISTING_STATUS.IN_TRANSACTION : LISTING_STATUS.ACTIVE);
+    expect(await listingStatus(y)).toBe(accepted ? LISTING_STATUS.IN_TRANSACTION : LISTING_STATUS.ACTIVE);
+  });
+
+  it("TC-22.1.3-2 [AC-22.1.3]: mọi endpoint ghi chặn CSRF khác nguồn và giữ nguyên đề nghị", async () => {
+    const { x, y, id } = await pair();
+    const before = await notifications();
+    for (const [handler, actor] of [[acceptOffer, owner], [rejectOffer, owner], [cancelOffer, proposer]] as const) {
+      const req = request(actor, {});
+      req.headers.set("origin", "https://other.example");
+      expect((await handler(req, context(id))).status).toBe(403);
+    }
+    const req = request(proposer, { targetListingId: x, offeredListingId: y });
+    req.headers.set("origin", "https://other.example");
+    expect((await createOffer(req)).status).toBe(403);
+    expect(await offerStatus(id)).toBe(EXCHANGE_OFFER_STATUS.PENDING);
+    expect(await notifications()).toEqual(before);
+  });
+
+
+  it("TC-21.3.5-2 [AC-21.3.5]: GET đồng thời đối soát chỉ phát một thông báo mỗi bên", async () => {
+    const { id } = await pair();
+    await prisma.exchangeOffer.update({ where: { id }, data: { createdAt: new Date(Date.now() - EXCHANGE_PENDING_TTL_MS - 1000) } });
+    const before = (await notifications()).map((item) => item.id);
+    const responses = await Promise.all([
+      listOffers(request(owner, undefined, "?box=received")),
+      listOffers(request(proposer, undefined, "?box=sent")),
+    ]);
+    expect(responses.some((response) => response.status === 200)).toBe(true);
+    expect(responses.every((response) => [200, 409].includes(response.status))).toBe(true);
+    expect(await offerStatus(id)).toBe(EXCHANGE_OFFER_STATUS.CANCELLED);
+    const created = await notifications(before);
+    expect(created).toHaveLength(2);
+    expect(created.map((item) => item.userId).sort()).toEqual([owner, proposer].sort());
+  });
+
+  it("TC-22.2.5-2 [AC-22.2.5]: accept và reject đồng thời chỉ một thao tác thắng", async () => {
+    const { x, y, id } = await pair();
+    const before = (await notifications()).map((item) => item.id);
+    const responses = await Promise.all([
+      acceptOffer(request(owner, {}), context(id)), rejectOffer(request(owner, {}), context(id)),
+    ]);
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+    const accepted = (await offerStatus(id)) === EXCHANGE_OFFER_STATUS.ACCEPTED;
+    expect(await prisma.transaction.count({ where: { exchangeOfferId: id } })).toBe(accepted ? 1 : 0);
+    expect(await listingStatus(x)).toBe(accepted ? LISTING_STATUS.IN_TRANSACTION : LISTING_STATUS.ACTIVE);
+    expect(await listingStatus(y)).toBe(accepted ? LISTING_STATUS.IN_TRANSACTION : LISTING_STATUS.ACTIVE);
+    expect(await notifications(before)).toHaveLength(1);
+  });
+
+  it.each([
+    ["trắng", "   ", 201, null],
+    ["null", null, 201, null],
+    ["500 ký tự", "a".repeat(500), 201, "a".repeat(500)],
+    ["501 ký tự", "a".repeat(501), 400, null],
+    ["sai kiểu", 123, 400, null],
+  ])("TC-21.1.2-1 [AC-21.1.2]: lời nhắn %s", async (_label, message, status, expected) => {
+    const x = await listing(owner);
+    const y = await listing(proposer);
+    const response = await createOffer(request(proposer, { targetListingId: x, offeredListingId: y, message }));
+    expect(response.status).toBe(status);
+    if (status === 201) expect((await response.json()).data.message).toBe(expected);
+    else expect(await prisma.exchangeOffer.count({ where: { offeredListingId: y } })).toBe(0);
+  });
+
+  it("TC-21.1.3-4 [AC-21.1.3]: tài khoản bị khóa không gửi được và không tự đối soát", async () => {
+    const { x, y, id } = await pair();
+    await prisma.user.update({ where: { id: proposer }, data: { status: USER_STATUS.LOCKED } });
+    const before = await notifications();
+    try {
+      expect((await createOffer(request(proposer, { targetListingId: x, offeredListingId: y }))).status).toBe(403);
+      expect((await listOffers(request(proposer))).status).toBe(403);
+      expect((await cancelOffer(request(proposer, {}), context(id))).status).toBe(403);
+      expect(await notifications()).toEqual(before);
+    } finally {
+      await prisma.user.update({ where: { id: proposer }, data: { status: USER_STATUS.ACTIVE } });
+    }
+  });
 
 });

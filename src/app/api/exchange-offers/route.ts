@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { assertSameOrigin } from "@/features/auth/validation";
 import {
   createExchangeOffer,
+  assertExchangeMember,
   exchangeErrorResponse,
   listExchangeOffersPage,
   listMyExchangeableListings,
@@ -13,6 +14,7 @@ import {
 export async function GET(request: NextRequest) {
   try {
     const user = await requireUser(request);
+    assertExchangeMember(user);
     const params = request.nextUrl.searchParams;
     const includeOwn = params.get("includeOwn") === "true";
     const [offersPage, ownListings] = await Promise.all([
@@ -34,6 +36,7 @@ export async function POST(request: NextRequest) {
   try {
     assertSameOrigin(request);
     const user = await requireUser(request);
+    assertExchangeMember(user);
     const input = await parseExchangeOfferInput(request);
     const response = ok(await createExchangeOffer(user.id, input), 201);
     response.headers.set("Cache-Control", "no-store");

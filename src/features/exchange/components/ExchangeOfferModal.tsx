@@ -78,7 +78,7 @@ export function ExchangeOfferModal({ open, targetListing, onClose, onCreated }: 
     setError("");
     try {
       const response = await fetch("/api/exchange-offers", {
-        method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+        method: "POST", signal: AbortSignal.timeout(15_000), credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ targetListingId: targetListing.id, offeredListingId: offeredId,
           cashTopUp: amount, message }),
       });
@@ -111,10 +111,14 @@ export function ExchangeOfferModal({ open, targetListing, onClose, onCreated }: 
           disabled={loading || busy || ownListings.length === 0}
           options={ownListings.map((row) => ({ value: row.id,
             label: `${row.title} - ${row.price.toLocaleString("vi-VN")} ₫` }))} />
+        <p className="text-sm text-slate-600">
+          Máy đem đổi chỉ cần thuộc sở hữu của bạn và đang ACTIVE, không cần bật Nhận trao đổi.
+          Mỗi máy có tối đa 5 đề nghị đang chờ; đề nghị hết hạn sau 7 ngày và tự hủy khi truy cập lại.
+        </p>
         <Input id="exchange-cash-top-up" label="Tiền bạn bù thêm (VND)" type="number"
           min={0} max={2_147_483_647} step={1} value={cashTopUp}
           onChange={(event) => setCashTopUp(event.target.value)} disabled={busy}
-          helperText="Nhập 0 nếu đổi ngang. Hai bên tự thỏa thuận giao nhận và tiền bù." />
+          helperText="Tiền bù do bạn trả cho người nhận; nhập 0 nếu đổi ngang. Nếu cần nhận tiền bù, hãy hủy đề nghị cũ, bật Nhận trao đổi cho máy của bạn và nhờ bên kia gửi đề nghị ngược lại." />
         <Textarea id="exchange-message" label="Lời nhắn (không bắt buộc)" maxLength={500}
           value={message} onChange={(event) => setMessage(event.target.value)} disabled={busy} />
         {error && <p role="alert" className="text-rose-700">{error}</p>}
