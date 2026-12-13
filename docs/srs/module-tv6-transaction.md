@@ -1,6 +1,6 @@
 # Module TV6 — Xử lý đơn mua & Lịch sử giao dịch
 
-> **Tác giả:** TV6 (Huy Tâm) · **Sprint:** 3 (cập nhật theo chức năng đã triển khai đến Sprint 2) · **Nhóm 5 — IT3180**
+> **Tác giả:** TV6 (Huy Tâm) · **Cập nhật:** Sprint 3 · **Nhóm 5 — IT3180**
 
 ## 1. Mục tiêu và phạm vi
 Người bán chấp nhận hoặc từ chối yêu cầu mua. Chấp nhận thì hệ thống khóa tin đăng
@@ -154,7 +154,7 @@ Hai luồng này cũng chạy trong `prisma.$transaction`:
 |---|---|---|---|
 | POST | `/api/purchase-requests/[id]/accept` | Chấp nhận | 401, 403, 404, 409 |
 | POST | `/api/purchase-requests/[id]/reject` | Từ chối | 401, 403, 404, 409 |
-| GET | `/api/transactions` | Danh sách giao dịch | 401 |
+| GET | `/api/transactions` | Lịch sử giao dịch; hỗ trợ lọc tùy chọn `type` và `status` | 400, 401 |
 | PATCH | `/api/transactions/[id]/confirm` | Xác nhận | 401, 403, 404, 409 |
 | PATCH | `/api/transactions/[id]/cancel` | Hủy | 401, 403, 404, 409 |
 
@@ -164,3 +164,48 @@ Hai luồng này cũng chạy trong `prisma.$transaction`:
   trạng thái cả hai listing liên quan.
 - TV3: listing `IN_TRANSACTION` không được sửa (`isListingEditable`).
 - TV1: cung cấp người dùng đang đăng nhập (từ phiên) để xác định người bán / người mua.
+
+## 9. Bổ sung Sprint 3 — UC-F06-04: Thông báo và lọc lịch sử giao dịch
+
+### 9.1 Mục tiêu và luồng nghiệp vụ
+
+Người mua và người bán nhận thông báo khi yêu cầu mua hoặc giao dịch thay đổi trạng thái;
+người dùng có thể lọc lịch sử theo loại và trạng thái. Các bản ghi thông báo được tạo
+trong cùng `prisma.$transaction` với thay đổi nghiệp vụ, nên hoặc cùng commit hoặc cùng
+rollback.
+
+| Sự kiện | Người nhận | Loại thông báo | Điều hướng |
+|---|---|---|---|
+| Người bán chấp nhận yêu cầu mua | Buyer được chọn | `PURCHASE_REQUEST_ACCEPTED` | `/transactions` |
+| Các yêu cầu `PENDING` cạnh tranh bị tự động từ chối khi accept | Buyer của từng yêu cầu bị từ chối | `PURCHASE_REQUEST_REJECTED` | `/buyer/requests` |
+| Người bán từ chối yêu cầu mua | Buyer của yêu cầu | `PURCHASE_REQUEST_REJECTED` | `/buyer/requests` |
+| Một bên xác nhận nhưng giao dịch chưa hoàn tất | Đối tác của người xác nhận | `TRANSACTION_CONFIRMED_BY_PARTNER` | `/transactions` |
+| Bên thứ hai xác nhận và giao dịch hoàn tất | Cả buyer và seller | `TRANSACTION_COMPLETED` | `/transactions` |
+| Buyer hoặc seller hủy giao dịch | Đối tác của người hủy | `TRANSACTION_CANCELLED` | `/transactions` |
+
+Confirm lặp khi giao dịch vẫn `IN_PROGRESS` giữ tính idempotent và không phát sinh
+thông báo trùng. Khi hoàn tất, chỉ phát thông báo hoàn tất cho hai bên; khi hủy,
+chỉ đối tác nhận thông báo.
+
+### 9.2 Bộ lọc lịch sử
+
+`GET /api/transactions` hỗ trợ các query tùy chọn:
+
+| Tham số | Giá trị hợp lệ | Ý nghĩa |
+|---|---|---|
+| `type` | `PURCHASE`, `EXCHANGE` | Lọc loại giao dịch |
+| `status` | `IN_PROGRESS`, `COMPLETED`, `CANCELLED` | Lọc trạng thái |
+
+Khi truyền đồng thời `type` và `status`, API áp dụng cả hai điều kiện trên phạm vi giao
+dịch của người dùng đang đăng nhập (người dùng là buyer hoặc seller). Giá trị không hợp
+lệ trả `400 VALIDATION_ERROR`; chưa đăng nhập trả `401 UNAUTHENTICATED`. Bộ lọc được
+hiển thị tại `/transactions` và alias `/my-transactions`, cho phép kết hợp loại và trạng
+thái với lựa chọn vai trò buyer/seller trên giao diện.
+
+### 9.3 Use case và kiểm thử
+
+- **Use case:** `UC-F06-04` — Theo dõi thông báo trạng thái và lọc lịch sử giao dịch.
+- **Tiêu chí chấp nhận:** accept/reject và auto-reject thông báo đúng buyer; confirm một
+  bên thông báo đối tác; confirm đủ hai bên thông báo cả hai; cancel thông báo đối tác;
+  lọc `type`/`status` kết hợp đúng phạm vi người dùng; query không hợp lệ trả lỗi 400.
+- **Kiểm thử:** `tests/transaction.test.ts`, nhóm Sprint 3 — thông báo và lọc giao dịch.
