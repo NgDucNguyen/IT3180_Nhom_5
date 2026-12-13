@@ -88,6 +88,7 @@ export function ExchangesWorkspace({
     try {
       const response = await fetch(`/api/exchange-offers/${offerId}/accept`, {
         method: "POST",
+        signal: AbortSignal.timeout(15_000),
         credentials: "same-origin",
       });
       const body = (await response.json()) as {
@@ -105,7 +106,7 @@ export function ExchangesWorkspace({
       try { await refreshOffers(); }
       catch { setError("Đã chấp nhận trao đổi nhưng chưa tải lại được danh sách. Vui lòng tải lại trang."); }
     } catch {
-      setError("Không thể kết nối máy chủ.");
+      setError("Không thể kết nối máy chủ hoặc đã quá thời gian chờ. Vui lòng kiểm tra danh sách trước khi thử lại.");
     } finally {
       acting.current = false;
       setBusyId(null);
@@ -127,6 +128,7 @@ export function ExchangesWorkspace({
         `/api/exchange-offers/${confirmState.id}/${confirmState.action}`,
         {
           method: "POST",
+          signal: AbortSignal.timeout(15_000),
           credentials: "same-origin",
         },
       );
@@ -153,7 +155,7 @@ export function ExchangesWorkspace({
       );
       setConfirmState(null);
     } catch {
-      setError("Không thể kết nối máy chủ.");
+      setError("Không thể kết nối máy chủ hoặc đã quá thời gian chờ. Vui lòng kiểm tra danh sách trước khi thử lại.");
     } finally {
       acting.current = false;
       setBusyId(null);
@@ -175,6 +177,7 @@ export function ExchangesWorkspace({
         <h2 className="font-extrabold text-[#222222]">Tạo đề nghị trao đổi mới</h2>
         <p className="text-sm text-[#6b5e55]">
           Chọn một thiết bị đang nhận trao đổi, sau đó chọn thiết bị đang mở bán của bạn để gửi đề nghị.
+          Trong giao dịch, bên gửi là bên mua và bên nhận là bên bán theo quy ước kỹ thuật; cả hai đều phải xác nhận hoàn tất.
         </p>
         <Select
           id="exchange-target-listing"
@@ -272,7 +275,7 @@ export function ExchangesWorkspace({
         <EmptyState
           icon={<ExchangeSwapIcon className="h-7 w-7 text-[#7c4a2d]" />}
           title="Chưa có đề nghị trao đổi nào"
-          description="Khi xem một thiết bị có bật 'Nhận trao đổi', bạn có thể chọn máy ACTIVE của Shop mình kèm tiền bù để gửi đề nghị."
+          description="Khi xem một thiết bị có bật 'Nhận trao đổi', bạn có thể chọn máy ACTIVE của mình kèm tiền bù để gửi đề nghị."
           actionLabel="Xem máy nhận trao đổi"
           actionHref="/listings?allowExchange=true"
         />
@@ -319,7 +322,7 @@ export function ExchangesWorkspace({
                   <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
                     {offer.cashTopUp > 0 ? (
                       <>
-                        Tiền bù kèm:{" "}
+                        Tiền bù kèm (người gửi trả):{" "}
                         <PriceText amount={offer.cashTopUp} size="sm" />
                       </>
                     ) : (
