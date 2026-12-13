@@ -5,7 +5,8 @@ import { GET } from "@/app/api/notifications/route";
 import { PATCH as readOne } from "@/app/api/notifications/[id]/read/route";
 import { PATCH as readAll } from "@/app/api/notifications/read-all/route";
 import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
-import { NOTIFICATION_TYPE, ROLES, USER_STATUS } from "@/lib/constants";
+import { NOTIFICATION_TYPE, NOTIFICATION_TYPE_VALUES, ROLES, USER_STATUS } from "@/lib/constants";
+import { NOTIFICATION_GROUPS, safeNotificationLink } from "@/features/notification/service";
 import { prisma } from "@/lib/prisma";
 
 const suffix = randomUUID();
@@ -71,6 +72,70 @@ beforeEach(async () => {
     ids.push(item.id);
   }
   [firstId, secondId, readId, foreignId] = ids;
+});
+
+describe.sequential("TV5 — củng cố UC-17", () => {
+  it("TC-17.1.5-1 [AC-17.1.5]: hai PATCH đọc đồng thời cùng thành công và không làm sai chủ", async () => {
+    const responses = await Promise.all([markOne(firstId), markOne(firstId)]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect(await prisma.notification.findUnique({ where: { id: firstId }, select: { isRead: true } })).toEqual({ isRead: true });
+    expect(await prisma.notification.findUnique({ where: { id: foreignId }, select: { isRead: true } })).toEqual({ isRead: false });
+    expect((await (await GET(request("GET"))).json()).data.unreadCount).toBe(1);
+  }, 20_000);
+
+  it("TC-17.1.5-2 [AC-17.1.5]: thông báo đến sau read-all vẫn chưa đọc", async () => {
+    expect((await readAll(request("PATCH", "/read-all"))).status).toBe(200);
+    const fresh = await prisma.notification.create({ data: {
+      userId: ownerId, type: NOTIFICATION_TYPE.NEW_CHAT_MESSAGE, title: "Tin mới", message: "Sau read-all", link: "/chat",
+    }, select: { id: true } });
+    const { data } = await (await GET(request("GET", "?unreadOnly=true"))).json();
+    expect(data.unreadCount).toBe(1);
+    expect(data.items.map((item: { id: string }) => item.id)).toEqual([fresh.id]);
+    expect(data.items[0].isRead).toBe(false);
+  });
+
+  it("TC-17.1.1-9 [AC-17.1.1]: limit 100 và 101 cùng được giới hạn tối đa 100", async () => {
+    for (const limit of [100, 101]) {
+      const response = await GET(request("GET", `?limit=${limit}`));
+      expect(response.status).toBe(200);
+      const { data } = await response.json();
+      expect(data.limit).toBe(100);
+      expect(data.total).toBe(3);
+      expect(data.items).toHaveLength(3);
+    }
+  });
+
+  it("TC-17.1.1-1 [AC-17.1.1]: nhóm loại bao phủ đủ 18 type; lọc không làm sai badge hay lộ người khác", async () => {
+    expect(Object.values(NOTIFICATION_GROUPS).flat().sort()).toEqual([...NOTIFICATION_TYPE_VALUES].sort());
+    await prisma.notification.create({ data: {
+      userId: ownerId, type: NOTIFICATION_TYPE.NEW_CHAT_MESSAGE, title: "Chat", message: "Tin nhắn mới", link: "/chat",
+    }, select: { id: true } });
+    const chat = await (await GET(request("GET", "?group=chat&unreadOnly=true&limit=1"))).json();
+    expect(chat.data).toMatchObject({ total: 1, unreadCount: 3, page: 1, limit: 1 });
+    expect(chat.data.items[0]).toMatchObject({ type: NOTIFICATION_TYPE.NEW_CHAT_MESSAGE, link: "/chat" });
+    const purchase = await (await GET(request("GET", "?group=purchase&limit=1&page=2"))).json();
+    expect(purchase.data).toMatchObject({ total: 3, unreadCount: 3 });
+    const empty = await (await GET(request("GET", "?group=exchange"))).json();
+    expect(empty.data).toMatchObject({ total: 0, items: [], unreadCount: 3 });
+    await expectError(await GET(request("GET", "?group=invalid")), 400, "VALIDATION_ERROR");
+    await expectError(await GET(request("GET", "?group=__proto__")), 400, "VALIDATION_ERROR");
+  });
+
+  it("TC-17.1.3-1 [AC-17.1.3]: link không an toàn bị chặn, tin đã xóa về danh sách; không sửa bản ghi", async () => {
+    for (const link of ["https://evil.example", "//evil.example", "/\\evil.example", "/%5cevil.example", "/%2f%2fevil.example", "/%0aevil", "/seller/shop", "/bad%ZZ"]) {
+      expect(safeNotificationLink(link)).toBe("/");
+    }
+    for (const link of ["/transactions", "/exchanges", "/buyer/requests", "/profile", "/chat?conversation=test"]) {
+      expect(safeNotificationLink(link)).toBe(link);
+    }
+    await prisma.notification.update({ where: { id: firstId }, data: { link: `/listings/missing-${suffix}` }, select: { id: true } });
+    await prisma.notification.update({ where: { id: secondId }, data: { link: "//evil.example" }, select: { id: true } });
+    const { data } = await (await GET(request("GET"))).json();
+    expect(data.items.find((item: { id: string }) => item.id === firstId).link).toBe("/listings");
+    expect(data.items.find((item: { id: string }) => item.id === secondId).link).toBe("/");
+    expect(await prisma.notification.findUnique({ where: { id: firstId }, select: { link: true, isRead: true } }))
+      .toEqual({ link: `/listings/missing-${suffix}`, isRead: false });
+  });
 });
 
 afterAll(async () => {
