@@ -47,31 +47,31 @@ const CATEGORIES = [
     slug: "dien-thoai",
     name: "Điện thoại",
     description: "Điện thoại thông minh mới và đã qua sử dụng",
-    icon: "📱",
+    icon: "smartphone",
   },
   {
     slug: "laptop",
     name: "Laptop",
     description: "Laptop văn phòng, gaming, đồ hoạ",
-    icon: "💻",
+    icon: "laptop",
   },
   {
     slug: "may-tinh-bang",
     name: "Máy tính bảng",
     description: "Máy tính bảng và phụ kiện đi kèm",
-    icon: "📟",
+    icon: "tablet",
   },
   {
     slug: "tai-nghe-dong-ho",
     name: "Tai nghe & Đồng hồ",
     description: "Tai nghe, loa, đồng hồ thông minh",
-    icon: "🎧",
+    icon: "headphones",
   },
   {
     slug: "linh-kien-phu-kien",
     name: "Linh kiện & Phụ kiện",
     description: "Sạc, cáp, bàn phím, chuột và linh kiện máy tính",
-    icon: "🔌",
+    icon: "cpu",
   },
 ];
 

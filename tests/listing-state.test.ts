@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { LISTING_STATUS } from "@/lib/constants";
+import { LISTING_STATUS, REPORT_STATUS, USER_STATUS } from "@/lib/constants";
 import {
   assertExchangeOfferTransition,
   assertListingTransition,
   assertPurchaseRequestTransition,
+  assertReportTransition,
   assertTransactionTransition,
+  assertUserStatusTransition,
   canTransitionExchangeOffer,
   canTransitionListing,
   canTransitionPurchaseRequest,
+  canTransitionReport,
   canTransitionTransaction,
+  canTransitionUserStatus,
   isListingAvailableForDeal,
   isListingEditable,
   isListingPubliclyVisible,
@@ -109,5 +113,27 @@ describe("F02 / UC-F02-03 / US-F02-03-01 — PurchaseRequest, ExchangeOffer & Tr
     expect(() => assertTransactionTransition("COMPLETED", "CANCELLED")).toThrow(
       "không hợp lệ",
     );
+  });
+});
+
+describe("State Machine mở rộng — Report & UserStatus (TV2)", () => {
+  it("Report chỉ chuyển từ PENDING sang RESOLVED hoặc DISMISSED", () => {
+    expect(canTransitionReport(REPORT_STATUS.PENDING, REPORT_STATUS.RESOLVED)).toBe(true);
+    expect(canTransitionReport(REPORT_STATUS.PENDING, REPORT_STATUS.DISMISSED)).toBe(true);
+    expect(canTransitionReport(REPORT_STATUS.RESOLVED, REPORT_STATUS.PENDING)).toBe(false);
+    expect(canTransitionReport(REPORT_STATUS.DISMISSED, REPORT_STATUS.RESOLVED)).toBe(false);
+    expect(() =>
+      assertReportTransition(REPORT_STATUS.RESOLVED, REPORT_STATUS.DISMISSED),
+    ).toThrow("không hợp lệ");
+  });
+
+  it("User chỉ chuyển đổi 2 chiều ACTIVE <-> LOCKED, cấm chuyển trùng trạng thái", () => {
+    expect(canTransitionUserStatus(USER_STATUS.ACTIVE, USER_STATUS.LOCKED)).toBe(true);
+    expect(canTransitionUserStatus(USER_STATUS.LOCKED, USER_STATUS.ACTIVE)).toBe(true);
+    expect(canTransitionUserStatus(USER_STATUS.ACTIVE, USER_STATUS.ACTIVE)).toBe(false);
+    expect(canTransitionUserStatus(USER_STATUS.LOCKED, USER_STATUS.LOCKED)).toBe(false);
+    expect(() =>
+      assertUserStatusTransition(USER_STATUS.ACTIVE, USER_STATUS.ACTIVE),
+    ).toThrow("không hợp lệ");
   });
 });

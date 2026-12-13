@@ -26,7 +26,7 @@ datasource db {
 
 // ---------------------------------------------------------------------------
 // 1. USER
-// role   : USER (Người mua) | SELLER (Người bán / Chủ Shop) | ADMIN
+// role   : USER (Thành viên - vừa mua vừa đăng bán/trao đổi) | SELLER (@deprecated legacy tương thích ngược) | ADMIN
 // status : ACTIVE | LOCKED
 // ---------------------------------------------------------------------------
 model User {
@@ -288,9 +288,9 @@ model CartItem {
 }
 
 // ---------------------------------------------------------------------------
-// 10. SHOP  (hồ sơ Cửa hàng của Người bán — nâng cấp từ tài khoản Buyer)
-// Quan hệ 1-1 với User. Khi nâng cấp thành Shop, User.role chuyển thành SELLER.
-// Người bán vẫn đi mua hàng tại các Shop khác như người mua bình thường.
+// 10. SHOP  (@deprecated Legacy — giữ tương thích ngược sau khi bỏ bước nâng cấp Shop)
+// Hệ thống hiện hành áp dụng mô hình 2 vai trò: Thành viên (USER/SELLER) và Quản trị viên (ADMIN).
+// Bảng `shops` và quan hệ 1-1 với User được giữ lại để không làm gãy dữ liệu & route cũ.
 // ---------------------------------------------------------------------------
 model Shop {
   id           String   @id @default(cuid())
@@ -338,7 +338,7 @@ model Notification {
 // ---------------------------------------------------------------------------
 // 12. ADMIN AUDIT LOG  (nhật ký thao tác kiểm duyệt & quản trị của Admin)
 // action     : giá trị trong AUDIT_ACTION (src/lib/constants.ts)
-// targetType : LISTING | REPORT | USER | SHOP | CATEGORY | BRAND
+// targetType : LISTING | REPORT | USER | SHOP (@deprecated legacy) | CATEGORY | BRAND | TRANSACTION
 // ---------------------------------------------------------------------------
 model AdminAuditLog {
   id           String   @id @default(cuid())

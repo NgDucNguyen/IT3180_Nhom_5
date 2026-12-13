@@ -15,11 +15,15 @@ import {
   EXCHANGE_OFFER_STATUS,
   LISTING_STATUS,
   PURCHASE_REQUEST_STATUS,
+  REPORT_STATUS,
   TRANSACTION_STATUS,
+  USER_STATUS,
   type ExchangeOfferStatus,
   type ListingStatus,
   type PurchaseRequestStatus,
+  type ReportStatus,
   type TransactionStatus,
+  type UserStatus,
 } from "@/lib/constants";
 
 /* ===========================================================================
@@ -216,4 +220,60 @@ export function isTransactionReadyToComplete(params: {
   sellerConfirmed: boolean;
 }): boolean {
   return params.buyerConfirmed && params.sellerConfirmed;
+}
+
+/* ===========================================================================
+ * REPORT
+ * ===========================================================================
+ * PENDING --Admin xác nhận xử lý--> RESOLVED
+ * PENDING --Admin bỏ qua---------> DISMISSED
+ * RESOLVED / DISMISSED là trạng thái cuối.
+ */
+export const REPORT_TRANSITIONS: Record<ReportStatus, ReportStatus[]> = {
+  PENDING: [REPORT_STATUS.RESOLVED, REPORT_STATUS.DISMISSED],
+  RESOLVED: [],
+  DISMISSED: [],
+};
+
+export function canTransitionReport(
+  from: ReportStatus,
+  to: ReportStatus,
+): boolean {
+  return REPORT_TRANSITIONS[from]?.includes(to) ?? false;
+}
+
+export function assertReportTransition(
+  from: ReportStatus,
+  to: ReportStatus,
+): void {
+  if (!canTransitionReport(from, to)) {
+    throw new Error(`Chuyển trạng thái Report không hợp lệ: ${from} -> ${to}`);
+  }
+}
+
+/* ===========================================================================
+ * USER
+ * ===========================================================================
+ * ACTIVE --Admin khóa tài khoản----> LOCKED
+ * LOCKED --Admin mở khóa tài khoản-> ACTIVE
+ */
+export const USER_TRANSITIONS: Record<UserStatus, UserStatus[]> = {
+  ACTIVE: [USER_STATUS.LOCKED],
+  LOCKED: [USER_STATUS.ACTIVE],
+};
+
+export function canTransitionUserStatus(
+  from: UserStatus,
+  to: UserStatus,
+): boolean {
+  return USER_TRANSITIONS[from]?.includes(to) ?? false;
+}
+
+export function assertUserStatusTransition(
+  from: UserStatus,
+  to: UserStatus,
+): void {
+  if (!canTransitionUserStatus(from, to)) {
+    throw new Error(`Chuyển trạng thái User không hợp lệ: ${from} -> ${to}`);
+  }
 }

@@ -1,3 +1,5 @@
+export { CatalogError } from "./errors";
+
 export {
   getBrandBySlug,
   getCatalogBrands,
@@ -12,13 +14,23 @@ export {
 export {
   createCatalogBrand,
   createCatalogCategory,
+  deleteCatalogBrand,
+  deleteCatalogCategory,
+  findOrCreateCatalogBrand,
+  findOrCreateCatalogCategory,
+  mergeCatalogBrand,
+  mergeCatalogCategory,
   updateCatalogBrand,
   updateCatalogCategory,
 } from "./service";
 
 export {
+  slugifyCatalogName,
+  validateCatalogName,
+  validateCatalogSlug,
   validateCreateBrand,
   validateCreateCategory,
+  validateMergeCatalogInput,
   validateUpdateBrand,
   validateUpdateCategory,
   type CreateBrandInput,

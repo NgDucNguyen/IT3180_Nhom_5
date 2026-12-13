@@ -2,13 +2,24 @@ import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GET as getBrands, POST as postBrands } from "@/app/api/brands/route";
-import { PATCH as patchBrand } from "@/app/api/brands/[id]/route";
+import { DELETE as deleteBrand, PATCH as patchBrand } from "@/app/api/brands/[id]/route";
+import { POST as mergeBrand } from "@/app/api/brands/[id]/merge/route";
 import {
   GET as getCategories,
   POST as postCategories,
 } from "@/app/api/categories/route";
-import { PATCH as patchCategory } from "@/app/api/categories/[id]/route";
-import { getBrandBySlug, getCategoryBySlug } from "@/features/catalog";
+import {
+  DELETE as deleteCategory,
+  PATCH as patchCategory,
+} from "@/app/api/categories/[id]/route";
+import { POST as mergeCategory } from "@/app/api/categories/[id]/merge/route";
+import {
+  findOrCreateCatalogBrand,
+  findOrCreateCatalogCategory,
+  getBrandBySlug,
+  getCategoryBySlug,
+  slugifyCatalogName,
+} from "@/features/catalog";
 import { recordAdminAudit } from "@/lib/audit-log";
 import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
 import {
@@ -41,6 +52,7 @@ const previousSecret = process.env.JWT_SECRET;
 const createdCategoryIds: string[] = [];
 const createdBrandIds: string[] = [];
 const createdUserIds: string[] = [];
+const createdListingIds: string[] = [];
 
 let adminCookie = "";
 let lockedAdminCookie = "";
@@ -50,7 +62,7 @@ let normalUserId = "";
 
 function buildJsonRequest(
   url: string,
-  method: "POST" | "PATCH",
+  method: "POST" | "PATCH" | "DELETE",
   body: unknown,
   cookie?: string,
   extraHeaders?: Record<string, string>,
@@ -58,11 +70,11 @@ function buildJsonRequest(
   return new NextRequest(url, {
     method,
     headers: {
-      "Content-Type": "application/json",
+      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       ...(cookie ? { Cookie: cookie } : {}),
       ...(extraHeaders ?? {}),
     },
-    body: JSON.stringify(body),
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
 }
 
@@ -114,6 +126,11 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  if (createdListingIds.length > 0) {
+    await prisma.listing.deleteMany({
+      where: { id: { in: createdListingIds } },
+    });
+  }
   if (createdUserIds.length > 0) {
     await prisma.adminAuditLog.deleteMany({
       where: { adminId: { in: createdUserIds } },
@@ -626,5 +643,295 @@ describe("F02 / UC-F02-05 — Nền tảng Notification, AdminAuditLog & Tối �
       expect(brand.listingCount).toBe(expectedTotal);
       expect(brand.activeListingCount).toBe(expectedActive);
     }
+  });
+});
+
+describe("UC-05 & UC-06 mở rộng — Validation SVG icon, Xóa/Gộp Catalog & Helper dùng chung (TV2)", () => {
+  it("TC-05.2.3-1: chặn emoji thô trong icon/name và chặn slug toàn số hoặc từ khóa dành riêng", async () => {
+    const emojiIconRes = await postCategories(
+      buildJsonRequest(
+        "http://localhost:3000/api/categories",
+        "POST",
+        { name: "Phụ kiện test", slug: `phu-kien-${randomUUID().slice(0, 6)}`, icon: "📦" },
+        adminCookie,
+      ),
+    );
+    expect(emojiIconRes.status).toBe(400);
+    expect((await emojiIconRes.json()).error?.code).toBe("VALIDATION_ERROR");
+
+    const emojiNameRes = await postBrands(
+      buildJsonRequest(
+        "http://localhost:3000/api/brands",
+        "POST",
+        { name: "Apple 🔥", slug: `apple-${randomUUID().slice(0, 6)}` },
+        adminCookie,
+      ),
+    );
+    expect(emojiNameRes.status).toBe(400);
+
+    const numericSlugRes = await postCategories(
+      buildJsonRequest(
+        "http://localhost:3000/api/categories",
+        "POST",
+        { name: "Danh mục số", slug: "12345" },
+        adminCookie,
+      ),
+    );
+    expect(numericSlugRes.status).toBe(400);
+
+    const reservedSlugRes = await postBrands(
+      buildJsonRequest(
+        "http://localhost:3000/api/brands",
+        "POST",
+        { name: "Hãng Admin", slug: "admin" },
+        adminCookie,
+      ),
+    );
+    expect(reservedSlugRes.status).toBe(400);
+  });
+
+  it("TC-05.2.1-2 & TC-05.2.5-1: DELETE & MERGE danh mục kèm kiểm tra 409 khi còn tin và AdminAuditLog", async () => {
+    const suffix = randomUUID().slice(0, 6);
+    const sourceRes = await postCategories(
+      buildJsonRequest(
+        "http://localhost:3000/api/categories",
+        "POST",
+        { name: `Danh mục rác ${suffix}`, slug: `danh-muc-rac-${suffix}`, icon: "cpu" },
+        adminCookie,
+      ),
+    );
+    expect(sourceRes.status).toBe(201);
+    const sourceCat = (await sourceRes.json()).data;
+    createdCategoryIds.push(sourceCat.id);
+
+    const targetRes = await postCategories(
+      buildJsonRequest(
+        "http://localhost:3000/api/categories",
+        "POST",
+        { name: `Danh mục chuẩn ${suffix}`, slug: `danh-muc-chuan-${suffix}`, icon: "laptop" },
+        adminCookie,
+      ),
+    );
+    expect(targetRes.status).toBe(201);
+    const targetCat = (await targetRes.json()).data;
+    createdCategoryIds.push(targetCat.id);
+
+    const emptyCatRes = await postCategories(
+      buildJsonRequest(
+        "http://localhost:3000/api/categories",
+        "POST",
+        { name: `Danh mục rỗng ${suffix}`, slug: `danh-muc-rong-${suffix}` },
+        adminCookie,
+      ),
+    );
+    const emptyCat = (await emptyCatRes.json()).data;
+    createdCategoryIds.push(emptyCat.id);
+
+    // Tạo 1 tin đăng gắn vào sourceCat
+    const listing = await prisma.listing.create({
+      data: {
+        sellerId: normalUserId,
+        categoryId: sourceCat.id,
+        title: `Thiết bị test merge ${suffix}`,
+        description: "Mô tả thiết bị để kiểm thử gộp danh mục và thương hiệu an toàn.",
+        price: 2_500_000,
+        status: LISTING_STATUS.ACTIVE,
+      },
+      select: { id: true },
+    });
+    createdListingIds.push(listing.id);
+
+    // Chặn xóa danh mục đang có tin đăng (409 CONFLICT)
+    const blockedDelete = await deleteCategory(
+      buildJsonRequest(
+        `http://localhost:3000/api/categories/${sourceCat.id}`,
+        "DELETE",
+        undefined,
+        adminCookie,
+      ),
+      { params: Promise.resolve({ id: sourceCat.id }) },
+    );
+    expect(blockedDelete.status).toBe(409);
+    expect((await blockedDelete.json()).error?.code).toBe("CONFLICT");
+
+    // Xóa thành công danh mục rỗng (200 OK)
+    const okDelete = await deleteCategory(
+      buildJsonRequest(
+        `http://localhost:3000/api/categories/${emptyCat.id}`,
+        "DELETE",
+        undefined,
+        adminCookie,
+      ),
+      { params: Promise.resolve({ id: emptyCat.id }) },
+    );
+    expect(okDelete.status).toBe(200);
+    expect((await okDelete.json()).data.deleted).toBe(true);
+
+    // Chặn gộp trùng vào chính nó (400)
+    const selfMerge = await mergeCategory(
+      buildJsonRequest(
+        `http://localhost:3000/api/categories/${sourceCat.id}/merge`,
+        "POST",
+        { targetId: sourceCat.id },
+        adminCookie,
+      ),
+      { params: Promise.resolve({ id: sourceCat.id }) },
+    );
+    expect(selfMerge.status).toBe(400);
+
+    // Gộp danh mục nguồn sang danh mục đích (200 OK)
+    const mergeRes = await mergeCategory(
+      buildJsonRequest(
+        `http://localhost:3000/api/categories/${sourceCat.id}/merge`,
+        "POST",
+        { targetId: targetCat.id },
+        adminCookie,
+      ),
+      { params: Promise.resolve({ id: sourceCat.id }) },
+    );
+    expect(mergeRes.status).toBe(200);
+    const mergedData = (await mergeRes.json()).data;
+    expect(mergedData.id).toBe(targetCat.id);
+    expect(mergedData.listingCount).toBe(1);
+
+    const movedListing = await prisma.listing.findUniqueOrThrow({
+      where: { id: listing.id },
+      select: { categoryId: true },
+    });
+    expect(movedListing.categoryId).toBe(targetCat.id);
+    expect(await prisma.category.findUnique({ where: { id: sourceCat.id } })).toBeNull();
+
+    const auditEntries = await prisma.adminAuditLog.findMany({
+      where: {
+        adminId: adminUserId,
+        targetId: { in: [emptyCat.id, targetCat.id] },
+      },
+      select: { action: true, targetId: true },
+    });
+    expect(auditEntries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ action: AUDIT_ACTION.DELETE_CATEGORY, targetId: emptyCat.id }),
+        expect.objectContaining({ action: AUDIT_ACTION.MERGE_CATEGORY, targetId: targetCat.id }),
+      ]),
+    );
+  });
+
+  it("TC-06.2.1-2 & TC-06.2.5-1: DELETE & MERGE thương hiệu kèm AdminAuditLog", async () => {
+    const suffix = randomUUID().slice(0, 6);
+    const sourceBrandRes = await postBrands(
+      buildJsonRequest(
+        "http://localhost:3000/api/brands",
+        "POST",
+        { name: `Hãng Rác ${suffix}`, slug: `hang-rac-${suffix}` },
+        adminCookie,
+      ),
+    );
+    const sourceBrand = (await sourceBrandRes.json()).data;
+    createdBrandIds.push(sourceBrand.id);
+
+    const targetBrandRes = await postBrands(
+      buildJsonRequest(
+        "http://localhost:3000/api/brands",
+        "POST",
+        { name: `Hãng Chuẩn ${suffix}`, slug: `hang-chuan-${suffix}` },
+        adminCookie,
+      ),
+    );
+    const targetBrand = (await targetBrandRes.json()).data;
+    createdBrandIds.push(targetBrand.id);
+
+    const emptyBrandRes = await postBrands(
+      buildJsonRequest(
+        "http://localhost:3000/api/brands",
+        "POST",
+        { name: `Hãng Rỗng ${suffix}`, slug: `hang-rong-${suffix}` },
+        adminCookie,
+      ),
+    );
+    const emptyBrand = (await emptyBrandRes.json()).data;
+    createdBrandIds.push(emptyBrand.id);
+
+    const cat = await prisma.category.findFirstOrThrow({ select: { id: true } });
+    const listing = await prisma.listing.create({
+      data: {
+        sellerId: normalUserId,
+        categoryId: cat.id,
+        brandId: sourceBrand.id,
+        title: `Máy test gộp hãng ${suffix}`,
+        description: "Mô tả máy dùng để kiểm thử gộp thương hiệu trong TV2.",
+        price: 3_000_000,
+        status: LISTING_STATUS.ACTIVE,
+      },
+      select: { id: true },
+    });
+    createdListingIds.push(listing.id);
+
+    // Chặn xóa thương hiệu còn tin (409)
+    const blockedDelete = await deleteBrand(
+      buildJsonRequest(
+        `http://localhost:3000/api/brands/${sourceBrand.id}`,
+        "DELETE",
+        undefined,
+        adminCookie,
+      ),
+      { params: Promise.resolve({ id: sourceBrand.id }) },
+    );
+    expect(blockedDelete.status).toBe(409);
+
+    // Xóa thương hiệu rỗng (200)
+    const okDelete = await deleteBrand(
+      buildJsonRequest(
+        `http://localhost:3000/api/brands/${emptyBrand.id}`,
+        "DELETE",
+        undefined,
+        adminCookie,
+      ),
+      { params: Promise.resolve({ id: emptyBrand.id }) },
+    );
+    expect(okDelete.status).toBe(200);
+
+    // Gộp thương hiệu nguồn sang đích (200)
+    const mergeRes = await mergeBrand(
+      buildJsonRequest(
+        `http://localhost:3000/api/brands/${sourceBrand.id}/merge`,
+        "POST",
+        { targetId: targetBrand.id },
+        adminCookie,
+      ),
+      { params: Promise.resolve({ id: sourceBrand.id }) },
+    );
+    expect(mergeRes.status).toBe(200);
+    expect((await mergeRes.json()).data.listingCount).toBe(1);
+
+    const movedListing = await prisma.listing.findUniqueOrThrow({
+      where: { id: listing.id },
+      select: { brandId: true },
+    });
+    expect(movedListing.brandId).toBe(targetBrand.id);
+    expect(await prisma.brand.findUnique({ where: { id: sourceBrand.id } })).toBeNull();
+  });
+
+  it("Helper findOrCreateCatalogCategory & findOrCreateCatalogBrand chuẩn hóa slug tiếng Việt và không gán emoji", async () => {
+    const suffix = randomUUID().slice(0, 6);
+    expect(slugifyCatalogName("Đồng hồ thông minh Đẹp")).toBe("dong-ho-thong-minh-dep");
+
+    const { cat1, cat2, brand1 } = await prisma.$transaction(async (tx) => {
+      const c1 = await findOrCreateCatalogCategory(tx, `Màn Hình Gaming ${suffix}`);
+      const c2 = await findOrCreateCatalogCategory(tx, `Man hinh gaming ${suffix}`);
+      const b1 = await findOrCreateCatalogBrand(tx, `Logitech Custom ${suffix}`);
+      return { cat1: c1, cat2: c2, brand1: b1 };
+    });
+
+    createdCategoryIds.push(cat1.id);
+    createdBrandIds.push(brand1.id);
+
+    expect(cat1.id).toBe(cat2.id);
+    expect(cat1.slug).toBe(`man-hinh-gaming-${suffix}`);
+
+    const savedCat = await prisma.category.findUniqueOrThrow({
+      where: { id: cat1.id },
+      select: { icon: true },
+    });
+    expect(savedCat.icon).toBeNull();
   });
 });
