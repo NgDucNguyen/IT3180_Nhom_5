@@ -1,0 +1,38 @@
+# Test Cases - UC-20: Hủy giao dịch và xử lý giao dịch treo
+
+- **Nguồn đặc tả:** [UC-20-huy-giao-dich-va-xu-ly-treo/dac-ta.md](../../../01-phantich/use-cases/UC-20-huy-giao-dich-va-xu-ly-treo/dac-ta.md)
+- **Endpoint liên quan:** `PATCH /api/transactions/[id]/cancel`, `POST /api/transactions/[id]/dispute`, `GET /api/transactions`, `PATCH /api/admin/transactions/[id]/cancel`
+- **Quy tắc thiết kế kiểm chứng:** Lý do hủy thành viên bắt buộc nếu đối tác đã xác nhận; dispute reason bắt buộc 1..500 ký tự; `DISPUTED` đóng băng hành động/deadline; reconciliation 7 ngày/72 giờ là lazy; Admin resolution ghi resolution, mở/chốt listing, audit và notification.
+
+> **Cách đọc kết quả:** `Pass` là test Vitest rules/service hiện có trong `tests/transaction.test.ts`; endpoint Admin completion chưa tồn tại và kết quả service-level không chứng minh luồng UI/API Admin end-to-end.
+
+---
+
+## 1. `US-20.1` - Hủy giao dịch hoặc báo tranh chấp
+
+| Mã TC | Mã AC | Loại | Dữ liệu đầu vào & Tiền điều kiện | Các bước thực hiện | Kết quả mong đợi (HTTP / DB / UI) | Cách test | Kết quả |
+| :--- | :---: | :--- | :--- | :--- | :--- | :---: | :---: |
+| **TC-20.1.1-1** | `AC-20.1.1` | Happy Path | PURCHASE `IN_PROGRESS`, chưa ai xác nhận, listing `IN_TRANSACTION` | Buyer hủy không gửi reason | `CANCELLED/USER_CANCELLED`; listing về `ACTIVE`; seller nhận notification. Route dự kiến trả `200`. | `Vitest` service | Pass |
+| **TC-20.1.1-2** | `AC-20.1.1` | Happy Path | EXCHANGE `IN_PROGRESS`; hai listing `IN_TRANSACTION` | Participant hủy | Transaction `CANCELLED`; cả hai listing về `ACTIVE`; không mở một tin đơn lẻ. | `Vitest` service | Pass |
+| **TC-20.1.2-1** | `AC-20.1.2` | Exception | Đối tác đã xác nhận; reason thiếu/rỗng | Gọi cancel không reason | `400 VALIDATION_ERROR`; Transaction/listing không đổi. | `Vitest` service | Pass |
+| **TC-20.1.2-2** | `AC-20.1.2` | Happy Path | Đối tác đã xác nhận; reason hợp lệ | Gọi cancel với reason | `CANCELLED/USER_CANCELLED`; lưu `resolutionReason`; notification đối tác có lý do. | `Vitest` service | Pass |
+| **TC-20.1.3-1** | `AC-20.1.3` | Happy Path | Participant báo dispute trên `IN_PROGRESS`; lý do hợp lệ | Gọi `disputeTransaction(actorId, id, reason)` | `DISPUTED`; lưu `disputedAt`, `disputedById`, `disputeReason`; notification gửi đối tác; listing vẫn khóa. | `Vitest` service | Pass |
+| **TC-20.1.3-2** | `AC-20.1.3` | Exception | Dispute reason rỗng/khoảng trắng hoặc dài 501 ký tự | Gọi `checkDisputeReason` | `400 VALIDATION_ERROR`; không được chuyển sang `DISPUTED`. | `Vitest` rules | Pass |
+| **TC-20.1.4-1** | `AC-20.1.4` | Conflict | Transaction `DISPUTED`; actor là buyer rồi seller | Gọi rule participant action | Cả hai participant nhận `409 CONFLICT`; xác nhận/hủy/nhắc bị chặn. | `Vitest` rules | Pass |
+| **TC-20.1.5-1** | `AC-20.1.5` | Conflict | Confirm cuối và cancel đồng thời trên cùng `IN_PROGRESS` | Chạy hai request cạnh tranh | Một thao tác thắng; thao tác kia `409`; không cập nhật listing một phần. | `Vitest` concurrency | Chưa chạy |
+
+## 2. `US-20.2` - Tự đối soát giao dịch treo và Admin phân xử
+
+| Mã TC | Mã AC | Loại | Dữ liệu đầu vào & Tiền điều kiện | Các bước thực hiện | Kết quả mong đợi (HTTP / DB / UI) | Cách test | Kết quả |
+| :--- | :---: | :--- | :--- | :--- | :--- | :---: | :---: |
+| **TC-20.2.1-1** | `AC-20.2.1` | Boundary | 0/2 xác nhận; `createdAt` cũ hơn 7 ngày (test hiện tại dùng 8 ngày); EXCHANGE có 2 listing | Chạy `reconcileExpiredTransactions(now)` | `CANCELLED/AUTO_CANCELLED`; cả hai listing `ACTIVE`; notification hai bên. | `Vitest` service | Pass |
+| **TC-20.2.1-2** | `AC-20.2.1` | Boundary | 0/2 xác nhận; `now = createdAt + 7 ngày` chính xác | Chạy reconciliation | Kỳ vọng auto-cancel tại `>= 7 ngày`; exact boundary chưa có test trực tiếp. | `Vitest` boundary | Chưa chạy |
+| **TC-20.2.2-1** | `AC-20.2.2` | Boundary | 0/2 xác nhận; Transaction còn trước 7 ngày | Chạy `evaluateTransactionDeadline(now)` | Kết quả `WAIT_BOTH`; chưa đổi trạng thái; có test ở mốc còn 5 ngày, chưa sát biên. | `Vitest` rules | Pass |
+| **TC-20.2.2-2** | `AC-20.2.2` | Timeout / Assumption | Quá deadline nhưng không có GET `/api/transactions` hoặc lượt đọc Admin | Không gửi request đọc; quan sát hệ thống nền | Không có background job hiện tại; chưa thể đảm bảo tự đổi trạng thái cho tới lần reconcile phù hợp. Đây là xác nhận kiến trúc, không phải test tự động. | Kiểm tra cấu hình/runtime | Chưa chạy |
+| **TC-20.2.3-1** | `AC-20.2.3` | Boundary | 1/2 xác nhận; `firstConfirmedAt` quá 72 giờ; PURCHASE listing `IN_TRANSACTION` | Chạy deadline evaluator và reconciliation | `AUTO_COMPLETE`; Transaction `COMPLETED/AUTO_COMPLETED`, hai cờ true, PURCHASE listing `SOLD` và notification hai bên. | `Vitest` rules/service | Pass |
+| **TC-20.2.3-2** | `AC-20.2.3` | Boundary | 1/2 xác nhận; `now = firstConfirmedAt + 72 giờ` chính xác | Chạy reconciliation | Kỳ vọng auto-complete tại đúng ngưỡng; exact boundary chưa có test trực tiếp. | `Vitest` boundary | Chưa chạy |
+| **TC-20.2.3-3** | `AC-20.2.3` | Boundary | 1/2 xác nhận; EXCHANGE có 2 listing `IN_TRANSACTION`; quá 72 giờ | Chạy reconciliation | Kỳ vọng cả hai listing `EXCHANGED`; test hiện tại auto-complete chỉ dùng PURCHASE, nên nhánh EXCHANGE này chưa được xác minh. | `Vitest` service | Chưa chạy |
+| **TC-20.2.4-1** | `AC-20.2.4` | Conflict | Hai Transaction `DISPUTED`: một quá 7 ngày không ai xác nhận, một quá 72 giờ với một cờ xác nhận | Gọi `evaluateTransactionDeadline` | Cả hai trả `CLOSED`; không auto-cancel/complete và participant actions trả `409`. | `Vitest` rules | Pass |
+| **TC-20.2.5-1** | `AC-20.2.5` | Admin | Transaction `DISPUTED`, listing `IN_TRANSACTION`, Admin có lý do | Gọi `cancelTransactionByAdmin` | `CANCELLED/ADMIN_CANCELLED`; listing về `ACTIVE`; audit `CANCEL_TRANSACTION`; cả hai user nhận notification. Admin route cancel hiện có. | `Vitest` service | Pass |
+| **TC-20.2.6-1** | `AC-20.2.6` | Admin | Transaction `DISPUTED`, PURCHASE; Admin reason hợp lệ | Gọi `completeTransactionByAdmin` trực tiếp ở service | `COMPLETED/ADMIN_COMPLETED`; hai cờ true; listing `SOLD`; audit `COMPLETE_TRANSACTION`; notification hai bên. Chỉ xác minh service-level. | `Vitest` service | Pass |
+| **TC-20.2.6-2** | `AC-20.2.6` | Integration | Transaction `DISPUTED`, EXCHANGE; cần gọi từ Admin UI/API | Thực hiện Admin complete end-to-end | Kỳ vọng cả hai listing `EXCHANGED`; hiện chưa có route/UI Admin complete nên chưa thể thực thi end-to-end. | `Vitest` API + UI | Chưa chạy |
