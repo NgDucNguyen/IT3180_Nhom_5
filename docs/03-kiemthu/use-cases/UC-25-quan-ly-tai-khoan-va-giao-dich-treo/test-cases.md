@@ -1,4 +1,4 @@
-# Test Cases - UC-25: Quản lý tài khoản và hủy giao dịch treo
+﻿# Test Cases - UC-25: Quản lý tài khoản và hủy giao dịch treo
 
 - **Nguồn đặc tả:** [UC-25-quan-ly-tai-khoan-va-giao-dich-treo/dac-ta.md](../../../01-phantich/use-cases/UC-25-quan-ly-tai-khoan-va-giao-dich-treo/dac-ta.md)
 - **Endpoint liên quan:** GET /api/admin/users, PATCH /api/admin/users/[id]/status, PATCH /api/admin/transactions/[id]/cancel

@@ -75,7 +75,7 @@ function summarizeCart(items: CartItemDTO[]): CartSummaryDTO {
   };
 }
 
-/** Lấy danh sách giỏ hàng hiện tại của user kèm thống kê thiết bị còn hiệu lực. */
+/** Lấy danh sách Tin đã lưu hiện tại của user kèm thống kê thiết bị còn hiệu lực. */
 export async function getUserCart(userId: string): Promise<CartSummaryDTO> {
   const rows = await prisma.cartItem.findMany({
     where: { userId },
@@ -110,8 +110,8 @@ export async function parseAddCartInput(request: Request): Promise<string> {
 }
 
 /**
- * Thêm 1 thiết bị vào giỏ hàng của người dùng.
- * Chặn tự thêm tin của chính mình, tin không ở trạng thái ACTIVE, hoặc thêm trùng.
+ * Lưu 1 thiết bị vào danh sách Tin đã lưu của người dùng.
+ * Chặn tự lưu tin của chính mình, tin không ở trạng thái ACTIVE, hoặc lưu trùng.
  */
 export async function addToCart(
   userId: string,
@@ -128,14 +128,14 @@ export async function addToCart(
   if (listing.sellerId === userId) {
     throw new CartError(
       "FORBIDDEN",
-      "Bạn không thể thêm thiết bị của chính mình vào giỏ hàng.",
+      "Bạn không thể lưu tin đăng của chính mình.",
       403,
     );
   }
   if (listing.status !== LISTING_STATUS.ACTIVE) {
     throw new CartError(
       "CONFLICT",
-      "Chỉ có thể thêm thiết bị đang mở bán vào giỏ hàng.",
+      "Chỉ có thể lưu thiết bị đang mở bán.",
       409,
     );
   }
@@ -147,7 +147,7 @@ export async function addToCart(
   if (existing) {
     throw new CartError(
       "CONFLICT",
-      "Thiết bị này đã có trong giỏ hàng của bạn.",
+      "Thiết bị này đã có trong danh sách Tin đã lưu của bạn.",
       409,
     );
   }
@@ -172,7 +172,7 @@ export async function addToCart(
     ) {
       throw new CartError(
         "CONFLICT",
-        "Thiết bị này đã có trong giỏ hàng của bạn.",
+        "Thiết bị này đã có trong danh sách Tin đã lưu của bạn.",
         409,
       );
     }
@@ -180,7 +180,7 @@ export async function addToCart(
   }
 }
 
-/** Xóa 1 thiết bị khỏi giỏ hàng theo listingId. */
+/** Gỡ 1 thiết bị khỏi danh sách Tin đã lưu theo listingId. */
 export async function removeFromCart(
   userId: string,
   listingId: string,
@@ -197,7 +197,7 @@ export async function removeFromCart(
   if (deleted.count === 0) {
     throw new CartError(
       "NOT_FOUND",
-      "Thiết bị này không nằm trong giỏ hàng.",
+      "Thiết bị này không nằm trong danh sách Tin đã lưu.",
       404,
     );
   }

@@ -96,7 +96,7 @@ export function BuyerRequestsView({ requests, filtered = false }: BuyerRequestsV
 
       {requests.map((req) => {
         const images = resolveListingImages(undefined, req.listing.imagesJson);
-        const shopName = req.listing.seller.shop?.name ?? req.listing.seller.fullName;
+        const sellerName = req.listing.seller.fullName;
         const canCancel = req.status === PURCHASE_REQUEST_STATUS.PENDING;
 
         return (
@@ -124,7 +124,7 @@ export function BuyerRequestsView({ requests, filtered = false }: BuyerRequestsV
                     className="inline-flex items-center gap-1 rounded-md bg-[#faf7f4] px-2 py-0.5 text-[11px] font-semibold text-[#57493f] hover:bg-[#f5ece4] hover:text-[#7c4a2d]"
                   >
                     <StorefrontIcon className="h-3.5 w-3.5 shrink-0" />
-                    <span>{shopName}</span>
+                    <span>{sellerName}</span>
                   </Link>
                 </div>
 

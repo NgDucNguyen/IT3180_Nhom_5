@@ -1061,3 +1061,126 @@ docs/tv5-pttk-sprint3. DATABASE_URL được đặt riêng cho phiên kiểm tra
 Kết quả này xác nhận hợp đồng và nghiệp vụ qua các test tự động.
 Phần trình bày chuông thông báo của TV4 được đối chiếu riêng khi nghiệm thu
 giao diện tích hợp.
+
+## 11. Củng cố nghiệp vụ TV5 theo TEAM-AI-PROMPTS (13/12/2026)
+
+Mục này mô tả chính sách hiện tại, bổ sung cho lịch sử Sprint 1–3 phía trên.
+Các đặc tả UC-15, UC-16, UC-17 theo bộ khuôn tài liệu mới sẽ được tách ở bước
+tài liệu tiếp theo; không thay các mã truy vết F05 cũ bằng cách sửa lịch sử test.
+
+### 11.1. Gửi yêu cầu mua và kiểm soát đồng thời
+
+- Service kiểm tra người mua tồn tại, đang ACTIVE và không có vai trò ADMIN;
+  quy tắc có hiệu lực cả khi gọi API trực tiếp hoặc gọi service, không chỉ ở nút UI.
+- Giữ nguyên giá nguyên từ 0 đến 2.147.483.647 VND. Giá 0 dùng giá niêm yết.
+  Giá dương được thương lượng tự do; form cảnh báo rõ nếu thấp hơn 10% giá niêm yết.
+  10% là ngưỡng cảnh báo, **không phải** sàn giá hay lỗi HTTP 400.
+- `runPurchaseWrite` dùng hàng đợi dùng chung trong một tiến trình Node.js,
+  kể cả các lần nạp module lại, để tuần tự hóa ghi của TV5. Transaction SQLite
+  dùng mức Serializable; kiểm tra trùng PENDING và tạo yêu cầu nằm cùng transaction.
+  Xung đột Prisma P2034/P1008 được đổi thành 409 CONFLICT; lỗi khác vẫn được báo lỗi thật.
+- Test gửi ba POST đồng thời phải cho đúng một 201 và hai 409, một PENDING,
+  một thông báo. Hàng đợi được giải phóng ngay cả khi nghiệp vụ bị từ chối.
+- Không thay schema và không tuyên bố đã có UNIQUE có điều kiện trong DB.
+  Nếu triển khai nhiều tiến trình hoặc có thêm luồng ghi trực tiếp PurchaseRequest,
+  cần TV2 bổ sung chiến lược ràng buộc duy nhất cho cặp buyerId/listingId khi PENDING
+  và kiểm thử đa tiến trình. Hàng đợi TV5 không bao phủ service của TV6.
+
+### 11.2. Tự hủy yêu cầu chờ sau bảy ngày
+
+- Tính theo `createdAt <= thời điểm đối soát - 7 * 24 giờ`, không theo số ngày lịch.
+- Lazy reconcile khi `getBuyerPurchaseRequests`, `listPurchaseRequests` hoặc gửi
+  yêu cầu mới trên cùng cặp người mua/tin đăng. Không có cron hay tác nhân bên ngoài.
+- Truy vấn của người mua chỉ đối soát yêu cầu của mình; hộp nhận chỉ đối soát
+  yêu cầu trên tin của người bán đó. Không tự hủy dữ liệu ngoài phạm vi truy vấn.
+- Cập nhật có điều kiện PENDING sang CANCELLED; ACCEPTED/REJECTED/CANCELLED giữ nguyên.
+  Không đổi Listing và không tạo/hủy Transaction.
+- Phát PURCHASE_REQUEST_CANCELLED với tiêu đề "Yêu cầu mua đã hết hạn" cho hai bên;
+  link người mua `/buyer/requests`, người bán `/transactions`. Cập nhật và thông báo
+  cùng transaction; lỗi thông báo hoàn tác cả trạng thái. Tải lại không thông báo lần hai.
+- Có thể gửi yêu cầu mới sau tự hủy nếu tin vẫn ACTIVE; không mở lại bản ghi cũ.
+- Điểm phối hợp TV6: nếu người bán chấp nhận trực tiếp một ID quá hạn trước khi
+  các điểm lazy reconcile trên chạy, service TV6 hiện chưa kiểm tra tuổi yêu cầu.
+  TV6 cần áp dụng cùng deadline trước accept; TV5 không tự sửa service TV6.
+
+### 11.3. Hạn chế spam và thuật ngữ
+
+- Vẫn cho gửi lại sau hủy/từ chối. Trong cửa sổ 60 giây, nếu cùng người mua/tin
+  đã có yêu cầu vừa tạo, không phát thêm PURCHASE_REQUEST_RECEIVED.
+- Khi hủy thủ công, nếu có yêu cầu khác của cùng cặp đã CANCELLED trong 60 giây
+  tính theo updatedAt, không phát thêm PURCHASE_REQUEST_CANCELLED.
+- Việc gộp thông báo không chặn ghi yêu cầu hợp lệ, không ảnh hưởng người mua khác
+  hoặc tin khác. Tự hết hạn vẫn thông báo hai bên độc lập với cơ chế chống spam.
+  Không tự xóa thông báo cũ để gộp; không thay hợp đồng JSON của API mua.
+- Thông báo lỗi tự mua dùng "thiết bị của chính mình". Giao diện hiển thị họ tên
+  người bán; trường `seller.shop` còn trong DTO chỉ để tương thích các nơi đang dùng.
+
+### 11.4. Bộ lọc nhóm, lưu trữ và điều hướng thông báo
+
+GET `/api/notifications` thêm tham số tùy chọn `group` với bốn giá trị
+`purchase`, `exchange`, `chat`, `moderation`; giá trị khác trả 400 VALIDATION_ERROR.
+Không truyền group giữ hành vi cũ. Bộ lọc kết hợp với unreadOnly và phân trang;
+total theo bộ lọc, unreadCount luôn là tổng chưa đọc của người hiện tại, không theo nhóm/trang.
+
+| Nhóm | NOTIFICATION_TYPE | Đích điều hướng của bên phát |
+|---|---|---|
+| purchase | PURCHASE_REQUEST_RECEIVED | `/transactions` |
+| purchase | PURCHASE_REQUEST_ACCEPTED | `/transactions` |
+| purchase | PURCHASE_REQUEST_REJECTED | `/buyer/requests` |
+| purchase | PURCHASE_REQUEST_CANCELLED | `/transactions`; tự hết hạn của người mua dùng `/buyer/requests` |
+| purchase | TRANSACTION_CONFIRMED_BY_PARTNER | `/transactions` |
+| purchase | TRANSACTION_COMPLETED | `/transactions` |
+| purchase | TRANSACTION_CANCELLED | `/transactions` |
+| purchase | REVIEW_RECEIVED | `/users/[id]` |
+| exchange | EXCHANGE_OFFER_RECEIVED | `/exchanges` |
+| exchange | EXCHANGE_OFFER_ACCEPTED | `/transactions` |
+| exchange | EXCHANGE_OFFER_REJECTED | `/exchanges` |
+| exchange | EXCHANGE_OFFER_CANCELLED | `/exchanges` |
+| chat | NEW_CHAT_MESSAGE | `/chat` kèm tham số cuộc trò chuyện |
+| moderation | LISTING_APPROVED | `/listings/[id]` hoặc `/seller/listings` |
+| moderation | LISTING_REJECTED | `/seller/listings` |
+| moderation | REPORT_RESOLVED | Đường dẫn nội bộ do module báo cáo phát |
+| moderation | ACCOUNT_STATUS_CHANGED | `/profile` |
+| moderation | SHOP_VERIFICATION_CHANGED | Loại legacy; link cũ `/seller/shop` về `/` |
+
+- API chỉ trả đường dẫn nội bộ thuộc nhóm trang cho phép. URL ngoài, `//`, dấu
+  backslash, ký tự điều khiển hoặc mã hóa nguy hiểm trả `/`; không sửa link gốc trong DB.
+- Với `/listings/[id]` không còn tồn tại, trả `/listings` bằng truy vấn kiểm tra
+  gộp theo trang, không truy vấn từng thông báo. Trang đích vẫn tự kiểm tra quyền;
+  thông báo không cấp quyền truy cập tài nguyên.
+- Chính sách hiện tại: giữ thông báo đã đọc, không tự xóa dữ liệu để phục vụ đối chiếu.
+  Đánh dấu đã đọc không đồng nghĩa xóa. Chưa có API DELETE hoặc nút dọn thông báo;
+  đây là giới hạn được đặc tả rõ, không tuyên bố đã triển khai chức năng xóa.
+  Nếu nhóm chốt xóa/retention, cần thống nhất hợp đồng với TV4 trước khi thêm giao diện.
+
+### 11.5. Kiểm chứng và giới hạn
+
+Test mới nằm trong `tests/purchase.test.ts` và `tests/notification.test.ts`, dùng mã
+TC-15/16/17 và AC-15/16/17; giữ nguyên bộ TC-F05 của Sprint trước. Kết quả test
+tự động được báo trong bàn giao thay đổi này; test UI Light/Dark và chuông thông báo
+cần chạy tay trên trình duyệt, không suy ra Pass từ Vitest.
+
+Kiểm tra ngày 13/12/2026 trên CSDL riêng `tv5-sprint2-check-a951d006.db`:
+`npm run check` đạt TypeScript và 400/400 test thuộc 16 file;
+`tests/purchase.test.ts` 21/21, `tests/notification.test.ts` 8/8;
+`npm run build` đạt. Không thay đổi `dev.db`, schema hay dependency.
+
+### 11.6. Chạy bổ sung các ca chưa thực thi (13/12/2026)
+
+Lượt kiểm tra tiếp theo bổ sung chín test Vitest, đưa `npm run check` lên
+409/409 test thuộc 16 file (purchase 27/27, notification 11/11).
+Các biên thời gian từng ms được kiểm tra với Date cố định, ba trạng thái cuối quá hạn
+được kiểm tra sau đối soát thành công, hai PATCH đọc đồng thời đều trả 200.
+
+Hai mươi ca tài liệu trước đó Chưa chạy đã được thực thi: 19 Pass, 1 Fail.
+Tổng bộ 86 ca hiện có 85 Pass và 1 Fail. Chrome headless chạy trên server cổng 3016
+với snapshot SQLite và tài khoản fixture riêng; không dùng dev.db.
+
+Ca **TC-15.1.2-4 Fail** tại modal trang chi tiết do TV4 sở hữu: nhập 1.000 VND trên
+tin giá 8.500.000 VND chưa có cảnh báo dưới 10%. Modal này là form riêng trong
+ListingActionSlots, chưa nhúng form TV5. Form gửi lại của TV5 đã kiểm chứng cảnh báo
+đúng ở cả Light/Dark; không dùng kết quả component để nâng ca tích hợp thành Pass.
+
+Xem [báo cáo thực thi và ảnh](../03-kiemthu/use-cases/UC-15-gui-yeu-cau-mua/evidence/test-execution.md).
+TV5 không sửa code TV4; cần TV4 tích hợp purchaseSlot hoặc đồng bộ cảnh báo.
+Lượt này không chạy build mới vì chỉ bổ sung test, fixture và bằng chứng.

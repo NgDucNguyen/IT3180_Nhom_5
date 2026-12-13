@@ -1,6 +1,35 @@
 import { getPagination } from "@/lib/api-response";
 import { prisma } from "@/lib/prisma";
+import { NOTIFICATION_TYPE, type NotificationType } from "@/lib/constants";
 import { NotificationError } from "./errors";
+
+// Phân loại đủ các loại dùng chung; không định nghĩa lại giá trị trạng thái/type.
+export const NOTIFICATION_GROUPS = {
+  purchase: [NOTIFICATION_TYPE.PURCHASE_REQUEST_RECEIVED, NOTIFICATION_TYPE.PURCHASE_REQUEST_ACCEPTED,
+    NOTIFICATION_TYPE.PURCHASE_REQUEST_REJECTED, NOTIFICATION_TYPE.PURCHASE_REQUEST_CANCELLED,
+    NOTIFICATION_TYPE.TRANSACTION_CONFIRMED_BY_PARTNER, NOTIFICATION_TYPE.TRANSACTION_COMPLETED,
+    NOTIFICATION_TYPE.TRANSACTION_CANCELLED, NOTIFICATION_TYPE.REVIEW_RECEIVED],
+  exchange: [NOTIFICATION_TYPE.EXCHANGE_OFFER_RECEIVED, NOTIFICATION_TYPE.EXCHANGE_OFFER_ACCEPTED,
+    NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED, NOTIFICATION_TYPE.EXCHANGE_OFFER_CANCELLED],
+  chat: [NOTIFICATION_TYPE.NEW_CHAT_MESSAGE],
+  moderation: [NOTIFICATION_TYPE.LISTING_APPROVED, NOTIFICATION_TYPE.LISTING_REJECTED,
+    NOTIFICATION_TYPE.REPORT_RESOLVED, NOTIFICATION_TYPE.ACCOUNT_STATUS_CHANGED,
+    NOTIFICATION_TYPE.SHOP_VERIFICATION_CHANGED],
+} satisfies Record<string, NotificationType[]>;
+
+/** Link chỉ dùng cùng origin; đường dẫn ngoài hợp đồng về trang tổng quan an toàn. */
+export function safeNotificationLink(link: string): string {
+  if (!link.startsWith("/") || link.startsWith("//") || /[\\\s\u0000-\u001f]/.test(link)) return "/";
+  try {
+    const decoded = decodeURIComponent(link);
+    if (decoded.startsWith("//") || /[\\\u0000-\u001f]/.test(decoded)) return "/";
+    const url = new URL(link, "http://localhost");
+    if (url.origin !== "http://localhost") return "/";
+    if (/^\/(?:transactions|exchanges|buyer\/requests|seller\/listings|chat|profile|admin)(?:\/|$)/.test(url.pathname)
+      || /^\/(?:listings|users)(?:\/|$)/.test(url.pathname) || url.pathname === "/") return link;
+    return "/";
+  } catch { return "/"; }
+}
 
 const NOTIFICATION_SELECT = {
   id: true,
@@ -13,6 +42,11 @@ const NOTIFICATION_SELECT = {
 } as const;
 
 export function parseNotificationFilters(params: URLSearchParams) {
+  const group = params.get("group");
+  if (group !== null && !Object.hasOwn(NOTIFICATION_GROUPS, group)) {
+    throw new NotificationError("VALIDATION_ERROR", "Nhóm thông báo không hợp lệ.", 400);
+  }
+  const types = group === null ? undefined : NOTIFICATION_GROUPS[group as keyof typeof NOTIFICATION_GROUPS];
   const unreadOnly = params.get("unreadOnly") ?? "false";
   if (unreadOnly !== "true" && unreadOnly !== "false") {
     throw new NotificationError("VALIDATION_ERROR", "Bộ lọc chưa đọc không hợp lệ.", 400);
@@ -27,11 +61,12 @@ export function parseNotificationFilters(params: URLSearchParams) {
   if (!Number.isSafeInteger(page) || !Number.isSafeInteger(skip)) {
     throw new NotificationError("VALIDATION_ERROR", "Số trang không hợp lệ.", 400);
   }
-  return { page, limit, skip, unreadOnly: unreadOnly === "true" };
+  return { page, limit, skip, unreadOnly: unreadOnly === "true", types };
 }
 
 export async function listNotifications(userId: string, filters: ReturnType<typeof parseNotificationFilters>) {
-  const where = { userId, ...(filters.unreadOnly ? { isRead: false } : {}) };
+  const where = { userId, ...(filters.unreadOnly ? { isRead: false } : {}),
+    ...(filters.types ? { type: { in: filters.types } } : {}) };
   const [items, total, unreadCount] = await prisma.$transaction([
     prisma.notification.findMany({
       where,
@@ -44,7 +79,21 @@ export async function listNotifications(userId: string, filters: ReturnType<type
     // Badge luôn đếm toàn bộ thông báo chưa đọc của phiên, độc lập với trang.
     prisma.notification.count({ where: { userId, isRead: false } }),
   ]);
-  return { items, unreadCount, page: filters.page, limit: filters.limit, total };
+  // Một truy vấn cho mọi link tin đăng trên trang, tránh N+1 khi tin đã bị xóa.
+  const listingIds = items.flatMap((item) => {
+    const match = /^\/listings\/([^/?#]+)(?:[?#]|$)/.exec(safeNotificationLink(item.link));
+    return match ? [match[1]] : [];
+  });
+  const listings = listingIds.length ? await prisma.listing.findMany({
+    where: { id: { in: listingIds } }, select: { id: true },
+  }) : [];
+  const existingIds = new Set(listings.map((listing) => listing.id));
+  const safeItems = items.map((item) => {
+    const link = safeNotificationLink(item.link);
+    const match = /^\/listings\/([^/?#]+)(?:[?#]|$)/.exec(link);
+    return { ...item, link: match && !existingIds.has(match[1]) ? "/listings" : link };
+  });
+  return { items: safeItems, unreadCount, page: filters.page, limit: filters.limit, total };
 }
 
 export async function markNotificationRead(userId: string, id: string) {
