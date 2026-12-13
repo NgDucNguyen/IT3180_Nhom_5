@@ -140,7 +140,7 @@ export function ComparePageClient({
           <AlertTriangleIcon className="h-4 w-4 shrink-0" />
           <span>
             Đã bỏ qua {skippedCount} tin đăng không tồn tại hoặc không còn ở
-            trạng thái ACTIVE.
+            trạng thái đang mở bán.
           </span>
         </div>
       );
@@ -164,7 +164,7 @@ export function ComparePageClient({
           )}
           {skippedCount > 0 && (
             <span className="rounded-lg bg-amber-50 px-2.5 py-1 font-medium text-amber-800">
-              Đã bỏ qua {skippedCount} tin không còn ở trạng thái ACTIVE
+              Đã bỏ qua {skippedCount} tin không còn mở bán
             </span>
           )}
         </div>
@@ -385,7 +385,7 @@ export function ComparePageClient({
               >
                 <span className="inline-flex items-center gap-1.5">
                   <StorefrontIcon className="h-4 w-4 text-[#7c4a2d]" />
-                  <span>Shop / Người bán</span>
+                  <span>Người bán</span>
                 </span>
               </th>
               {listings.map((item) => (
@@ -419,7 +419,7 @@ export function ComparePageClient({
               >
                 <span className="inline-flex items-center gap-2">
                   <SettingsGearIcon className="h-4 w-4 text-amber-300" />
-                  <span>Bảng so sánh thông số kỹ thuật (specsJson)</span>
+                  <span>Bảng so sánh thông số kỹ thuật</span>
                 </span>
               </th>
             </tr>

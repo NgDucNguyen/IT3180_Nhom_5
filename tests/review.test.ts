@@ -22,6 +22,7 @@ let outsiderId: string;
 let categoryId: string;
 let listingId: string;
 let completedTxId: string;
+let completedExchangeTxId: string;
 let inProgressTxId: string;
 
 function sessionCookie(userId: string) {
@@ -99,6 +100,22 @@ beforeAll(async () => {
     })
   ).id;
 
+  completedExchangeTxId = (
+    await prisma.transaction.create({
+      data: {
+        type: TRANSACTION_TYPE.EXCHANGE,
+        listingId,
+        buyerId,
+        sellerId,
+        buyerConfirmed: true,
+        sellerConfirmed: true,
+        status: TRANSACTION_STATUS.COMPLETED,
+        completedAt: new Date(),
+      },
+      select: { id: true },
+    })
+  ).id;
+
   inProgressTxId = (
     await prisma.transaction.create({
       data: {
@@ -115,8 +132,12 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await prisma.notification.deleteMany({ where: { userId: { in: userIds } } });
-  await prisma.review.deleteMany({ where: { transactionId: { in: [completedTxId, inProgressTxId] } } });
-  await prisma.transaction.deleteMany({ where: { id: { in: [completedTxId, inProgressTxId] } } });
+  await prisma.review.deleteMany({
+    where: { transactionId: { in: [completedTxId, completedExchangeTxId, inProgressTxId] } },
+  });
+  await prisma.transaction.deleteMany({
+    where: { id: { in: [completedTxId, completedExchangeTxId, inProgressTxId] } },
+  });
   await prisma.listing.deleteMany({ where: { id: listingId } });
   await prisma.category.deleteMany({ where: { id: categoryId } });
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
@@ -200,5 +221,37 @@ describe("Review API (/api/reviews)", () => {
     expect(body.data.averageRating).toBe(5);
     expect(body.data.totalCount).toBe(1);
     expect(body.data.items[0].tags).toContain("Đúng mô tả");
+  });
+
+  it("gắn đúng transactionType = EXCHANGE và tính điểm trung bình chuẩn qua aggregate", async () => {
+    const createRes = await createReviewRoute(
+      makeRequest(
+        "/api/reviews",
+        "POST",
+        {
+          transactionId: completedExchangeTxId,
+          rating: 3,
+          tags: ["Đúng hẹn"],
+          comment: "Trao đổi ổn, hẹn hơi muộn một chút.",
+        },
+        sessionCookie(buyerId),
+      ),
+    );
+    expect(createRes.status).toBe(201);
+
+    const listRes = await getReviewsRoute(
+      makeRequest(`/api/reviews?userId=${sellerId}`),
+    );
+    expect(listRes.status).toBe(200);
+    const body = (await listRes.json()) as {
+      data: {
+        averageRating: number;
+        totalCount: number;
+        items: Array<{ rating: number; transactionType: string }>;
+      };
+    };
+    expect(body.data.totalCount).toBe(2);
+    expect(body.data.averageRating).toBe(4);
+    expect(body.data.items.some((item) => item.transactionType === "EXCHANGE")).toBe(true);
   });
 });

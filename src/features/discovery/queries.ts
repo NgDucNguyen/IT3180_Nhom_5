@@ -22,6 +22,7 @@ import type {
   MarketPriceRange,
 } from "./types";
 import {
+  matchesVietnameseKeyword,
   normalizeDiscoverySearchParams,
   parseImagesJson,
   parseSpecsJson,
@@ -238,18 +239,6 @@ export async function searchActiveListings(
     { status: LISTING_STATUS.ACTIVE },
   ];
 
-  if (filters.q) {
-    andConditions.push({
-      OR: [
-        { title: { contains: filters.q } },
-        { description: { contains: filters.q } },
-        { exchangePreference: { contains: filters.q } },
-        { brand: { name: { contains: filters.q } } },
-        { category: { name: { contains: filters.q } } },
-      ],
-    });
-  }
-
   if (filters.category) {
     andConditions.push({
       OR: [
@@ -300,16 +289,41 @@ export async function searchActiveListings(
 
   const skip = (filters.page - 1) * filters.limit;
 
-  const [total, rows] = await Promise.all([
-    prisma.listing.count({ where }),
-    prisma.listing.findMany({
+  let total: number;
+  let rows: RawListingCardRow[];
+
+  if (filters.q) {
+    // Hỗ trợ tìm kiếm tiếng Việt không dấu chính xác trên SQLite (kết hợp lọc chỉ mục có sẵn).
+    const candidates = await prisma.listing.findMany({
       where,
       orderBy,
-      skip,
-      take: filters.limit,
       select: LISTING_CARD_SELECT,
-    }),
-  ]);
+    });
+    const matched = candidates.filter((row) => {
+      const searchable = [
+        row.title,
+        row.description,
+        row.exchangePreference ?? "",
+        row.brand?.name ?? "",
+        row.category.name,
+        row.seller.city ?? "",
+      ].join(" ");
+      return matchesVietnameseKeyword(searchable, filters.q!);
+    });
+    total = matched.length;
+    rows = matched.slice(skip, skip + filters.limit);
+  } else {
+    [total, rows] = await Promise.all([
+      prisma.listing.count({ where }),
+      prisma.listing.findMany({
+        where,
+        orderBy,
+        skip,
+        take: filters.limit,
+        select: LISTING_CARD_SELECT,
+      }),
+    ]);
+  }
 
   const statsMap = await getUsersReviewStatsMap(rows.map((r) => r.seller.id));
   const totalPages = Math.max(1, Math.ceil(total / filters.limit));
