@@ -10,7 +10,9 @@ import {
 } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
 import * as notifications from "@/lib/notifications";
-import { createPurchaseRequest, cancelPurchaseRequest } from "@/features/purchase/service";
+import { createPurchaseRequest, cancelPurchaseRequest, getBuyerPurchaseRequests, listPurchaseRequests } from "@/features/purchase/service";
+import { isLowPurchaseOffer, PURCHASE_REQUEST_TTL_MS, PURCHASE_NOTIFICATION_WINDOW_MS } from "@/features/purchase/policy";
+import { acceptPurchaseRequest } from "@/features/transaction/service";
 
 const suffix = randomUUID();
 const previousSecret = process.env.JWT_SECRET;
@@ -85,6 +87,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   // Chỉ xóa yêu cầu trên listing fixture của TV5; không đụng dữ liệu seed.
+  await prisma.transaction.deleteMany({ where: { listingId } });
   await prisma.purchaseRequest.deleteMany({ where: { listingId } });
   await prisma.notification.deleteMany({ where: { userId: { in: userIds } } });
   await prisma.listing.update({ where: { id: listingId }, data: { status: LISTING_STATUS.ACTIVE }, select: { id: true } });
@@ -97,6 +100,7 @@ afterEach(() => {
 afterAll(async () => {
   try {
     if (listingId) {
+      await prisma.transaction.deleteMany({ where: { listingId } });
       await prisma.purchaseRequest.deleteMany({ where: { listingId } });
       await prisma.listing.deleteMany({ where: { id: listingId } });
     }
@@ -265,9 +269,9 @@ describe.sequential("F05 — API yêu cầu mua Sprint 2", () => {
   });
 
   it("TC-F05-02-01-01-1 [AC-F05-02-01-01]: chỉ yêu cầu của phiên, lọc trạng thái, phân trang và select an toàn", async () => {
-    const oldest = await fixture(PURCHASE_REQUEST_STATUS.PENDING, buyerId, new Date("2026-01-01"));
-    const newest = await fixture(PURCHASE_REQUEST_STATUS.PENDING, buyerId, new Date("2026-01-03"));
-    await fixture(PURCHASE_REQUEST_STATUS.CANCELLED, buyerId, new Date("2026-01-02"));
+    const oldest = await fixture(PURCHASE_REQUEST_STATUS.PENDING, buyerId, new Date(Date.now() - 3000));
+    const newest = await fixture(PURCHASE_REQUEST_STATUS.PENDING, buyerId, new Date(Date.now() - 1000));
+    await fixture(PURCHASE_REQUEST_STATUS.CANCELLED, buyerId, new Date(Date.now() - 2000));
     await fixture(PURCHASE_REQUEST_STATUS.PENDING, otherBuyerId);
     const first = await GET(request("GET", `?status=PENDING&page=1&limit=1&buyerId=${otherBuyerId}`));
     expect(first.status).toBe(200);
@@ -320,5 +324,102 @@ describe.sequential("F05 — API yêu cầu mua Sprint 2", () => {
     await expectError(await cancel(pending.id, buyerId, { Origin: "https://other.example" }), 403, "FORBIDDEN");
     expect(await prisma.purchaseRequest.findUnique({ where: { id: pending.id }, select: { status: true } }))
       .toEqual({ status: PURCHASE_REQUEST_STATUS.PENDING });
+  });
+});
+
+describe.sequential("TV5 — củng cố nghiệp vụ UC-15/16", () => {
+  it("TC-15.1.3-1 [AC-15.1.3]: ADMIN bị chặn ở cả API và service, không tạo thông báo", async () => {
+    await prisma.user.update({ where: { id: otherBuyerId }, data: { role: ROLES.ADMIN }, select: { id: true } });
+    try {
+      await expectError(await POST(request("POST", "", { listingId, offeredPrice: 0 }, otherBuyerId)), 403, "FORBIDDEN");
+      await expect(createPurchaseRequest(otherBuyerId, { listingId, offeredPrice: 0, message: null }))
+        .rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+      expect(await prisma.purchaseRequest.count({ where: { listingId } })).toBe(0);
+      expect(await prisma.notification.count({ where: { userId: sellerId } })).toBe(0);
+    } finally {
+      await prisma.user.update({ where: { id: otherBuyerId }, data: { role: ROLES.USER }, select: { id: true } });
+    }
+  });
+
+  it("TC-15.1.5-1 [AC-15.1.5]: bấm đúp chỉ một PENDING và một thông báo, hàng đợi không kẹt sau lỗi", async () => {
+    const responses = await Promise.all(Array.from({ length: 3 }, () => POST(request("POST", "", { listingId, offeredPrice: 0 }))));
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 409, 409]);
+    expect(await prisma.purchaseRequest.count({ where: { listingId, buyerId, status: PURCHASE_REQUEST_STATUS.PENDING } })).toBe(1);
+    expect(await prisma.notification.count({ where: { userId: sellerId, type: NOTIFICATION_TYPE.PURCHASE_REQUEST_RECEIVED } })).toBe(1);
+    expect((await POST(request("POST", "", { listingId, offeredPrice: 0 }, otherBuyerId))).status).toBe(201);
+  });
+
+  it("TC-15.1.2-1 [AC-15.1.2]: giá 0 theo niêm yết, cảnh báo dưới 10%, không tự áp mức sàn", () => {
+    expect(isLowPurchaseOffer(0, listedPrice)).toBe(false);
+    expect(isLowPurchaseOffer(1, listedPrice)).toBe(true);
+    expect(isLowPurchaseOffer(listedPrice / 10 - 1, listedPrice)).toBe(true);
+    expect(isLowPurchaseOffer(listedPrice / 10, listedPrice)).toBe(false);
+    expect(isLowPurchaseOffer(listedPrice / 10 + 1, listedPrice)).toBe(false);
+  });
+
+  it("TC-16.2.1-1 [AC-16.2.1]: đúng mốc 7 ngày tự hủy, thông báo hai bên một lần, không đổi listing", async () => {
+    const now = new Date();
+    const boundary = await fixture(PURCHASE_REQUEST_STATUS.PENDING, buyerId, new Date(now.getTime() - PURCHASE_REQUEST_TTL_MS));
+    const fresh = await fixture(PURCHASE_REQUEST_STATUS.PENDING, buyerId, new Date(now.getTime() - PURCHASE_REQUEST_TTL_MS + 60_000));
+    const foreign = await fixture(PURCHASE_REQUEST_STATUS.PENDING, otherBuyerId, new Date(now.getTime() - PURCHASE_REQUEST_TTL_MS - 1000));
+    const filters = { page: 1, limit: 20, skip: 0, status: PURCHASE_REQUEST_STATUS.PENDING };
+    const data = await getBuyerPurchaseRequests(buyerId, filters);
+    expect(data.items.map((item) => item.id)).toEqual([fresh.id]);
+    expect(await prisma.purchaseRequest.findUnique({ where: { id: boundary.id }, select: { status: true } })).toEqual({ status: PURCHASE_REQUEST_STATUS.CANCELLED });
+    expect(await prisma.purchaseRequest.findUnique({ where: { id: foreign.id }, select: { status: true } })).toEqual({ status: PURCHASE_REQUEST_STATUS.PENDING });
+    await getBuyerPurchaseRequests(buyerId, filters);
+    expect(await prisma.notification.count({ where: { userId: { in: [buyerId, sellerId] } } })).toBe(2);
+    expect(await prisma.listing.findUnique({ where: { id: listingId }, select: { status: true } })).toEqual({ status: LISTING_STATUS.ACTIVE });
+    await listPurchaseRequests(sellerId, "received");
+    expect(await prisma.purchaseRequest.findUnique({ where: { id: foreign.id }, select: { status: true } })).toEqual({ status: PURCHASE_REQUEST_STATUS.CANCELLED });
+  });
+
+  it("TC-16.2.3-1 [AC-16.2.3]: lỗi thông báo hết hạn hoàn tác, yêu cầu ACCEPTED cũ không bị tự hủy", async () => {
+    const old = new Date(Date.now() - PURCHASE_REQUEST_TTL_MS - 1000);
+    const pending = await fixture(PURCHASE_REQUEST_STATUS.PENDING, buyerId, old);
+    const accepted = await fixture(PURCHASE_REQUEST_STATUS.ACCEPTED, buyerId, old);
+    vi.spyOn(notifications, "createNotification").mockRejectedValueOnce(new Error("notification unavailable"));
+    await expect(getBuyerPurchaseRequests(buyerId, { page: 1, limit: 20, skip: 0 })).rejects.toThrow("notification unavailable");
+    expect(await prisma.purchaseRequest.findUnique({ where: { id: pending.id }, select: { status: true } })).toEqual({ status: PURCHASE_REQUEST_STATUS.PENDING });
+    expect(await prisma.purchaseRequest.findUnique({ where: { id: accepted.id }, select: { status: true } })).toEqual({ status: PURCHASE_REQUEST_STATUS.ACCEPTED });
+    expect(await prisma.notification.count({ where: { userId: { in: userIds } } })).toBe(0);
+  });
+
+  it("TC-15.2.1-1 [AC-15.2.1]: gửi lại sau hết hạn tạo yêu cầu mới; spam gửi/hủy không nhân chuông", async () => {
+    await fixture(PURCHASE_REQUEST_STATUS.PENDING, buyerId, new Date(Date.now() - PURCHASE_REQUEST_TTL_MS - 1000));
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const result = await POST(request("POST", "", { listingId, offeredPrice: 0 }));
+      expect(result.status).toBe(201);
+      expect((await cancel((await result.json()).data.id)).status).toBe(200);
+    }
+    expect(await prisma.notification.count({ where: { userId: sellerId, type: NOTIFICATION_TYPE.PURCHASE_REQUEST_RECEIVED } })).toBe(1);
+    // Một thông báo tự hết hạn và tối đa một thông báo hủy thủ công trong cửa sổ.
+    expect(await prisma.notification.count({ where: { userId: sellerId, type: NOTIFICATION_TYPE.PURCHASE_REQUEST_CANCELLED } })).toBeLessThanOrEqual(2);
+    expect(await prisma.purchaseRequest.count({ where: { listingId, status: PURCHASE_REQUEST_STATUS.PENDING } })).toBe(0);
+    await prisma.purchaseRequest.updateMany({ where: { listingId }, data: {
+      createdAt: new Date(Date.now() - PURCHASE_NOTIFICATION_WINDOW_MS - 1000),
+      updatedAt: new Date(Date.now() - PURCHASE_NOTIFICATION_WINDOW_MS - 1000),
+    } });
+    expect((await POST(request("POST", "", { listingId, offeredPrice: 0 }))).status).toBe(201);
+    expect(await prisma.notification.count({ where: { userId: sellerId, type: NOTIFICATION_TYPE.PURCHASE_REQUEST_RECEIVED } })).toBe(2);
+  });
+
+  it("TC-16.1.5-1 [AC-16.1.5]: hai lệnh hủy đồng thời chỉ một thành công và một thông báo", async () => {
+    const pending = await fixture();
+    const responses = await Promise.all([cancel(pending.id), cancel(pending.id)]);
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+    expect(await prisma.notification.count({ where: { userId: sellerId } })).toBe(1);
+  });
+
+  it("TC-16.1.5-2 [AC-16.1.5]: người bán vừa chấp nhận, hủy từ UI cũ trả 409 và giữ giao dịch", async () => {
+    const pending = await fixture();
+    const transaction = await acceptPurchaseRequest(sellerId, pending.id);
+    await expectError(await cancel(pending.id), 409, "CONFLICT");
+    expect(await prisma.purchaseRequest.findUnique({ where: { id: pending.id }, select: { status: true } }))
+      .toEqual({ status: PURCHASE_REQUEST_STATUS.ACCEPTED });
+    expect(await prisma.transaction.count({ where: { id: transaction.id, purchaseRequestId: pending.id } })).toBe(1);
+    expect(await prisma.listing.findUnique({ where: { id: listingId }, select: { status: true } }))
+      .toEqual({ status: LISTING_STATUS.IN_TRANSACTION });
+    expect(await prisma.notification.count({ where: { userId: sellerId, type: NOTIFICATION_TYPE.PURCHASE_REQUEST_CANCELLED } })).toBe(0);
   });
 });

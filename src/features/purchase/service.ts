@@ -2,6 +2,8 @@ import type { Prisma } from "@prisma/client";
 import {
   NOTIFICATION_TYPE,
   PURCHASE_REQUEST_STATUS,
+  ROLES,
+  USER_STATUS,
   isListingStatus,
   type PurchaseRequestStatus,
 } from "@/lib/constants";
@@ -12,6 +14,8 @@ import {
 import { prisma } from "@/lib/prisma";
 import { createNotification } from "@/lib/notifications";
 import { PurchaseError } from "./errors";
+import { runPurchaseWrite } from "./write";
+import { PURCHASE_REQUEST_TTL_MS, PURCHASE_NOTIFICATION_WINDOW_MS } from "./policy";
 import {
   validateCreatePurchaseRequestInput,
   type CreatePurchaseRequestInput,
@@ -64,13 +68,41 @@ export type PurchaseRequestDTO = Prisma.PurchaseRequestGetPayload<{
   select: typeof PURCHASE_REQUEST_SELECT;
 }>;
 
+/** Đối soát có phạm vi, không đổi listing và không ghi đè yêu cầu vừa được TV6 xử lý. */
+async function expirePurchaseRequests(tx: Prisma.TransactionClient, scope: Prisma.PurchaseRequestWhereInput, now: Date) {
+  const cutoff = new Date(now.getTime() - PURCHASE_REQUEST_TTL_MS);
+  const expired = await tx.purchaseRequest.findMany({
+    where: { AND: [scope, { status: PURCHASE_REQUEST_STATUS.PENDING, createdAt: { lte: cutoff } }] },
+    select: { id: true, buyerId: true, listing: { select: { title: true, sellerId: true } } },
+  });
+  for (const item of expired) {
+    const changed = await tx.purchaseRequest.updateMany({
+      where: { id: item.id, status: PURCHASE_REQUEST_STATUS.PENDING, createdAt: { lte: cutoff } },
+      data: { status: PURCHASE_REQUEST_STATUS.CANCELLED },
+    });
+    if (changed.count !== 1) continue;
+    for (const userId of [item.buyerId, item.listing.sellerId]) {
+      await createNotification({
+        userId, type: NOTIFICATION_TYPE.PURCHASE_REQUEST_CANCELLED,
+        title: "Yêu cầu mua đã hết hạn",
+        message: `Yêu cầu mua ${item.listing.title} tự hủy sau 7 ngày không được phản hồi.`,
+        link: userId === item.buyerId ? "/buyer/requests" : "/transactions",
+      }, tx);
+    }
+  }
+}
+
 /** Tạo yêu cầu mua mới cho 1 sản phẩm đang ACTIVE. */
 export async function createPurchaseRequest(
   buyerId: string,
   rawInput: CreatePurchaseRequestInput,
 ) {
   const input = validateCreatePurchaseRequestInput(rawInput);
-  return prisma.$transaction(async (tx) => {
+  return runPurchaseWrite(async (tx) => {
+    const buyer = await tx.user.findUnique({ where: { id: buyerId }, select: { role: true, status: true } });
+    if (!buyer || buyer.role === ROLES.ADMIN || buyer.status !== USER_STATUS.ACTIVE) {
+      throw new PurchaseError("FORBIDDEN", "Chỉ thành viên đang hoạt động được gửi yêu cầu mua.", 403);
+    }
     const listing = await tx.listing.findUnique({
       where: { id: input.listingId },
       select: { id: true, sellerId: true, status: true, price: true },
@@ -82,7 +114,7 @@ export async function createPurchaseRequest(
     if (listing.sellerId === buyerId) {
       throw new PurchaseError(
         "FORBIDDEN",
-        "Bạn không thể tự gửi yêu cầu mua sản phẩm của Shop mình.",
+        "Bạn không thể tự gửi yêu cầu mua thiết bị của chính mình.",
         403,
       );
     }
@@ -96,6 +128,8 @@ export async function createPurchaseRequest(
       );
     }
 
+    const now = new Date();
+    await expirePurchaseRequests(tx, { buyerId, listingId: input.listingId }, now);
     const existingPending = await tx.purchaseRequest.findFirst({
       where: {
         listingId: input.listingId,
@@ -116,6 +150,12 @@ export async function createPurchaseRequest(
     const resolvedPrice =
       input.offeredPrice > 0 ? input.offeredPrice : listing.price;
 
+    // Vẫn cho thương lượng lại; chỉ gộp thông báo lặp của cùng cặp người mua/tin trong 60 giây.
+    const recentRequest = await tx.purchaseRequest.findFirst({
+      where: { buyerId, listingId: input.listingId, createdAt: { gt: new Date(now.getTime() - PURCHASE_NOTIFICATION_WINDOW_MS) } },
+      select: { id: true },
+    });
+
     const request = await tx.purchaseRequest.create({
       data: {
         listingId: input.listingId,
@@ -127,7 +167,7 @@ export async function createPurchaseRequest(
       select: PURCHASE_REQUEST_SELECT,
     });
     // Thông báo và yêu cầu mua cùng commit hoặc cùng được hoàn tác.
-    await createNotification({
+    if (!recentRequest) await createNotification({
       userId: listing.sellerId,
       type: NOTIFICATION_TYPE.PURCHASE_REQUEST_RECEIVED,
       title: "Có yêu cầu mua mới",
@@ -140,6 +180,7 @@ export async function createPurchaseRequest(
 
 /** Danh sách người mua có phân trang; cả count và items dùng cùng điều kiện lọc. */
 export async function getBuyerPurchaseRequests(buyerId: string, filters: PurchaseRequestFilters) {
+  await runPurchaseWrite((tx) => expirePurchaseRequests(tx, { buyerId }, new Date()));
   const where = { buyerId, ...(filters.status ? { status: filters.status } : {}) };
   const [total, items] = await prisma.$transaction([
     prisma.purchaseRequest.count({ where }),
@@ -154,11 +195,13 @@ export async function getBuyerPurchaseRequests(buyerId: string, filters: Purchas
   return { items, page: filters.page, limit: filters.limit, total };
 }
 
-/** Danh sách yêu cầu mua: sent (người mua đã gửi) hoặc received (Shop nhận được). */
+/** Danh sách yêu cầu mua: sent (người mua đã gửi) hoặc received (người bán nhận được). */
 export async function listPurchaseRequests(
   userId: string,
   box: "sent" | "received" = "sent",
 ) {
+  await runPurchaseWrite((tx) => expirePurchaseRequests(tx,
+    box === "received" ? { listing: { sellerId: userId } } : { buyerId: userId }, new Date()));
   return prisma.purchaseRequest.findMany({
     where:
       box === "received"
@@ -171,7 +214,7 @@ export async function listPurchaseRequests(
 
 /** Người mua hủy yêu cầu mua đang ở trạng thái PENDING. */
 export async function cancelPurchaseRequest(buyerId: string, requestId: string) {
-  return prisma.$transaction(async (tx) => {
+  return runPurchaseWrite(async (tx) => {
     const existing = await tx.purchaseRequest.findUnique({
       where: { id: requestId },
       select: { id: true, buyerId: true, status: true },
@@ -214,7 +257,14 @@ export async function cancelPurchaseRequest(buyerId: string, requestId: string) 
       select: PURCHASE_REQUEST_SELECT,
     });
     // Chỉ phát thông báo sau khi cập nhật có điều kiện thành công.
-    await createNotification({
+    const recentCancellation = await tx.purchaseRequest.findFirst({
+      where: {
+        id: { not: existing.id }, buyerId, listingId: request.listingId,
+        status: PURCHASE_REQUEST_STATUS.CANCELLED,
+        updatedAt: { gt: new Date(Date.now() - PURCHASE_NOTIFICATION_WINDOW_MS) },
+      }, select: { id: true },
+    });
+    if (!recentCancellation) await createNotification({
       userId: request.listing.sellerId,
       type: NOTIFICATION_TYPE.PURCHASE_REQUEST_CANCELLED,
       title: "Yêu cầu mua đã bị hủy",

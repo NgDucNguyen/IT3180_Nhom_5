@@ -4,6 +4,7 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Input, PriceText, Textarea } from "@/components/ui";
 import type { PurchaseRequestDTO } from "../service";
+import { isLowPurchaseOffer } from "../policy";
 
 export interface PurchaseRequestFormProps {
   listingId: string;
@@ -99,13 +100,18 @@ export function PurchaseRequestForm({
         value={offeredPrice} onChange={(event) => setOfferedPrice(event.target.value)}
         helperText="Nhập 0 để đồng ý giá niêm yết."
       />}
+      {mode === "offer" && isLowPurchaseOffer(Number(offeredPrice), price) && (
+        <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+          Giá đề nghị dưới 10% giá niêm yết và có thể không phù hợp. Hãy kiểm tra lại trước khi gửi; người bán có quyền từ chối.
+        </p>
+      )}
       <Textarea
         id={`${formId}-message`} label="Lời nhắn cho người bán" maxLength={500}
         rows={3} disabled={pending} value={message}
         onChange={(event) => setMessage(event.target.value)}
         helperText={`${message.length}/500 ký tự`}
       />
-      <p className="text-xs text-slate-500">Yêu cầu sẽ chờ người bán phản hồi. Thiết bị được xác nhận giao dịch khi người bán chấp nhận.</p>
+      <p className="text-xs text-slate-500">Yêu cầu tự hết hạn sau 7 ngày chưa được phản hồi khi danh sách được tải lại. Thiết bị được xác nhận giao dịch khi người bán chấp nhận.</p>
       {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
       {success && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Đã gửi yêu cầu mua thành công.</p>}
       <Button type="submit" fullWidth disabled={pending || success}>
