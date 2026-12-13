@@ -1,11 +1,11 @@
 # Feature Specification: F03 — Đăng tin & Quản lý tin bán
 
 - **Feature ID**: `F03`
-- **Feature Folder**: `specs/003-listing/`
+- **Feature Folder**: `docs/specs/003-listing/`
 - **Owner**: TV3 (BA Lead — Listing Owner)
 - **Status**: Implemented (Sprint 3 UC-F03-05 và các chức năng Sprint 1–2)
 - **Created**: 2026-11-30
-- **Updated**: 2026-12-12
+- **Updated**: 2026-12-13
 - **Legacy SRS**: `docs/srs/module-tv3-listing.md`
 
 ---
@@ -18,7 +18,7 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 
 | Actor | Quyền & Tương tác |
 |---|---|
-| Registered User (ACTIVE) | Xem danh sách tin của mình, sửa/ẩn/bỏ ẩn tin thuộc sở hữu; tạo tin yêu cầu vai trò SELLER |
+| Thành viên USER hoặc SELLER tương thích cũ (ACTIVE) | Tạo tin, upload ảnh; xem/sửa/ẩn/bỏ ẩn tin thuộc sở hữu; không cần nâng cấp Shop |
 | Guest / User LOCKED | Bị chặn (`401` / `403`) khi gọi API quản lý tin |
 
 ---
@@ -27,9 +27,9 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 
 ### UC-F03-01: Tạo tin đăng mới
 
-- **Actor**: Chủ Shop (SELLER, tài khoản ACTIVE)
-- **Tiền điều kiện**: Đã đăng nhập với quyền SELLER; Category tồn tại; Brand (nếu có) tồn tại.
-- **Luồng chính**: Mở `/listings/create` → nhập thông tin thiết bị → `POST /api/listings` → server gán `sellerId` từ phiên, `status = PENDING` → trả `201`.
+- **Actor**: Thành viên USER/SELLER, tài khoản ACTIVE; ADMIN không được tạo tin.
+- **Tiền điều kiện**: Phiên thành viên hợp lệ; chọn Category/Brand tồn tại hoặc nhập tên mới hợp lệ để service xử lý trong transaction.
+- **Luồng chính**: Mở `/listings/create` → nhập thông tin thiết bị → `POST /api/listings` → lấy `sellerId` từ phiên, kiểm tra catalog và chấm rủi ro bằng helper TV2 → tạo tin ACTIVE nếu tự duyệt, còn lại PENDING → trả `201` kèm `moderation`.
 - **Luồng ngoại lệ**: Chưa đăng nhập (`401`), bị khóa/khác origin (`403`), dữ liệu sai hoặc Category/Brand không tồn tại (`400`).
 
 #### US-F03-01-01: Đăng bán thiết bị kèm thông số và tùy chọn trao đổi (Priority: P1)
@@ -38,7 +38,7 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 
 **Acceptance Criteria (AC):**
 
-- **AC-F03-01-01-01**: **Given** chủ Shop SELLER đã đăng nhập và payload hợp lệ, **When** gửi `POST /api/listings`, **Then** trả `201` với `status = "PENDING"`, `sellerId` lấy từ phiên và bỏ qua mọi `status`/`sellerId` giả mạo từ client.
+- **AC-F03-01-01-01**: **Given** thành viên ACTIVE đã đăng nhập, payload hợp lệ và tài khoản mới chưa đủ điều kiện tự duyệt như fixture F03, **When** gửi `POST /api/listings`, **Then** trả `201` với `status = "PENDING"`, `sellerId` lấy từ phiên và bỏ qua mọi `status`/`sellerId` giả mạo từ client. Trên main hiện hành, tài khoản đủ điều kiện tự duyệt được tạo ACTIVE theo `evaluateListingAutoModeration`, không lấy status từ payload.
 - **AC-F03-01-01-02**: **Given** giá ≤ 0 / số lẻ / vượt Prisma Int, tiêu đề/mô tả/condition/JSON sai, hoặc `categoryId`/`brandId` không tồn tại, **When** gửi `POST /api/listings`, **Then** trả `400 VALIDATION_ERROR` và không ghi vào DB.
 - **AC-F03-01-01-03**: **Given** request ghi đến từ origin khác, **When** gọi POST/PATCH của module F03, **Then** trả `403 FORBIDDEN` và không ghi dữ liệu. Đây là guard dùng chung cho các thao tác ghi tin.
 
@@ -60,7 +60,7 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 ### UC-F03-02: Xem danh sách tin đăng của tôi
 
 - **Actor**: Registered User (ACTIVE)
-- **Luồng chính**: Mở `/seller/listings` (hoặc `/my-listings`) → gọi `GET /api/listings?mine=true` → trả đủ 7 trạng thái, mới nhất trước, có lọc `status` và phân trang `page`/`limit`.
+- **Luồng chính**: Mở `/seller/listings` → trang SSR gọi service tin cá nhân; client API dùng `GET /api/listings?mine=true` → trả đủ 7 trạng thái, mới nhất trước, có lọc `status` và phân trang `page`/`limit`.
 - **Luồng ngoại lệ**: Guest (`401`), truyền `sellerId` khác phiên (`403`), tham số sai (`400`).
 
 #### US-F03-02-01: Theo dõi trạng thái tất cả tin đăng cá nhân (Priority: P1)
@@ -148,7 +148,7 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 
 ### UC-F03-05: Upload ảnh trực tiếp và quản lý gallery tin đăng
 
-- **Actor** — Chủ Shop (`SELLER`, tài khoản `ACTIVE`).
+- **Actor** — Thành viên `USER` hoặc `SELLER` tương thích cũ, tài khoản `ACTIVE`.
 - **Luồng chính** — Tại form tạo/sửa tin, người bán chọn ảnh từ máy. API upload trả URL theo thứ tự nhận. Form hiển thị ảnh xem trước, cho phép gỡ ảnh và chọn ảnh bìa. Khi lưu tin, URL ảnh bìa nằm ở `imagesJson[0]`.
 - **Luồng ngoại lệ** — Request sai định dạng, vượt giới hạn hoặc có đường dẫn không hợp lệ nhận `400`. Khách nhận `401`. Tài khoản thiếu quyền hoặc nguồn gửi không hợp lệ nhận `403`. Khi upload lỗi, các ảnh đã có trong form vẫn hiển thị để người bán tiếp tục thao tác.
 
@@ -167,7 +167,7 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 | `TC-F03-05-01-01-1` | `AC-F03-05-01-01` | Happy | Upload JPEG, PNG, WebP bằng hai tên field | `201`, tên UUID đúng định dạng, file đúng dữ liệu và thứ tự | `tests/listing.test.ts` | Pass |
 | `TC-F03-05-01-02-1` | `AC-F03-05-01-02` | Negative | Lô có file giả MIME, sai chữ ký hoặc multipart hỏng/rỗng | `400`, không có ảnh mới | `tests/listing.test.ts` | Pass |
 | `TC-F03-05-01-02-2` | `AC-F03-05-01-02` | Boundary | Ảnh vượt 5 MB hoặc lô vượt 5 ảnh | `400`, không có ảnh mới | `tests/listing.test.ts` | Pass |
-| `TC-F03-05-01-03-1` | `AC-F03-05-01-03` | Security | Khách, USER và SELLER khác origin upload | `401` hoặc `403` tương ứng | `tests/listing.test.ts` | Pass |
+| `TC-F03-05-01-03-1` | `AC-F03-05-01-03` | Security | Khách, ADMIN và thành viên khác origin upload | `401` hoặc `403` tương ứng | `tests/listing.test.ts` | Pass |
 | `TC-F03-05-01-04-1` | `AC-F03-05-01-04` | Boundary | Gửi URL ngoài, đường dẫn không an toàn hoặc hơn 5 ảnh | `400` khi tạo/sửa | `tests/listing.test.ts` | Pass |
 | `TC-F03-05-01-04-2` | `AC-F03-05-01-04` | Regression | Sửa nội dung tin cũ có URL ảnh ngoài, giữ nguyên gallery | Nội dung mới được lưu và ảnh cũ vẫn còn | `tests/listing.test.ts` | Pass |
 | `TC-F03-05-01-05-1` | `AC-F03-05-01-05` | Happy | Tạo tin với ảnh upload, đổi ảnh bìa và gỡ ảnh khỏi tin | Lưu đúng thứ tự và đưa tin đã duyệt về `PENDING` | `tests/listing.test.ts` | Pass |
@@ -176,7 +176,7 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 
 - **API Endpoints** — `POST /api/listings`, `GET /api/listings?mine=true`, `PATCH /api/listings/[id]`, `PATCH /api/listings/[id]/hide`, `POST /api/listings/upload`.
 - **Upload** — `multipart/form-data` với `file` hoặc `files`. Phản hồi `201` có dạng `{ "data": { "urls": ["/uploads/listings/<uuid>.webp"] } }`. Gỡ ảnh trong form chỉ bỏ tham chiếu khỏi gallery.
-- **UI Routes**: `/listings/create`, `/seller/listings`, `/my-listings`.
+- **UI Routes**: `/listings/create`, `/seller/listings`. Alias `/my-listings` thuộc hồ sơ cũ, đã bị main dọn bỏ.
 - **Duyệt lại**: ACTIVE/HIDDEN chỉ về PENDING khi nội dung thực sự đổi sau chuẩn hóa; REJECTED có thể gửi duyệt lại. Lưu không đổi HIDDEN không làm mất quyền bỏ ẩn tin đã duyệt.
 - **Tính nguyên tử**: Giữ transaction và điều kiện id/sellerId/status/updatedAt khi ghi. Bỏ ẩn không được tự kích hoạt tin PENDING.
 - **Kiểm thử tham số hóa**: Một mã TC định danh một kịch bản; các dòng `it.each` chạy nhiều biến thể dữ liệu của cùng kịch bản. Mọi tên test đều mang TC và AC trong bảng tương ứng.
@@ -199,9 +199,9 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 | `F03` | `UC-F03-05` | `US-F03-05-01` | `AC-F03-05-01-01`–`03` | `TC-F03-05-01-01-1`, `TC-F03-05-01-02-1`, `TC-F03-05-01-02-2`, `TC-F03-05-01-03-1` | `src/app/api/listings/upload/route.ts`, `src/features/listing/upload.ts` | `tests/listing.test.ts` |
 | `F03` | `UC-F03-05` | `US-F03-05-01` | `AC-F03-05-01-04`–`05` | `TC-F03-05-01-04-1`, `TC-F03-05-01-04-2`, `TC-F03-05-01-05-1` | `src/features/listing/validation.ts`, `src/features/listing/service.ts`, `src/features/listing/components/ListingForm.tsx` | `tests/listing.test.ts` |
 
-Các TC hồi quy bổ sung nằm trong bảng của từng Use Case phía trên. Vị trí test
-thực tế được sinh lại bằng `node scripts/trace-specs.mjs`; truy xuất riêng F03 bằng
-`node scripts/trace-specs.mjs --feature F03`.
+Các TC hồi quy bổ sung nằm trong bảng của từng Use Case phía trên. Ma trận lịch
+sử đã chuyển sang `docs/specs/traceability-matrix.md`. Main đã xóa script trace;
+tình trạng lệnh gốc và kiểm tra bổ trợ sau tích hợp được ghi ở T021.
 
 ## 5. Hồ sơ hoàn thiện báo cáo — ngày 2026-12-11
 
@@ -216,9 +216,43 @@ không mở rộng nghiệp vụ, schema hoặc phân vùng ghi trong AGENTS.md.
 | DOC-F03-03 | Tổng hợp đúng 34 US F01–F08 hiện có, dẫn đến AC gốc; bổ sung 4 US-SHP-01–04 và tiêu chí chấp nhận dựa trên API Shop thật | `docs/srs/overview.md` |
 | DOC-F03-04 | Có Activity chia làn và Sequence luồng chính/nhánh lỗi cho từng UC F03, caption đánh số, guard; tên hàm/route và trạng thái đối chiếu nguồn thật | `docs/srs/module-tv3-listing.md` |
 | DOC-F03-05 | Đặc tả UI-LST-01–12 cho create/seller/my-listings, kiểm chứng trên browser bằng fixture riêng, có kết quả thật và bằng chứng local | `src/features/listing/README.md`, script/evidence trong `src/features/listing/` |
-| DOC-F03-06 | Mục lục SRS đủ 8 module, tóm tắt đóng góp TV3 và nội dung dùng cho báo cáo/PR; kiểm tra Mermaid và chạy check/build/trace sau hoàn thiện | `docs/srs/README.md`, `src/features/listing/README.md`, `specs/003-listing/tasks.md` |
+| DOC-F03-06 | Mục lục SRS đủ 8 module, tóm tắt đóng góp TV3 và nội dung dùng cho báo cáo/PR; kiểm tra Mermaid và chạy check/build/trace sau hoàn thiện | `docs/srs/README.md`, `src/features/listing/README.md`, `docs/specs/003-listing/tasks.md` |
 
 Các tên file ngoài vùng TV3 được đề xuất trong PDF (`docs/srs/user-stories.md`,
 `docs/diagrams/use-case-diagram.md`, `docs/testing/ui-listing.md`) được thay bằng
 các vị trí tương ứng ở bảng trên. Không sửa tài liệu/module của owner khác,
 không tự tạo PR hoặc gắn tag phát hành. PNG/SVG và kết quả QA sinh ra giữ local.
+
+## 6. Đồng bộ tài liệu PTTK/SRS Sprint 3 — 2026-12-13
+
+Nguồn yêu cầu: phần TV3 của `to_complete_docs_sprint3.pdf`, trang 2 và 4,
+đối chiếu [phân công Sprint 3](https://github.com/NgDucNguyen/IT3180_Nhom_5/blob/81a3687/SPRINT-3-ASSIGNMENT.md), các spec và code
+trên main. Không thay đổi chức năng upload đã hoàn thành ở UC-F03-05.
+
+| Mã đầu ra | Tiêu chí hoàn thành | File trong vùng TV3 |
+|---|---|---|
+| DOC-F03-07 | Cập nhật bốn sơ đồ UC tổng/cụm, phạm vi upload local, 12 model, danh mục 39 UC và 46 US/120 AC/172 TC theo spec hiện hành; tách 4 US Shop bổ trợ khỏi số đếm canonical | `docs/srs/overview.md` |
+| DOC-F03-08 | Đặc tả UC-F03-05 với metadata, luồng ba cột, hợp đồng multipart, quyền SELLER, MIME/magic bytes, giới hạn 5 ảnh/5 MB, UUID, ảnh bìa, gỡ ảnh, tương thích ảnh cũ và duyệt lại; bổ sung Activity/Sequence và thiết kế F03 khớp code | `docs/srs/module-tv3-listing.md` |
+| DOC-F03-09 | Mục lục SRS phản ánh Sprint 3, dẫn đủ tám phân hệ và các UC mới; render toàn bộ Mermaid của TV3, kiểm tra ID/liên kết và chạy đủ check/build/trace; ghi kết quả thực tế trước bàn giao PR | `docs/srs/README.md`, `docs/specs/003-listing/tasks.md` |
+
+Các số đếm trong PDF là mốc đối chiếu, cần xác nhận lại bằng script. Đặc biệt,
+spec F08 hiện dùng UC-F08-05 cho Dashboard và Audit Log, UC-F08-06 cho E2E;
+tài liệu tổng hợp giữ nguyên mã của owner, không đổi mã theo mô tả cũ trong PDF.
+Các mục DOC-F03-01–06 và kết quả ngày 2026-12-11 là lịch sử trước Sprint 3.
+
+## 7. Tương thích main sau tái cấu trúc — 2026-12-13
+
+| Mã đầu ra | Tiêu chí hoàn thành |
+|---|---|
+| DOC-F03-10 | Gộp main vào nhánh PR, giữ cấu trúc `docs/specs/`, chuyển phần bổ sung TV3 vào `docs/specs/003-listing/`, cập nhật liên kết và nội dung vai trò/kiểm duyệt theo code mới; chênh lệch PR chỉ thuộc vùng TV3; kiểm thử lại và ghi đúng giới hạn khi script truy vết gốc đã bị main xóa |
+
+Nguồn tích hợp: main tại `d63dab6`, gồm tái cấu trúc `5042e67`. Spec F01–F08
+vẫn có 39 UC/46 US/120 AC/172 TC; đây là số đếm của bộ spec, không bao gồm
+mọi chức năng Chat/Review mới trên main. Schema hiện có 15 model.
+Tên `requireSeller` được giữ để tương thích nhưng cho phép USER/SELLER,
+chặn ADMIN; tạo tin chạy tiền kiểm tự động, sửa nội dung/ảnh vẫn duyệt lại.
+Giữ ID TC/AC hiện có; đối chiếu an toàn upload dùng fixture ADMIN của main.
+Kết quả 367 test trước đây thuộc commit 81a3687, cần chạy lại sau tích hợp.
+DOC-F03-01–09 giữ mốc tài liệu trước tích hợp; DOC-F03-10 cập nhật đường dẫn,
+15 model, quyền thành viên và tiền kiểm theo main hiện tại.
+`scripts/trace-specs.mjs` đã bị xóa trên main; không tự khôi phục file ngoài vùng.
