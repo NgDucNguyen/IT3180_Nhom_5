@@ -71,3 +71,40 @@ diagram do người dùng cung cấp. T001–T005 giữ nguyên kết quả Spri
 - `node scripts/trace-specs.mjs` liên kết toàn bộ mã TC và không có AC thiếu TC. Bộ lọc `--uc UC-F03-05` truy xuất đủ 7 TC.
 - Chrome desktop 1280 px và mobile 390 px trên dev server xác nhận upload, xem trước, lỗi định dạng, chọn bìa, gỡ ảnh và gửi duyệt lại. Trang chi tiết hiện đúng ảnh bìa và chuyển được sang ảnh tiếp theo.
 - Với `npm start`, ảnh vừa upload chỉ được phục vụ sau khi khởi động lại server. Dùng `npm run dev` cho luồng upload local. Phục vụ ảnh mới ngay trên production cần phối hợp với TV2.
+
+## Phase 4: Convergence
+
+Phạm vi: DOC-F03-07–09 theo PDF PTTK/SRS Sprint 3; giữ nguyên các task và
+kết quả lịch sử T001–T015. Đối chiếu 3 đầu ra tài liệu, 5 bước kế hoạch và
+5 nguyên tắc constitution; 3 khoảng thiếu (missing: 1, partial: 2), không có
+thay đổi chức năng ứng dụng được yêu cầu.
+
+- [X] **T016** Hoàn thiện đặc tả UC-F03-05, hợp đồng upload/gallery, Activity/Sequence và Class/Module Diagram cục bộ theo DOC-F03-08 (missing, HIGH).
+- [X] **T017** Đồng bộ bốn sơ đồ UC tổng/cụm, phạm vi upload local, danh mục 39 UC/46 US và số liệu truy vết trong `docs/srs/overview.md` theo DOC-F03-07 (partial, MEDIUM).
+- [X] **T018** Cập nhật mục lục và chỉ dẫn báo cáo Sprint 3 trong `docs/srs/README.md`, kiểm chứng Mermaid/ID/liên kết và chạy check/build/trace, bàn giao nhánh `docs/tv3-pttk-sprint3` theo DOC-F03-09 (partial, MEDIUM).
+
+### Kiểm chứng PTTK/SRS Sprint 3 — 2026-12-13
+
+- Đã hoàn thành DOC-F03-07–09 và T016–T018: tổng quan/mục lục tám phân hệ,
+  đủ 39 UC và 46 US canonical; giữ bốn US Shop bổ trợ riêng; SRS F03 có năm UC.
+- `npm run check`: **Pass**, typecheck không lỗi, **367/367 test trong 13 file**;
+  F03 **96/96** lượt test, gồm **36 mã TC canonical / 17 AC**.
+- `npm run build`: **Pass**, Next.js 16.4.6 **Turbopack** mặc định; có route
+  `/api/listings/upload`, các trang tạo/quản lý tin và `/compare` trong kết quả build.
+- `node scripts/trace-specs.mjs`: **Pass**, 8 feature, **120 AC / 172 TC**,
+  **172/172 TC gắn Vitest**, không có AC thiếu TC. Ma trận chỉ sinh bằng script,
+  nội dung không đổi so với main.
+- Mermaid 10.9.5: **18/18** parse và render Pass (5 biểu đồ overview,
+  13 biểu đồ SRS F03). Đã xem bản render tổng quan, Activity và Sequence upload.
+- Kiểm tra tài liệu: **187 kiểm tra Pass**, gồm **163 liên kết tương đối tồn tại**,
+  đúng tập ID UC/US, ánh xạ đủ AC của từng US, bảy TC của UC-F03-05,
+  caption/fence và tên hàm upload/validation khớp source.
+- Môi trường ban đầu còn Prisma Client/DB 10 bảng: đã generate lại client
+  Prisma 6.19.3 và db push schema hiện có lên 12 bảng; không reset/seed.
+  Lỗi thiếu type Notification/AdminAuditLog ban đầu đã hết trước lần check Pass.
+- Chỉ thay đổi sáu file tài liệu TV3: ba file SRS cùng spec/plan/tasks F03.
+  Không thay đổi code, test, schema hoặc dependencies. SVG, preview và log QA
+  mới được ignore tại `src/features/listing/evidence/final-report/sprint-3-docs/`.
+- Nhánh bàn giao `docs/tv3-pttk-sprint3`; người dùng tự tạo PR vào main,
+  cần ít nhất một approve và **Create a merge commit**. Giới hạn production
+  upload ở T015 vẫn là điểm phối hợp TV2, không thuộc yêu cầu tài liệu lần này.

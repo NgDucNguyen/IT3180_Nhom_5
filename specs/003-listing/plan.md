@@ -77,3 +77,29 @@ Thực hiện DOC-F03-01–06 trong spec trước khi người dùng tạo PR:
 
 Template ảnh/schema trong tài liệu đính kèm là hướng dẫn trình bày, không phải
 quyền thêm `ListingImage`, thay `imagesJson`, đổi dependency hoặc sửa file ngoài TV3.
+
+## Đồng bộ PTTK/SRS Sprint 3 — 2026-12-13
+
+Thực hiện DOC-F03-07–09 trên nhánh `docs/tv3-pttk-sprint3` tách từ main.
+Phạm vi lần này là tài liệu; upload/gallery đã được triển khai và có TC trong
+UC-F03-05. Các mục và số liệu Sprint 2 ở trên là hồ sơ lịch sử.
+
+1. Đọc tám spec và ma trận truy vết để lập chỉ mục 39 UC, 46 US, 120 AC, 172 TC;
+   cập nhật phạm vi, bốn sơ đồ tổng/cụm và danh mục phân hệ trong overview.
+   Giữ bốn US Shop bổ trợ riêng, không cộng vào số US canonical.
+2. Đặc tả UC-F03-05 trong SRS TV3 theo upload.ts, validation.ts, service.ts,
+   ListingForm.tsx và API upload hiện có. Vẽ Activity và Sequence, bổ sung
+   lifeline upload/validation trong Class/Module Diagram cục bộ. Upload ghi
+   file và lưu Listing là hai bước riêng; không bịa transaction DB cho file.
+3. Cập nhật README SRS cùng chỉ mục các UC Sprint 3. Ưu tiên mã UC của spec
+   hiện hành khi nội dung PDF khác bản tích hợp, nhất là UC-F08-05/06.
+4. Kiểm chứng Mermaid bằng công cụ tạm ngoài repo dependencies; SVG và log
+   giữ local dưới `src/features/listing/evidence/final-report/sprint-3-docs/`.
+   Đối chiếu đủ UC/US/AC/TC, tên hàm và liên kết tài liệu.
+5. Chạy `npm run check`, `npm run build`, `node scripts/trace-specs.mjs`;
+   ghi kết quả vào tasks, kiểm tra phân vùng, commit/push nhánh tài liệu để
+   người dùng tự mở PR vào main, có ít nhất một review và Create a merge commit.
+
+Không sửa tài liệu của owner khác, không reset/seed DB, không đổi dependency
+hoặc chức năng để khớp ảnh chụp trong PDF. Giới hạn phục vụ ảnh mới bằng
+`npm start` đã ghi ở T015 vẫn là điểm phối hợp với TV2, không thuộc lần cập nhật này.

@@ -5,7 +5,7 @@
 - **Owner**: TV3 (BA Lead — Listing Owner)
 - **Status**: Implemented (Sprint 3 UC-F03-05 và các chức năng Sprint 1–2)
 - **Created**: 2026-11-30
-- **Updated**: 2026-12-12
+- **Updated**: 2026-12-13
 - **Legacy SRS**: `docs/srs/module-tv3-listing.md`
 
 ---
@@ -222,3 +222,20 @@ Các tên file ngoài vùng TV3 được đề xuất trong PDF (`docs/srs/user-
 `docs/diagrams/use-case-diagram.md`, `docs/testing/ui-listing.md`) được thay bằng
 các vị trí tương ứng ở bảng trên. Không sửa tài liệu/module của owner khác,
 không tự tạo PR hoặc gắn tag phát hành. PNG/SVG và kết quả QA sinh ra giữ local.
+
+## 6. Đồng bộ tài liệu PTTK/SRS Sprint 3 — 2026-12-13
+
+Nguồn yêu cầu: phần TV3 của `to_complete_docs_sprint3.pdf`, trang 2 và 4,
+đối chiếu [phân công Sprint 3](../../SPRINT-3-ASSIGNMENT.md), các spec và code
+trên main. Không thay đổi chức năng upload đã hoàn thành ở UC-F03-05.
+
+| Mã đầu ra | Tiêu chí hoàn thành | File trong vùng TV3 |
+|---|---|---|
+| DOC-F03-07 | Cập nhật bốn sơ đồ UC tổng/cụm, phạm vi upload local, 12 model, danh mục 39 UC và 46 US/120 AC/172 TC theo spec hiện hành; tách 4 US Shop bổ trợ khỏi số đếm canonical | `docs/srs/overview.md` |
+| DOC-F03-08 | Đặc tả UC-F03-05 với metadata, luồng ba cột, hợp đồng multipart, quyền SELLER, MIME/magic bytes, giới hạn 5 ảnh/5 MB, UUID, ảnh bìa, gỡ ảnh, tương thích ảnh cũ và duyệt lại; bổ sung Activity/Sequence và thiết kế F03 khớp code | `docs/srs/module-tv3-listing.md` |
+| DOC-F03-09 | Mục lục SRS phản ánh Sprint 3, dẫn đủ tám phân hệ và các UC mới; render toàn bộ Mermaid của TV3, kiểm tra ID/liên kết và chạy đủ check/build/trace; ghi kết quả thực tế trước bàn giao PR | `docs/srs/README.md`, `specs/003-listing/tasks.md` |
+
+Các số đếm trong PDF là mốc đối chiếu, cần xác nhận lại bằng script. Đặc biệt,
+spec F08 hiện dùng UC-F08-05 cho Dashboard và Audit Log, UC-F08-06 cho E2E;
+tài liệu tổng hợp giữ nguyên mã của owner, không đổi mã theo mô tả cũ trong PDF.
+Các mục DOC-F03-01–06 và kết quả ngày 2026-12-11 là lịch sử trước Sprint 3.
