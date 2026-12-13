@@ -85,6 +85,7 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   [AUDIT_ACTION.VERIFY_SHOP]: "Xác minh cửa hàng",
   [AUDIT_ACTION.UNVERIFY_SHOP]: "Gỡ xác minh cửa hàng",
   [AUDIT_ACTION.CANCEL_TRANSACTION]: "Hủy giao dịch treo",
+  [AUDIT_ACTION.COMPLETE_TRANSACTION]: "Chốt hoàn tất tranh chấp",
 };
 
 const REPORT_REASON_LABELS: Record<string, string> = {
@@ -464,6 +465,52 @@ export function AdminDashboard({
           ? `Đã gắn huy hiệu Shop Uy Tín cho ${shopName}.`
           : `Đã gỡ huy hiệu Shop Uy Tín khỏi ${shopName}.`,
       );
+      void loadStats();
+    } catch {
+      setError("Không thể kết nối máy chủ.");
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleCompleteTransaction(txId: string) {
+    if (busyKey) return;
+    setBusyKey(`tx:${txId}`);
+    setError("");
+    setNotice("");
+    const reason = (txCancelReasons[txId] ?? "").trim();
+    if (!reason || reason.length > 500) {
+      setError("Vui lòng nhập lý do phân xử (1-500 ký tự) trước khi chốt hoàn tất.");
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/admin/transactions/${txId}/complete`, {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason }),
+      });
+      const body = (await response.json()) as {
+        data?: { id: string; listingId: string; secondaryListingId: string | null };
+        error?: { message?: string };
+      };
+      if (!response.ok || !body.data) {
+        setError(body.error?.message ?? "Không thể chốt hoàn tất giao dịch tranh chấp.");
+        return;
+      }
+
+      const unlockedIds = new Set<string>([
+        body.data.listingId,
+        ...(body.data.secondaryListingId ? [body.data.secondaryListingId] : []),
+      ]);
+      setInProgressTxs((prev) => prev.filter((item) => item.id !== txId));
+      setListings((prev) =>
+        prev.map((l) =>
+          unlockedIds.has(l.id) ? { ...l, status: LISTING_STATUS.ACTIVE } : l,
+        ),
+      );
+      setNotice("Đã phân xử chốt hoàn tất giao dịch tranh chấp.");
       void loadStats();
     } catch {
       setError("Không thể kết nối máy chủ.");
@@ -1204,10 +1251,37 @@ export function AdminDashboard({
                       </div>
                     </div>
 
-                    <div className="flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center">
+                    {tx.status === TRANSACTION_STATUS.DISPUTED && (
+                    <div className="mb-2 space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-950">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded bg-amber-600 px-2 py-0.5 font-semibold text-white">
+                          Đang tranh chấp
+                        </span>
+                        {tx.disputedBy && (
+                          <span>
+                            Người gửi: <strong>{tx.disputedBy.fullName}</strong> (
+                            {tx.disputedBy.email})
+                          </span>
+                        )}
+                        {tx.disputedAt && (
+                          <span>
+                            Lúc: {new Date(tx.disputedAt).toLocaleString("vi-VN")}
+                          </span>
+                        )}
+                      </div>
+                      {tx.disputeReason && (
+                        <p>Lý do tranh chấp: {tx.disputeReason}</p>
+                      )}
+                    </div>
+                  )}
+                  <div className="flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center">
                       <input
                         type="text"
-                        placeholder="Lý do hủy giao dịch treo (tùy chọn)..."
+                        placeholder={
+                        tx.status === TRANSACTION_STATUS.DISPUTED
+                          ? "Lý do phân xử (bắt buộc, tối đa 500 ký tự)..."
+                          : "Lý do hủy giao dịch treo (tùy chọn)..."
+                      }
                         value={txCancelReasons[tx.id] ?? ""}
                         onChange={(e) =>
                           setTxCancelReasons((prev) => ({
@@ -1217,6 +1291,16 @@ export function AdminDashboard({
                         }
                         className="h-9 flex-1 rounded-xl border border-slate-300 px-3 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
                       />
+                    {tx.status === TRANSACTION_STATUS.DISPUTED && (
+                      <button
+                        type="button"
+                        disabled={busyKey === `tx:${tx.id}`}
+                        onClick={() => void handleCompleteTransaction(tx.id)}
+                        className="h-9 rounded-xl bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        Chốt hoàn tất
+                      </button>
+                    )}
                       <Button
                         size="sm"
                         variant="danger"

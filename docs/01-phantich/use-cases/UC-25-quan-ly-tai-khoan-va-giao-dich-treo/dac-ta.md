@@ -172,3 +172,10 @@ stateDiagram-v2
 ```
 
 Trạng thái và sự kiện chuyển đổi khớp trực tiếp với quy tắc trong mã nguồn phân hệ báo cáo và quản trị.
+
+## Bổ sung luồng phân xử giao dịch tranh chấp (`DISPUTED`)
+
+* Hàng đợi quản trị hiển thị cả giao dịch `DISPUTED` và `IN_PROGRESS`, ưu tiên xếp `DISPUTED` lên đầu kèm người gửi (`disputedBy`), thời điểm (`disputedAt`) và lý do (`disputeReason`).
+* Quản trị viên nhập lý do phân xử bắt buộc (1–500 ký tự) và chọn một trong hai quyết định:
+  * **Chốt hoàn tất** (`PATCH /api/admin/transactions/[id]/complete`) chuyển sang `COMPLETED` (`ADMIN_COMPLETED`) và ghi `AdminAuditLog(COMPLETE_TRANSACTION)`.
+  * **Hủy giao dịch** (`PATCH /api/admin/transactions/[id]/cancel`) chuyển sang `CANCELLED` (`ADMIN_CANCELLED`), mở lại tin đăng và ghi `AdminAuditLog(CANCEL_TRANSACTION)`.

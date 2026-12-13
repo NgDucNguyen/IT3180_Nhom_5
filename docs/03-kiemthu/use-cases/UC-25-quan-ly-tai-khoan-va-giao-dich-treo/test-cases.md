@@ -15,3 +15,11 @@
 | **TC-25.1.3-1** | `AC-25.1.3` | Exception | Guest chưa đăng nhập, sai vai trò hoặc dữ liệu sai biên | Gửi yêu cầu vi phạm tới endpoint | HTTP 400, 401 hoặc 403 kèm mã lỗi chuẩn, CSDL không thay đổi | Vitest | Pass |
 | **TC-25.1.4-1** | `AC-25.1.4` | Timeout | Giả lập gián đoạn kết nối hoặc phiên hết hạn | Bấm nút gửi trên giao diện | Mở khóa nút bấm, giữ dữ liệu đã nhập hoặc điều hướng đăng nhập | UI | Chưa chạy |
 | **TC-25.1.5-1** | `AC-25.1.5` | Conflict | Hai yêu cầu đồng thời trên cùng bản ghi | Gửi song song bằng Promise.all | Đúng một luồng thành công, luồng sau nhận HTTP 409 CONFLICT, CSDL toàn vẹn | Vitest | Pass |
+
+### Ca kiểm thử bổ sung — Phân xử giao dịch `DISPUTED`
+
+| Mã TC | Kịch bản | Đầu vào | Kết quả mong đợi |
+| --- | --- | --- | --- |
+| TC-UC25-DISP-01 | Hiển thị ưu tiên giao dịch tranh chấp | Có 1 `IN_PROGRESS` và 1 `DISPUTED` | Giao dịch `DISPUTED` nằm đầu danh sách kèm `disputedBy`, `disputedAt`, `disputeReason` |
+| TC-UC25-DISP-02 | Chốt hoàn tất tranh chấp | `PATCH /api/admin/transactions/[id]/complete` kèm `reason` hợp lệ | Trạng thái `COMPLETED`, `resolutionType = ADMIN_COMPLETED`, ghi `AdminAuditLog(COMPLETE_TRANSACTION)` |
+| TC-UC25-DISP-03 | Hủy tranh chấp | `PATCH /api/admin/transactions/[id]/cancel` kèm `reason` hợp lệ | Trạng thái `CANCELLED`, `resolutionType = ADMIN_CANCELLED`, mở lại tin đăng |
