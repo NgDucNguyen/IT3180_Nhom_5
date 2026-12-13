@@ -1,4 +1,4 @@
-# SRS — Mục lục hồ sơ yêu cầu và biểu đồ
+# SRS - Mục lục hồ sơ yêu cầu và biểu đồ
 
 **Chủ trì tổng hợp:** TV3 (BA Lead) · **Cập nhật:** 2026-12-11.
 Mỗi owner chịu trách nhiệm SRS/code/test của module mình. Việc có file không thay
@@ -14,21 +14,21 @@ thế kiểm thử và review; kết quả Pass lấy từ spec và lần chạy
 | 4 UC tin đăng chuẩn bảng 3 cột | [module-tv3-listing.md](module-tv3-listing.md), mục 3 |
 | UC, 4 Activity, 4 Sequence, State và thiết kế F03 | SRS TV3, mục 9–10 |
 | 12 ca UI, kết quả chạy, đóng góp và kịch bản demo TV3 | [README feature](../../src/features/listing/README.md) |
-| AC/TC chính thức và trạng thái task TV3 | [spec](../../specs/003-listing/spec.md), [tasks](../../specs/003-listing/tasks.md) |
-| Ma trận truy vết sinh tự động | [traceability-matrix](../../specs/traceability-matrix.md) |
+| AC/TC chính thức và trạng thái task TV3 | [spec](../specs/003-listing/spec.md), [tasks](../specs/003-listing/tasks.md) |
+| Ma trận truy vết sinh tự động | [traceability-matrix](../specs/traceability-matrix.md) |
 
 ## 2. Mục lục đầy đủ tám phân hệ
 
 | Feature / Owner | Tài liệu SRS hiện có | Spec chính thức |
 |---|---|---|
-| F01 / TV1 | [Auth và hồ sơ](module-tv1-auth.md) | [001-auth](../../specs/001-auth/spec.md) |
-| F02 / TV2 | [Danh mục và nền tảng](module-tv2-catalog.md) | [002-catalog](../../specs/002-catalog/spec.md) |
-| F03 / TV3 | [Đăng tin và quản lý tin](module-tv3-listing.md) | [003-listing](../../specs/003-listing/spec.md) |
-| F04 / TV4 | [Discovery](module-tv4-discovery.md), [UI/UX](tv4-ui-and-discovery.md) | [004-discovery](../../specs/004-discovery/spec.md) |
-| F05 / TV5 | [Yêu cầu mua](module-tv5-purchase.md) | [005-purchase](../../specs/005-purchase/spec.md) |
-| F06 / TV6 | [Giao dịch](module-tv6-transaction.md) | [006-transaction](../../specs/006-transaction/spec.md) |
-| F07 / TV7 | [Trao đổi](module-tv7-exchange.md) | [007-exchange](../../specs/007-exchange/spec.md) |
-| F08 / TV8 | [Admin và báo cáo](module-tv8-admin-report.md), [test plan](test-plan.md) | [008-admin-report](../../specs/008-admin-report/spec.md) |
+| F01 / TV1 | [Auth và hồ sơ](module-tv1-auth.md) | [001-auth](../specs/001-auth/spec.md) |
+| F02 / TV2 | [Danh mục và nền tảng](module-tv2-catalog.md) | [002-catalog](../specs/002-catalog/spec.md) |
+| F03 / TV3 | [Đăng tin và quản lý tin](module-tv3-listing.md) | [003-listing](../specs/003-listing/spec.md) |
+| F04 / TV4 | [Discovery & UI/UX](module-tv4-discovery.md) | [004-discovery](../specs/004-discovery/spec.md) |
+| F05 / TV5 | [Yêu cầu mua](module-tv5-purchase.md) | [005-purchase](../specs/005-purchase/spec.md) |
+| F06 / TV6 | [Giao dịch](module-tv6-transaction.md) | [006-transaction](../specs/006-transaction/spec.md) |
+| F07 / TV7 | [Trao đổi](module-tv7-exchange.md) | [007-exchange](../specs/007-exchange/spec.md) |
+| F08 / TV8 | [Admin và báo cáo](module-tv8-admin-report.md), [test plan](../testing/test-plan.md) | [008-admin-report](../specs/008-admin-report/spec.md) |
 
 ## 3. Cấu trúc và quy chuẩn khi tích hợp
 
@@ -61,7 +61,7 @@ ERD–UI Router và render Mermaid. Biểu đồ tổng của owner khác chỉ 
 
 - [ERD](../diagrams/erd.md), [kiến trúc](../diagrams/architecture.md),
   [Activity tổng](../diagrams/activity-diagram.md), [Sequence tổng](../diagrams/sequence-diagram.md).
-- [Test execution](../test-execution-report.md), [bug report](../bug-report.md),
+- [Test execution](../testing/test-execution-report.md), [bug report](../testing/bug-report.md),
   [test scenarios](../testing/test-scenarios.md), [test data](../testing/test-data.md).
 - [Wireframe/màn hình](../ui/wireframes-and-screens.md), [demo chung](../demo-script.md).
 

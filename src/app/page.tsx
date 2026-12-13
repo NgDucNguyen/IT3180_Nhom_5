@@ -1,254 +1,112 @@
 import Link from "next/link";
 import { Container } from "@/components/layout";
-import { EmptyState, ListingCard } from "@/components/ui";
+import { CategoryIcon } from "@/components/ui/Icons";
 import { getHomeFeaturedData } from "@/features/discovery";
-import { CONDITION_LABEL_VI, CONDITION_VALUES } from "@/lib/constants";
+import { HomeFeedTabs } from "@/features/discovery/components/HomeFeedTabs";
+import { HomeHeroSearchBar } from "@/features/discovery/components/HomeHeroSearchBar";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Trang chủ (/) — Sàn Mua Bán & Trao Đổi Thiết Bị Điện Tử ElectroSwap C2C.
- * Lấy dữ liệu thật từ Prisma SQLite Database.
- *
- * Chủ sở hữu: TV4 (UI/UX Lead & Module Discovery).
+ * Trang chủ Elade - Bố cục sàn C2C tông Nâu Ấm:
+ * Hero hòa liền Header + Thanh tìm kiếm & chọn khu vực nổi vắt ngang mép dưới +
+ * Dải icon danh mục gọn + Bảng tin dạng Tab 5 cột + Thương hiệu phổ biến.
  */
 export default async function HomePage() {
   const { catalog, exchangeListings, latestListings } =
     await getHomeFeaturedData();
 
   return (
-    <main className="pb-16">
-      {/* 1. HERO BANNER + TÌM KIẾM & LỌC NHANH */}
-      <section className="relative overflow-hidden border-b border-slate-800 bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 py-12 text-white sm:py-16">
-        <Container>
-          <div className="max-w-3xl">
-            <div>
-              <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl lg:text-5xl">
-                Mua bán &amp;{" "}
-                <span className="bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">
-                  Trao đổi thiết bị điện tử
-                </span>
-              </h1>
+    <main className="pb-14">
+      {/* Hero Banner hòa liền phía sau Header (overlay trên trang chủ) */}
+      <section
+        id="home-hero-section"
+        className="relative -mt-16 overflow-hidden bg-gradient-to-br from-[#3e2414] via-[#6e3e22] to-[#985a31] pt-16 text-white"
+      >
+        {/* Nét cong trang trí ấm áp hai bên Hero */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 1440 260"
+          fill="none"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute inset-0 h-full w-full opacity-35"
+        >
+          <path
+            d="M-80 220 C 90 110, 210 250, 320 120 C 370 60, 330 -10, 260 40 C 190 90, 220 185, 390 250"
+            stroke="#F8B654"
+            strokeWidth="18"
+            strokeLinecap="round"
+            opacity="0.5"
+          />
+          <path
+            d="M1520 60 C 1350 20, 1260 190, 1110 130 C 1030 95, 1080 15, 1180 60 C 1275 100, 1340 240, 1510 210"
+            stroke="#F8B654"
+            strokeWidth="18"
+            strokeLinecap="round"
+            opacity="0.5"
+          />
+        </svg>
 
-              <p className="mt-4 max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-base">
-                Tìm kiếm điện thoại, laptop, máy tính bảng và phụ kiện chính
-                hãng. So sánh bảng thông số kỹ thuật chuẩn hoá, gửi yêu cầu mua
-                hoặc đề nghị đổi máy (Trade-in) trực tiếp với người bán.
-              </p>
+        <div
+          aria-hidden
+          className="animate-elade-float pointer-events-none absolute -left-24 top-6 h-64 w-64 rounded-full bg-amber-300/15 blur-3xl"
+        />
+        <div
+          aria-hidden
+          style={{ animationDelay: "3s" }}
+          className="animate-elade-float pointer-events-none absolute -right-20 bottom-0 h-72 w-72 rounded-full bg-orange-200/15 blur-3xl"
+        />
 
-              {/* Form tìm kiếm & lọc nhanh ngay trên Trang chủ */}
-              <form
-                action="/listings"
-                method="GET"
-                className="mt-6 rounded-2xl border border-slate-700/80 bg-slate-900/90 p-3 shadow-xl backdrop-blur-xs"
-              >
-                <div className="grid gap-2.5 sm:grid-cols-12">
-                  <div className="sm:col-span-6">
-                    <label htmlFor="home-search-q" className="sr-only">
-                      Từ khoá tìm kiếm
-                    </label>
-                    <input
-                      id="home-search-q"
-                      type="search"
-                      name="q"
-                      placeholder="Nhập tên máy: iPhone 15, MacBook M3, S24 Ultra..."
-                      className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:border-indigo-500 focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-3">
-                    <label htmlFor="home-search-category" className="sr-only">
-                      Chọn danh mục
-                    </label>
-                    <select
-                      id="home-search-category"
-                      name="category"
-                      className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-slate-200 focus:border-indigo-500 focus:outline-none"
-                    >
-                      <option value="">Mọi danh mục</option>
-                      {catalog.categories.map((cat) => (
-                        <option key={cat.id} value={cat.slug}>
-                          {cat.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="sm:col-span-3">
-                    <button
-                      type="submit"
-                      className="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-500"
-                    >
-                      Khám phá ngay
-                    </button>
-                  </div>
-                </div>
-
-                {/* Các tag lọc nhanh dưới thanh tìm kiếm */}
-                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-2.5 text-xs text-slate-400">
-                  <span className="font-medium text-slate-300">Lọc nhanh:</span>
-                  <Link
-                    href="/listings?allowExchange=true"
-                    className="rounded-full bg-violet-500/20 px-2.5 py-0.5 font-semibold text-violet-300 ring-1 ring-violet-400/30 hover:bg-violet-500/30"
-                  >
-                    🔄 Nhận trao đổi ({catalog.totalExchangeListings})
-                  </Link>
-                  {CONDITION_VALUES.map((cond) => (
-                    <Link
-                      key={cond}
-                      href={`/listings?condition=${cond}`}
-                      className="rounded-full bg-slate-800 px-2.5 py-0.5 text-slate-300 hover:bg-slate-700 hover:text-white"
-                    >
-                      {CONDITION_LABEL_VI[cond]}
-                    </Link>
-                  ))}
-                </div>
-              </form>
-            </div>
+        <Container className="relative pb-16 pt-10 sm:pb-20 sm:pt-12">
+          <div className="animate-elade-fade-up mx-auto max-w-3xl text-center">
+            <h1 className="text-2xl font-extrabold tracking-tight text-white drop-shadow-xs sm:text-4xl">
+              Giá tốt, gần bạn, chốt nhanh!
+            </h1>
           </div>
         </Container>
       </section>
 
-      {/* 2. DANH MỤC NỔI BẬT (LẤY TỪ PRISMA DB) */}
-      <section className="mt-10">
-        <Container>
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h2 className="text-xl font-extrabold tracking-tight text-slate-900">
-                Danh mục thiết bị nổi bật
-              </h2>
-            </div>
-            <Link
-              href="/listings"
-              className="text-xs font-bold text-indigo-600 hover:text-indigo-700 hover:underline"
-            >
-              Xem tất cả danh mục →
-            </Link>
+      {/* Thanh tìm kiếm nổi vắt ngang mép dưới Hero Banner */}
+      <HomeHeroSearchBar />
+
+      <Container className="mt-7 space-y-6">
+        {/* Dải Danh mục ngang gọn gàng */}
+        <section className="rounded-3xl border border-[#e7dfd8] bg-white p-4 shadow-2xs sm:p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-extrabold text-[#3e2723] sm:text-base">
+              Khám phá theo danh mục
+            </h2>
           </div>
 
-          <div className="mt-5 grid gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
-            {catalog.categories.map((category) => (
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+            {catalog.categories.map((cat) => (
               <Link
-                key={category.id}
-                href={`/listings?category=${category.slug}`}
-                className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md"
+                key={cat.id}
+                href={`/listings?category=${encodeURIComponent(cat.slug)}`}
+                className="group flex flex-col items-center rounded-2xl border border-transparent bg-[#faf7f4] p-3 text-center transition-all duration-200 hover:-translate-y-1 hover:border-[#d8c4b4] hover:bg-[#f5ece4] hover:shadow-sm"
               >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-2xl transition group-hover:bg-indigo-600 group-hover:text-white">
-                      {category.icon ?? "📦"}
-                    </span>
-                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 group-hover:bg-indigo-50 group-hover:text-indigo-700">
-                      {category.activeCount} máy
-                    </span>
-                  </div>
-                  <h3 className="mt-3 text-sm font-bold text-slate-900 group-hover:text-indigo-600">
-                    {category.name}
-                  </h3>
-                  <p className="mt-1 line-clamp-2 text-xs text-slate-500">
-                    {category.description}
-                  </p>
-                </div>
-              </Link>
-            ))}
-          </div>
-
-          {/* Thanh lọc nhanh theo Thương hiệu (Brand) */}
-          <div className="mt-5 flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3">
-            <span className="text-xs font-bold text-slate-700">
-              Thương hiệu phổ biến:
-            </span>
-            {catalog.brands.map((brand) => (
-              <Link
-                key={brand.id}
-                href={`/listings?brand=${brand.slug}`}
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
-              >
-                <span>{brand.name}</span>
-                <span className="text-[10px] text-slate-400">
-                  ({brand.activeCount})
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-[#7c4a2d] shadow-2xs transition group-hover:scale-105">
+                  <CategoryIcon slugOrIcon={cat.slug || cat.icon} className="h-6 w-6" />
+                </span>
+                <span className="mt-2 line-clamp-1 text-xs font-bold text-[#3e2723] group-hover:text-[#7c4a2d]">
+                  {cat.name}
+                </span>
+                <span className="mt-0.5 text-[11px] text-[#8c7a6b]">
+                  {cat.activeCount} tin
                 </span>
               </Link>
             ))}
           </div>
-        </Container>
-      </section>
+        </section>
 
-      {/* 3. KHU VỰC NỔI BẬT: THIẾT BỊ NHẬN TRAO ĐỔI (ALLOW_EXCHANGE = TRUE) */}
-      <section className="mt-12">
-        <Container>
-          <div className="rounded-3xl border border-violet-200 bg-gradient-to-br from-violet-50/80 via-white to-indigo-50/50 p-6 sm:p-8">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <h2 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
-                  Thiết bị sẵn sàng Trao Đổi
-                </h2>
-              </div>
-              <Link
-                href="/listings?allowExchange=true"
-                className="rounded-xl bg-violet-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-violet-500"
-              >
-                Xem tất cả ({catalog.totalExchangeListings}) →
-              </Link>
-            </div>
-
-            {exchangeListings.length > 0 ? (
-              <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                {exchangeListings.map((listing) => (
-                  <ListingCard key={listing.id} listing={listing} />
-                ))}
-              </div>
-            ) : (
-              <div className="mt-6">
-                <EmptyState
-                  icon="🔄"
-                  title="Chưa có thiết bị mở trao đổi"
-                  description="Hãy là người đầu tiên đăng tin thiết bị bật tính năng Nhận trao đổi."
-                  actionLabel="Đăng tin ngay"
-                  actionHref="/listings/create"
-                />
-              </div>
-            )}
-          </div>
-        </Container>
-      </section>
-
-      {/* 4. DANH SÁCH TIN ĐĂNG MỚI NHẤT TRÊN SÀN */}
-      <section className="mt-12">
-        <Container>
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h2 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
-                Tin đăng thiết bị mới nhất
-              </h2>
-            </div>
-            <Link
-              href="/listings"
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 transition hover:border-indigo-300 hover:text-indigo-600"
-            >
-              Mở bộ lọc nâng cao →
-            </Link>
-          </div>
-
-          {latestListings.length > 0 ? (
-            <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {latestListings.map((listing) => (
-                <ListingCard key={listing.id} listing={listing} />
-              ))}
-            </div>
-          ) : (
-            <div className="mt-6">
-              <EmptyState
-                icon="📦"
-                title="Chưa có tin đăng nào đang mở bán"
-                description="Vui lòng chạy lệnh npx prisma db seed hoặc đăng tin bán thiết bị mới."
-                actionLabel="Đăng tin bán thiết bị"
-                actionHref="/listings/create"
-              />
-            </div>
-          )}
-        </Container>
-      </section>
+        {/* Bảng tin dạng Tab 5 cột */}
+        <HomeFeedTabs
+          latestListings={latestListings}
+          exchangeListings={exchangeListings}
+          totalActiveCount={catalog.totalActiveListings}
+          totalExchangeCount={catalog.totalExchangeListings}
+        />
+      </Container>
     </main>
   );
 }

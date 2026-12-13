@@ -763,3 +763,23 @@ page-auth.ts. AuthModule/ListingState/PrismaSingleton tham chiếu lib của TV1
 local ở `src/features/listing/evidence/final-report/`; đính kèm PR hoặc báo cáo,
 không commit ảnh. Đóng góp sửa BUG-F03-01 dùng helper của TV2: TV3 sửa service,
 không nhận phần mở cạnh trạng thái dùng chung là thay đổi của TV3.
+
+## 11. Bổ sung Elade v2 — Kiểm duyệt tự động Lớp 1 khi đăng tin
+
+Để giảm tải thời gian chờ duyệt cho người bán và khối lượng duyệt tay cho Admin, `createListing` (`src/features/listing/service.ts`) tích hợp bộ chấm điểm rủi ro tập trung tại `src/lib/auto-moderation.ts` (`evaluateListingAutoModeration`):
+
+| Tiêu chí kiểm tra tự động | Điểm rủi ro | Ghi chú nghiệp vụ |
+|---|---:|---|
+| Từ khóa lừa đảo / nhạy cảm hoặc đường dẫn ngoài sàn (`http`, `zalo.me`, `t.me`, ...) | `+75` | Luôn đưa về `PENDING` cho Admin kiểm tra |
+| Giá `< 50.000đ` hoặc lệch `< 15%` / `> 500%` giá trung bình danh mục | `+35` | Chặn đăng giá ảo / phá giá bất thường |
+| Chưa có ảnh thật (chỉ dùng ảnh mặc định hoặc rỗng) | `+30` | Khuyến khích ảnh thật để tăng độ tin cậy |
+| Mô tả `< 30` ký tự hoặc viết hoa toàn bộ / lặp ký tự spam | `+20` | Đảm bảo chất lượng nội dung tin |
+| Tài khoản mới tạo (`< 1 giờ`) chưa có lịch sử giao dịch/tin duyệt/đánh giá | `+35` | Bắt buộc duyệt tay lần đầu để chống tài khoản ảo |
+| Tài khoản từng có tin bị `REJECTED` (30 ngày) hoặc có báo cáo `PENDING` | `+40` | Tăng giám sát với tài khoản có dấu hiệu vi phạm |
+| Trùng tiêu đề đang mở bán/chờ duyệt hoặc đăng `>= 5` tin trong 10 phút | `+40` | Chống spam đăng tin lặp |
+| Thành viên uy tín (đã có tin duyệt/giao dịch hoàn tất/đánh giá `>= 4★`, không vi phạm) | `-10` | Điểm thưởng uy tín (sàn `0`) |
+
+- **Ngưỡng quyết định**:
+  - `riskScore <= 29`: Tự động duyệt ngay sang **`ACTIVE`** và gửi thông báo `LISTING_APPROVED` ("Tin đăng đã được duyệt tự động").
+  - `riskScore >= 30`: Tạo tin ở trạng thái **`PENDING`** kèm danh sách lý do gắn cờ hiển thị trên bảng quản trị `/admin` để Quản trị viên quyết định cuối cùng.
+- **Lưu ý chỉnh sửa tin**: Sửa nội dung tin `ACTIVE`/`HIDDEN` hoặc gửi lại tin `REJECTED` vẫn đi qua trạng thái `PENDING` theo bất biến state machine.

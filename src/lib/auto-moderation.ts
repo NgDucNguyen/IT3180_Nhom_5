@@ -1,0 +1,316 @@
+import type { Prisma } from "@prisma/client";
+import {
+  LISTING_STATUS,
+  REPORT_STATUS,
+  TRANSACTION_STATUS,
+} from "@/lib/constants";
+
+/**
+ * Ngưỡng cấu hình cho cơ chế kiểm duyệt lai (Hybrid Auto-Moderation):
+ * - Tin có điểm rủi ro <= 29 (an toàn) từ thành viên uy tín -> tự động duyệt ACTIVE.
+ * - Tin có điểm rủi ro >= 30 -> giữ ở PENDING kèm lý do cảnh báo để Admin duyệt tay.
+ * - Tin ACTIVE nhận >= 3 báo cáo PENDING độc lập -> tự động chuyển về PENDING để Admin hậu kiểm.
+ */
+export const AUTO_MODERATION_THRESHOLDS = {
+  AUTO_APPROVE_MAX_RISK: 29,
+  COMMUNITY_REPORT_HOLD_COUNT: 3,
+  MIN_TRUSTED_ACCOUNT_AGE_MS: 60 * 60 * 1000, // 1 giờ
+  MIN_SAFE_PRICE_VND: 50_000,
+  MIN_DESCRIPTION_LENGTH: 30,
+  MAX_RECENT_LISTINGS_10M: 5,
+  PRICE_MIN_RATIO: 0.15,
+  PRICE_MAX_RATIO: 5,
+} as const;
+
+const PLACEHOLDER_IMAGE = "/images/placeholder-device.svg";
+
+/** Các cụm từ khóa rủi ro cao (lừa đảo, đặt cọc trước, dẫn dụ ngoài sàn, nội dung cấm). */
+const HIGH_RISK_KEYWORDS = [
+  "chuyển khoản trước",
+  "chuyen khoan truoc",
+  "cọc trước",
+  "coc truoc",
+  "đặt cọc trước",
+  "dat coc truoc",
+  "lừa đảo",
+  "lua dao",
+  "cá độ",
+  "ca do",
+  "số đề",
+  "so de",
+  "cho vay",
+  "tuyển cộng tác viên",
+  "tuyen cong tac vien",
+  "bán tài khoản",
+  "ban tai khoan",
+  "hack",
+] as const;
+
+/** Mẫu liên kết ngoài sàn thường dùng cho spam/lừa đảo. */
+const EXTERNAL_LINK_PATTERN = /(https?:\/\/|www\.|zalo\.me|t\.me\/|bit\.ly\/|tinyurl\.com)/i;
+
+/** Lặp cùng một ký tự quá nhiều lần (dấu hiệu spam). */
+const REPEATED_CHAR_PATTERN = /(.)\1{5,}/;
+
+export type AutoModerationDecision = "AUTO_APPROVED" | "MANUAL_REVIEW";
+
+export interface AutoModerationResult {
+  decision: AutoModerationDecision;
+  riskScore: number;
+  reasons: string[];
+}
+
+export interface ListingContentCheckInput {
+  title: string;
+  description: string;
+  price: number;
+  imagesJson: string | null;
+  categoryAvgPrice?: number | null;
+  categorySampleCount?: number;
+}
+
+function extractImageUrls(imagesJson: string | null): string[] {
+  if (!imagesJson) return [];
+  try {
+    const parsed: unknown = JSON.parse(imagesJson);
+    if (Array.isArray(parsed)) {
+      return parsed
+        .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+        .map((item) => item.trim());
+    }
+  } catch {
+    return [];
+  }
+  return [];
+}
+
+function hasRealProductImage(imagesJson: string | null): boolean {
+  const urls = extractImageUrls(imagesJson);
+  return urls.some((url) => url !== PLACEHOLDER_IMAGE);
+}
+
+function isShoutingAllCaps(text: string): boolean {
+  const letters = text.replace(/[^a-zA-ZÀ-ỹ]/g, "");
+  return letters.length >= 12 && letters === letters.toUpperCase();
+}
+
+/**
+ * Đánh giá rủi ro thuần trên nội dung tin đăng (không cần truy vấn DB).
+ */
+export function evaluateListingContentRisk(input: ListingContentCheckInput): {
+  riskScore: number;
+  reasons: string[];
+} {
+  let score = 0;
+  const reasons: string[] = [];
+  const combined = `${input.title} ${input.description}`.toLowerCase();
+
+  // 1. Từ khóa rủi ro cao / liên kết dẫn dụ ngoài sàn
+  const matchedKeyword = HIGH_RISK_KEYWORDS.find((kw) => combined.includes(kw));
+  if (matchedKeyword || EXTERNAL_LINK_PATTERN.test(combined)) {
+    score += 75;
+    reasons.push(
+      matchedKeyword
+        ? `Chứa từ khóa rủi ro ("${matchedKeyword}")`
+        : "Chứa đường dẫn ngoài sàn trong nội dung",
+    );
+  }
+
+  // 2. Giá bán bất thường (quá thấp hoặc lệch mạnh so với mặt bằng danh mục)
+  if (input.price < AUTO_MODERATION_THRESHOLDS.MIN_SAFE_PRICE_VND) {
+    score += 35;
+    reasons.push("Giá bán dưới 50.000đ (nghi giá ảo)");
+  } else if (
+    input.categoryAvgPrice &&
+    (input.categorySampleCount ?? 0) >= 2 &&
+    (input.price < input.categoryAvgPrice * AUTO_MODERATION_THRESHOLDS.PRICE_MIN_RATIO ||
+      input.price > input.categoryAvgPrice * AUTO_MODERATION_THRESHOLDS.PRICE_MAX_RATIO)
+  ) {
+    score += 35;
+    reasons.push("Giá chênh lệch bất thường so với mặt bằng danh mục");
+  }
+
+  // 3. Ảnh thiết bị thực tế
+  if (!hasRealProductImage(input.imagesJson)) {
+    score += 30;
+    reasons.push("Chưa có hình ảnh thật của thiết bị");
+  }
+
+  // 4. Chất lượng tiêu đề & mô tả
+  if (input.description.trim().length < AUTO_MODERATION_THRESHOLDS.MIN_DESCRIPTION_LENGTH) {
+    score += 20;
+    reasons.push("Mô tả quá ngắn, cần bổ sung chi tiết máy");
+  }
+  if (isShoutingAllCaps(input.title) || REPEATED_CHAR_PATTERN.test(combined)) {
+    score += 20;
+    reasons.push("Tiêu đề hoặc mô tả có dấu hiệu viết spam");
+  }
+
+  return { riskScore: Math.min(100, score), reasons };
+}
+
+export interface EvaluateNewListingModerationInput {
+  sellerId: string;
+  categoryId: string;
+  title: string;
+  description: string;
+  price: number;
+  imagesJson: string | null;
+  excludeListingId?: string;
+}
+
+/**
+ * Đánh giá tự động toàn diện (Nội dung + Mặt bằng giá + Độ uy tín tài khoản + Chống spam)
+ * để quyết định tự duyệt ngay (`AUTO_APPROVED` -> ACTIVE) hay đẩy vào hàng chờ Admin (`MANUAL_REVIEW` -> PENDING).
+ */
+export async function evaluateListingAutoModeration(
+  db: Prisma.TransactionClient,
+  input: EvaluateNewListingModerationInput,
+): Promise<AutoModerationResult> {
+  const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+  const [
+    seller,
+    categoryPriceStats,
+    trustedListingCount,
+    completedDealCount,
+    reviewStats,
+    recentRejectedCount,
+    pendingSellerReports,
+    recentPostsCount,
+    duplicateListings,
+  ] = await Promise.all([
+    db.user.findUnique({
+      where: { id: input.sellerId },
+      select: { id: true, createdAt: true },
+    }),
+    db.listing.aggregate({
+      where: {
+        categoryId: input.categoryId,
+        status: { in: [LISTING_STATUS.ACTIVE, LISTING_STATUS.SOLD, LISTING_STATUS.EXCHANGED] },
+        ...(input.excludeListingId ? { id: { not: input.excludeListingId } } : {}),
+      },
+      _avg: { price: true },
+      _count: { id: true },
+    }),
+    db.listing.count({
+      where: {
+        sellerId: input.sellerId,
+        status: { in: [LISTING_STATUS.ACTIVE, LISTING_STATUS.SOLD, LISTING_STATUS.EXCHANGED] },
+        ...(input.excludeListingId ? { id: { not: input.excludeListingId } } : {}),
+      },
+    }),
+    db.transaction.count({
+      where: {
+        status: TRANSACTION_STATUS.COMPLETED,
+        OR: [{ buyerId: input.sellerId }, { sellerId: input.sellerId }],
+      },
+    }),
+    db.review.aggregate({
+      where: { revieweeId: input.sellerId },
+      _avg: { rating: true },
+      _count: { id: true },
+    }),
+    db.listing.count({
+      where: {
+        sellerId: input.sellerId,
+        status: LISTING_STATUS.REJECTED,
+        updatedAt: { gte: thirtyDaysAgo },
+        ...(input.excludeListingId ? { id: { not: input.excludeListingId } } : {}),
+      },
+    }),
+    db.report.count({
+      where: {
+        status: REPORT_STATUS.PENDING,
+        listing: { sellerId: input.sellerId },
+      },
+    }),
+    db.listing.count({
+      where: {
+        sellerId: input.sellerId,
+        createdAt: { gte: tenMinutesAgo },
+        ...(input.excludeListingId ? { id: { not: input.excludeListingId } } : {}),
+      },
+    }),
+    db.listing.findMany({
+      where: {
+        sellerId: input.sellerId,
+        status: { in: [LISTING_STATUS.ACTIVE, LISTING_STATUS.PENDING] },
+        ...(input.excludeListingId ? { id: { not: input.excludeListingId } } : {}),
+      },
+      select: { title: true },
+      take: 30,
+    }),
+  ]);
+
+  const contentCheck = evaluateListingContentRisk({
+    title: input.title,
+    description: input.description,
+    price: input.price,
+    imagesJson: input.imagesJson,
+    categoryAvgPrice: categoryPriceStats._avg.price,
+    categorySampleCount: categoryPriceStats._count.id,
+  });
+
+  let score = contentCheck.riskScore;
+  const reasons = [...contentCheck.reasons];
+
+  // 5. Lịch sử vi phạm / báo cáo chưa xử lý
+  if (recentRejectedCount > 0 || pendingSellerReports > 0) {
+    score += 40;
+    reasons.push("Tài khoản có tin từng bị từ chối hoặc báo cáo chưa xử lý");
+  }
+
+  // 6. Độ tin cậy tài khoản (tài khoản mới chưa có lịch sử giao dịch cần duyệt tay lần đầu)
+  const accountAgeMs = seller ? Date.now() - seller.createdAt.getTime() : 0;
+  const hasTrustHistory =
+    trustedListingCount > 0 ||
+    completedDealCount > 0 ||
+    reviewStats._count.id > 0;
+  const isNewUntrustedAccount =
+    accountAgeMs < AUTO_MODERATION_THRESHOLDS.MIN_TRUSTED_ACCOUNT_AGE_MS &&
+    !hasTrustHistory;
+
+  if (isNewUntrustedAccount) {
+    score += 35;
+    reasons.push("Tài khoản mới chưa có lịch sử hoạt động (duyệt thủ công lần đầu)");
+  }
+
+  // 7. Chống đăng trùng lặp / đăng spam quá nhanh
+  const normalizedTitle = input.title.trim().toLowerCase();
+  const hasDuplicateTitle = duplicateListings.some(
+    (item) => item.title.trim().toLowerCase() === normalizedTitle,
+  );
+  if (hasDuplicateTitle) {
+    score += 40;
+    reasons.push("Trùng tiêu đề với tin đăng khác đang hoạt động");
+  } else if (recentPostsCount >= AUTO_MODERATION_THRESHOLDS.MAX_RECENT_LISTINGS_10M) {
+    score += 40;
+    reasons.push("Tần suất đăng tin bất thường trong 10 phút gần đây");
+  }
+
+  // 8. Điểm thưởng uy tín (chỉ giảm nhẹ khi không dính lỗi từ khóa/spam nặng)
+  const avgRating = reviewStats._avg.rating ?? 0;
+  const isTrustedMember =
+    (trustedListingCount > 0 || completedDealCount > 0 || (reviewStats._count.id > 0 && avgRating >= 4)) &&
+    recentRejectedCount === 0 &&
+    pendingSellerReports === 0 &&
+    contentCheck.riskScore < 30;
+
+  if (isTrustedMember) {
+    score = Math.max(0, score - 10);
+  }
+
+  const boundedScore = Math.min(100, Math.max(0, score));
+  const decision: AutoModerationDecision =
+    boundedScore <= AUTO_MODERATION_THRESHOLDS.AUTO_APPROVE_MAX_RISK
+      ? "AUTO_APPROVED"
+      : "MANUAL_REVIEW";
+
+  return {
+    decision,
+    riskScore: boundedScore,
+    reasons,
+  };
+}

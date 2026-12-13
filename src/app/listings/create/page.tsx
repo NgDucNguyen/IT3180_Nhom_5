@@ -8,14 +8,19 @@ export const dynamic = "force-dynamic";
 export default async function CreateListingPage() {
   await requireListingPageUser();
   return (
-    <main className="py-8 sm:py-12">
+    <main className="py-8 sm:py-10">
       <Container>
         <div className="mx-auto max-w-4xl">
-          <Link href="/seller/listings" className="text-sm font-semibold text-slate-500 hover:text-indigo-600">← Tin đăng của tôi</Link>
-          <div className="mb-7 mt-5">
-            <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">Góc người bán</p>
-            <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Đăng tin thiết bị</h1>
-            <p className="mt-3 text-sm leading-relaxed text-slate-500">Điền thông tin thiết bị của bạn. Tin sẽ được quản trị viên duyệt trước khi hiển thị công khai.</p>
+          <Link
+            href="/seller/listings"
+            className="text-sm font-semibold text-[#6b5e55] hover:text-[#7c4a2d]"
+          >
+            ← Tin đăng của tôi
+          </Link>
+          <div className="mb-6 mt-4">
+            <h1 className="text-2xl font-extrabold tracking-tight text-[#222222] sm:text-3xl">
+              Đăng tin thiết bị
+            </h1>
           </div>
           <ListingForm />
         </div>

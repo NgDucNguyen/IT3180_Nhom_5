@@ -25,6 +25,7 @@ const SPEC_FIELDS = [
 ] as const;
 
 const { ALLOWED_IMAGE_MIMES, MAX_FILES, MAX_FILE_SIZE_BYTES } = LISTING_UPLOAD_CONFIG;
+const CUSTOM_OPTION_VALUE = "__custom__";
 
 function readFormJson(value: string | null | undefined): unknown {
   try {
@@ -41,14 +42,21 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
   const [catalogAttempt, setCatalogAttempt] = useState(0);
+  const initialSpecs = parseSpecsJson(listing?.specsJson);
+  const initialCustomCondition = initialSpecs.conditionDetail ?? "";
   const [allowExchange, setAllowExchange] = useState(listing?.allowExchange ?? false);
   const [categoryId, setCategoryId] = useState(listing?.categoryId ?? "");
   const [brandId, setBrandId] = useState(listing?.brandId ?? "");
+  const [customCategoryName, setCustomCategoryName] = useState("");
+  const [customBrandName, setCustomBrandName] = useState("");
+  const [conditionValue, setConditionValue] = useState<string>(
+    initialCustomCondition ? CUSTOM_OPTION_VALUE : (listing?.condition ?? CONDITION.GOOD),
+  );
+  const [customConditionText, setCustomConditionText] = useState(initialCustomCondition);
   const [pending, setPending] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [uploadError, setUploadError] = useState("");
-  const initialSpecs = parseSpecsJson(listing?.specsJson);
   const parsedImages = readFormJson(listing?.imagesJson);
   const initialImages = Array.isArray(parsedImages)
     ? parsedImages.filter((value: unknown): value is string => typeof value === "string" && Boolean(value.trim()))
@@ -117,11 +125,41 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
       if (!value) delete specs[key];
       else if (value !== initialSpecs[key]) specs[key] = value;
     }
+    const isCustomCategory = categoryId === CUSTOM_OPTION_VALUE;
+    const isCustomBrand = brandId === CUSTOM_OPTION_VALUE;
+    const isCustomCondition = conditionValue === CUSTOM_OPTION_VALUE;
+    const trimmedCustomCategory = customCategoryName.trim();
+    const trimmedCustomBrand = customBrandName.trim();
+    const trimmedCustomCondition = customConditionText.trim();
+    if (isCustomCategory && (trimmedCustomCategory.length < 2 || trimmedCustomCategory.length > 60)) {
+      setError("Tên danh mục tự nhập cần từ 2 đến 60 ký tự.");
+      return;
+    }
+    if (isCustomBrand && (trimmedCustomBrand.length < 2 || trimmedCustomBrand.length > 60)) {
+      setError("Tên thương hiệu tự nhập cần từ 2 đến 60 ký tự.");
+      return;
+    }
+    if (isCustomCondition && (trimmedCustomCondition.length < 2 || trimmedCustomCondition.length > 60)) {
+      setError("Tình trạng tự nhập cần từ 2 đến 60 ký tự.");
+      return;
+    }
+
+    if (isCustomCondition) {
+      specs.conditionDetail = trimmedCustomCondition;
+    } else {
+      delete specs.conditionDetail;
+    }
+
     const imagesChanged = images.length !== initialImages.length || images.some((url, index) => url !== initialImages[index]);
     const input = {
       title: text("title"), description: text("description"), price: Number(text("price")),
-      categoryId: text("categoryId"), brandId: text("brandId") || null,
-      condition: text("condition"),
+      ...(isCustomCategory
+        ? { customCategoryName: trimmedCustomCategory }
+        : { categoryId: text("categoryId") }),
+      ...(isCustomBrand
+        ? { customBrandName: trimmedCustomBrand, brandId: null }
+        : { brandId: text("brandId") || null }),
+      condition: isCustomCondition ? CONDITION.FAIR : conditionValue,
       specsJson: Object.keys(specs).length || listing?.specsJson ? JSON.stringify(specs) : null,
       ...(!listing || imagesChanged ? { imagesJson: images.length ? JSON.stringify(images) : null } : {}),
       allowExchange, exchangePreference: allowExchange ? text("exchangePreference") || null : null,
@@ -137,7 +175,11 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
       });
       if (onSaved) onSaved(saved);
       else {
-        router.push("/seller/listings?created=1");
+        router.push(
+          saved.status === LISTING_STATUS.ACTIVE
+            ? "/seller/listings?created=auto"
+            : "/seller/listings?created=1",
+        );
         router.refresh();
       }
     } catch (failure) {
@@ -175,33 +217,117 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
       {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
       <fieldset disabled={busy} className="min-w-0 space-y-6">
         <Card className="space-y-5 sm:p-6">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">Thông tin thiết bị</h2>
-            <p className="mt-1 text-sm text-slate-500">Mô tả rõ tình trạng để người mua dễ lựa chọn.</p>
-          </div>
+          <h2 className="text-base font-bold text-slate-900">Thông tin thiết bị</h2>
           <Input name="title" label="Tiêu đề tin đăng" required minLength={5} maxLength={120}
             defaultValue={listing?.title} placeholder="Ví dụ: iPhone 13 128 GB, pin 90%" helperText="Từ 5 đến 120 ký tự." />
           <div className="grid gap-5 sm:grid-cols-2">
-            <Select name="categoryId" label="Danh mục" required placeholder="Chọn danh mục"
-              value={categoryId} onChange={(event) => setCategoryId(event.target.value)} disabled={catalogLoading || Boolean(catalogError)}
-              options={categories.map((item) => ({ value: item.id, label: item.name }))} />
-            <Select name="brandId" label="Thương hiệu" value={brandId} onChange={(event) => setBrandId(event.target.value)}
-              disabled={catalogLoading || Boolean(catalogError)}
-              options={[{ value: "", label: "Không có / Không rõ thương hiệu" }, ...brands.map((item) => ({ value: item.id, label: item.name }))]} />
+            <div className="space-y-2.5">
+              <Select
+                name="categoryId"
+                label="Danh mục"
+                required
+                placeholder="Chọn danh mục"
+                value={categoryId}
+                onChange={(event) => {
+                  setCategoryId(event.target.value);
+                  if (event.target.value !== CUSTOM_OPTION_VALUE) {
+                    setCustomCategoryName("");
+                  }
+                }}
+                disabled={catalogLoading || Boolean(catalogError)}
+                options={[
+                  ...categories.map((item) => ({ value: item.id, label: item.name })),
+                  { value: CUSTOM_OPTION_VALUE, label: "+ Khác (tự nhập danh mục mới)" },
+                ]}
+              />
+              {categoryId === CUSTOM_OPTION_VALUE && (
+                <Input
+                  name="customCategoryName"
+                  label="Nhập tên danh mục mới"
+                  required
+                  minLength={2}
+                  maxLength={60}
+                  value={customCategoryName}
+                  onChange={(event) => setCustomCategoryName(event.target.value)}
+                  placeholder="Ví dụ: Máy ảnh & Ống kính, Màn hình, Máy chơi game..."
+                />
+              )}
+            </div>
+
+            <div className="space-y-2.5">
+              <Select
+                name="brandId"
+                label="Thương hiệu"
+                value={brandId}
+                onChange={(event) => {
+                  setBrandId(event.target.value);
+                  if (event.target.value !== CUSTOM_OPTION_VALUE) {
+                    setCustomBrandName("");
+                  }
+                }}
+                disabled={catalogLoading || Boolean(catalogError)}
+                options={[
+                  { value: "", label: "Không có / Không rõ thương hiệu" },
+                  ...brands.map((item) => ({ value: item.id, label: item.name })),
+                  { value: CUSTOM_OPTION_VALUE, label: "+ Khác (tự nhập thương hiệu mới)" },
+                ]}
+              />
+              {brandId === CUSTOM_OPTION_VALUE && (
+                <Input
+                  name="customBrandName"
+                  label="Nhập tên thương hiệu mới"
+                  required
+                  minLength={2}
+                  maxLength={60}
+                  value={customBrandName}
+                  onChange={(event) => setCustomBrandName(event.target.value)}
+                  placeholder="Ví dụ: Lenovo, MSI, Logitech, Canon..."
+                />
+              )}
+            </div>
+
             <Input name="price" type="number" label="Giá bán (VNĐ)" required min={1} max={2_147_483_647}
               step={1} inputMode="numeric" defaultValue={listing?.price} placeholder="8500000" rightAddon="₫" />
-            <Select name="condition" label="Tình trạng" required defaultValue={listing?.condition ?? CONDITION.GOOD}
-              options={CONDITION_VALUES.map((value) => ({ value, label: CONDITION_LABEL_VI[value] }))} />
+            <div className="space-y-2.5">
+              <Select
+                name="condition"
+                label="Tình trạng"
+                required
+                value={conditionValue}
+                onChange={(event) => {
+                  setConditionValue(event.target.value);
+                  if (event.target.value !== CUSTOM_OPTION_VALUE) {
+                    setCustomConditionText("");
+                  }
+                }}
+                options={[
+                  ...CONDITION_VALUES.map((value) => ({
+                    value,
+                    label: CONDITION_LABEL_VI[value],
+                  })),
+                  { value: CUSTOM_OPTION_VALUE, label: "+ Khác (tự nhập tình trạng)" },
+                ]}
+              />
+              {conditionValue === CUSTOM_OPTION_VALUE && (
+                <Input
+                  name="customConditionText"
+                  label="Nhập tình trạng thiết bị"
+                  required
+                  minLength={2}
+                  maxLength={60}
+                  value={customConditionText}
+                  onChange={(event) => setCustomConditionText(event.target.value)}
+                  placeholder="Ví dụ: Mới 99% fullbox, trầy nhẹ viền, lỗi nhẹ màn hình..."
+                />
+              )}
+            </div>
           </div>
           <Textarea name="description" label="Mô tả thiết bị" required minLength={10} rows={5}
             defaultValue={listing?.description} placeholder="Tình trạng sử dụng, phụ kiện đi kèm, lỗi hoặc trầy xước nếu có..."
             helperText="Ít nhất 10 ký tự. Nêu rõ các lỗi của thiết bị nếu có." />
         </Card>
         <Card className="space-y-5 sm:p-6">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">Thông số & hình ảnh</h2>
-            <p className="mt-1 text-sm text-slate-500">Chỉ cần điền thông số phù hợp với thiết bị của bạn.</p>
-          </div>
+          <h2 className="text-base font-bold text-slate-900">Thông số &amp; hình ảnh</h2>
           <div className="grid gap-5 sm:grid-cols-2">
             {SPEC_FIELDS.map(([key, label, placeholder]) => (
               <Input key={key} name={`spec-${key}`} label={label} placeholder={placeholder} defaultValue={initialSpecs[key]} />
@@ -211,7 +337,7 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
             <Input id="listing-image-files" type="file" label="Tải ảnh thiết bị" multiple
               accept={ALLOWED_IMAGE_MIMES.join(",")} onChange={handleUpload} error={uploadError}
               disabled={images.length >= MAX_FILES}
-              className="file:mr-3 file:rounded-md file:border-0 file:bg-indigo-50 file:px-3 file:py-1 file:font-semibold file:text-indigo-700"
+              className="file:mr-3 file:rounded-md file:border-0 file:bg-[#f5ece4] file:px-3 file:py-1 file:font-semibold file:text-[#7c4a2d]"
               helperText={`JPG, PNG hoặc WebP. Tối đa ${MAX_FILE_SIZE_BYTES / 1024 ** 2} MB mỗi ảnh · ${images.length}/${MAX_FILES} ảnh.`} />
             {uploading && <p role="status" className="text-sm text-slate-600">Đang tải ảnh...</p>}
             {images.length > 0 && (
@@ -221,7 +347,7 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
                     <img src={image} alt={`Ảnh thiết bị ${index + 1}`} referrerPolicy="no-referrer"
                       className="aspect-[4/3] w-full bg-slate-100 object-contain" />
                     <div className="flex flex-wrap items-center gap-1 p-2">
-                      {index === 0 ? <span className="px-2 text-xs font-semibold text-indigo-700">Ảnh bìa</span>
+                      {index === 0 ? <span className="px-2 text-xs font-semibold text-[#7c4a2d]">Ảnh bìa</span>
                         : <Button size="sm" variant="outline" aria-label={`Đặt ảnh ${index + 1} làm ảnh bìa`}
                           onClick={() => setImages((current) => [image, ...current.filter((_, i) => i !== index)])}>
                           Đặt làm ảnh bìa
@@ -254,7 +380,7 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 pt-5">
           {onCancel ? <Button variant="outline" onClick={onCancel}>Hủy chỉnh sửa</Button>
             : <Link href="/seller/listings" className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">Tin đăng của tôi</Link>}
-          <Button type="submit" size="lg" disabled={pending || catalogLoading || Boolean(catalogError) || categories.length === 0}>
+          <Button type="submit" size="lg" disabled={pending || catalogLoading || Boolean(catalogError) || (categories.length === 0 && categoryId !== CUSTOM_OPTION_VALUE)}>
             {pending ? "Đang lưu..." : listing ? "Lưu thay đổi" : "Gửi tin chờ duyệt"}
           </Button>
         </div>

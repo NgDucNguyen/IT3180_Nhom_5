@@ -1,7 +1,15 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { LISTING_STATUS, isCondition, isListingStatus, type ListingStatus } from "@/lib/constants";
+import { evaluateListingAutoModeration } from "@/lib/auto-moderation";
+import {
+  LISTING_STATUS,
+  NOTIFICATION_TYPE,
+  isCondition,
+  isListingStatus,
+  type ListingStatus,
+} from "@/lib/constants";
 import { assertListingTransition, isListingEditable } from "@/lib/listing-state";
+import { createNotification } from "@/lib/notifications";
 import { ListingError } from "./errors";
 import { getSellerListingFilters, validateListingImages } from "./validation";
 import type { ListingInput, SellerListing, SellerListingsResult } from "./types";
@@ -25,15 +33,60 @@ function serializeListing(row: ListingRow): SellerListing {
     createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
 }
 
-async function assertCatalogReferences(tx: Prisma.TransactionClient, input: Partial<ListingInput>) {
-  if (input.categoryId) {
-    const category = await tx.category.findUnique({ where: { id: input.categoryId }, select: { id: true } });
+function slugifyCatalogName(name: string): string {
+  const normalized = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return normalized || `muc-${Date.now()}`;
+}
+
+async function resolveAndAssertCatalogReferences(
+  tx: Prisma.TransactionClient,
+  input: Partial<ListingInput>,
+): Promise<Omit<Partial<ListingInput>, "customCategoryName" | "customBrandName">> {
+  const { customCategoryName, customBrandName, ...rest } = input;
+  const resolved: Omit<Partial<ListingInput>, "customCategoryName" | "customBrandName"> = { ...rest };
+
+  if (customCategoryName) {
+    const slug = slugifyCatalogName(customCategoryName);
+    const category = await tx.category.upsert({
+      where: { slug },
+      update: {},
+      create: {
+        name: customCategoryName,
+        slug,
+        icon: "📦",
+      },
+      select: { id: true },
+    });
+    resolved.categoryId = category.id;
+  } else if (resolved.categoryId) {
+    const category = await tx.category.findUnique({ where: { id: resolved.categoryId }, select: { id: true } });
     if (!category) throw new ListingError("VALIDATION_ERROR", "Danh mục không tồn tại.", 400);
   }
-  if (input.brandId) {
-    const brand = await tx.brand.findUnique({ where: { id: input.brandId }, select: { id: true } });
+
+  if (customBrandName) {
+    const slug = slugifyCatalogName(customBrandName);
+    const brand = await tx.brand.upsert({
+      where: { slug },
+      update: {},
+      create: {
+        name: customBrandName,
+        slug,
+      },
+      select: { id: true },
+    });
+    resolved.brandId = brand.id;
+  } else if (resolved.brandId) {
+    const brand = await tx.brand.findUnique({ where: { id: resolved.brandId }, select: { id: true } });
     if (!brand) throw new ListingError("VALIDATION_ERROR", "Thương hiệu không tồn tại.", 400);
   }
+
+  return resolved;
 }
 
 async function getOwnedListing(tx: Prisma.TransactionClient, id: string, sellerId: string) {
@@ -47,12 +100,59 @@ async function getOwnedListing(tx: Prisma.TransactionClient, id: string, sellerI
 export async function createListing(sellerId: string, input: ListingInput): Promise<SellerListing> {
   const imagesJson = validateListingImages(input.imagesJson);
   return prisma.$transaction(async (tx) => {
-    await assertCatalogReferences(tx, input);
+    const resolved = await resolveAndAssertCatalogReferences(tx, input);
+    const resolvedCategoryId = resolved.categoryId ?? input.categoryId;
+
+    // Lớp 1: Kiểm duyệt tự động theo điểm rủi ro (tin sạch từ thành viên uy tín -> ACTIVE ngay; tin rủi ro -> PENDING)
+    const moderation = await evaluateListingAutoModeration(tx, {
+      sellerId,
+      categoryId: resolvedCategoryId,
+      title: input.title,
+      description: input.description,
+      price: input.price,
+      imagesJson,
+    });
+
+    const initialStatus =
+      moderation.decision === "AUTO_APPROVED"
+        ? LISTING_STATUS.ACTIVE
+        : LISTING_STATUS.PENDING;
+
     const row = await tx.listing.create({
-      data: { ...input, imagesJson, sellerId, status: LISTING_STATUS.PENDING },
+      data: {
+        title: input.title,
+        description: input.description,
+        price: input.price,
+        condition: input.condition,
+        categoryId: resolvedCategoryId,
+        brandId: resolved.brandId ?? null,
+        specsJson: input.specsJson,
+        imagesJson,
+        allowExchange: input.allowExchange,
+        exchangePreference: input.exchangePreference,
+        sellerId,
+        status: initialStatus,
+      },
       select: SELLER_LISTING_SELECT,
     });
-    return serializeListing(row);
+
+    if (initialStatus === LISTING_STATUS.ACTIVE) {
+      await createNotification(
+        {
+          userId: sellerId,
+          type: NOTIFICATION_TYPE.LISTING_APPROVED,
+          title: "Tin đăng đã được duyệt tự động",
+          message: `Tin "${row.title}" đạt tiêu chuẩn an toàn và đã hiển thị công khai ngay trên Elade.`,
+          link: `/listings/${row.id}`,
+        },
+        tx,
+      );
+    }
+
+    return {
+      ...serializeListing(row),
+      moderation,
+    };
   });
 }
 
@@ -82,14 +182,16 @@ export async function editListing(sellerId: string, id: string, input: Partial<L
     const row = await getOwnedListing(tx, id, sellerId);
     const status = row.status as ListingStatus;
     if (!isListingEditable(status)) throw new ListingError("CONFLICT", "Không thể sửa tin đang giao dịch, đã bán hoặc đã trao đổi.", 409);
-    await assertCatalogReferences(tx, input);
-    const updates = { ...input };
+    const resolved = await resolveAndAssertCatalogReferences(tx, input);
+    const updates = { ...resolved };
     // Giữ dữ liệu ảnh cũ khi người bán chỉ sửa thông tin khác của tin.
     if (updates.imagesJson !== undefined && updates.imagesJson !== row.imagesJson) {
       updates.imagesJson = validateListingImages(updates.imagesJson);
     }
     if (!(input.allowExchange ?? row.allowExchange)) updates.exchangePreference = null;
-    const changed = (Object.keys(updates) as (keyof ListingInput)[]).some((key) => updates[key] !== row[key]);
+    const changed = (
+      Object.keys(updates) as (keyof Omit<ListingInput, "customCategoryName" | "customBrandName">)[]
+    ).some((key) => updates[key] !== row[key]);
     let nextStatus = status;
     // Tin đã duyệt có nội dung mới phải duyệt lại, kể cả khi đang ẩn.
     const needsReview = status === LISTING_STATUS.REJECTED

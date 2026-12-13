@@ -1,5 +1,10 @@
 export { Container } from "./Container";
-export { EladeLogo, type EladeLogoProps } from "./EladeLogo";
+export {
+  EladeLogo,
+  EladeWordmark,
+  type EladeLogoProps,
+  type EladeWordmarkProps,
+} from "./EladeLogo";
 export { Navbar, MAIN_NAV_ITEMS, type NavItem } from "./Navbar";
 export {
   NotificationBell,
@@ -15,3 +20,4 @@ export {
   type NotificationVisualMeta,
 } from "./notification-utils";
 export { Footer } from "./Footer";
+export { ThemeToggle } from "./ThemeToggle";

@@ -12,7 +12,18 @@ import {
   formatPriceVnd,
   type SelectOption,
 } from "@/components/ui";
+import {
+  ChatBubbleIcon,
+  CheckIcon,
+  ExchangeSwapIcon,
+  FlagReportIcon,
+  HeartIcon,
+  PhoneIcon,
+  ShareLinkIcon,
+  ShoppingBagIcon,
+} from "@/components/ui/Icons";
 import { useAppSession } from "@/features/cart";
+import { openChatPopup } from "@/features/chat/events";
 import { ROLES } from "@/lib/constants";
 
 const REPORT_REASON_OPTIONS: SelectOption[] = [
@@ -26,23 +37,19 @@ const REPORT_REASON_OPTIONS: SelectOption[] = [
 export interface ListingActionSlotsProps {
   listingId: string;
   listingTitle: string;
+  listingThumbnail?: string;
   price: number;
   allowExchange: boolean;
   exchangePreference: string | null;
   isAvailableForDeal: boolean;
   sellerId?: string;
   sellerName: string;
-  /** Action Slot tùy biến từ TV5 (Yêu cầu mua) */
+  sellerPhone?: string | null;
   purchaseSlot?: ReactNode;
-  /** Handler tùy biến từ TV5 khi bấm gửi yêu cầu mua */
   onPurchaseAction?: () => void;
-  /** Action Slot tùy biến từ TV7 (Đề nghị trao đổi) */
   exchangeSlot?: ReactNode;
-  /** Handler tùy biến từ TV7 khi bấm đề nghị trao đổi */
   onExchangeAction?: () => void;
-  /** Action Slot tùy biến từ TV8 (Báo cáo vi phạm) */
   reportSlot?: ReactNode;
-  /** Handler tùy biến từ TV8 khi bấm báo cáo vi phạm */
   onReportAction?: () => void;
 }
 
@@ -54,22 +61,31 @@ interface OwnExchangeOption {
   price: number;
 }
 
+function maskPhone(phone: string): string {
+  const clean = phone.trim();
+  if (clean.length <= 4) return clean;
+  return `${clean.slice(0, Math.min(6, clean.length - 4))}****`;
+}
+
 /**
- * Cụm hành động giao dịch trên trang Chi tiết sản phẩm (/listings/[id]):
- *  - Thêm vào giỏ hàng
- *  - Gửi yêu cầu mua thật (POST /api/purchase-requests)
- *  - Đề nghị trao đổi thiết bị thật (POST /api/exchange-offers)
- *  - Báo cáo tin vi phạm thật (POST /api/reports)
+ * Cụm hành động giao dịch tông Nâu Ấm trên trang chi tiết (/listings/[id]):
+ * - Hiện số điện thoại ẩn (bấm để xem & sao chép)
+ * - Chat trực tiếp & Gửi tin nhắn nhanh 1 chạm
+ * - Gửi yêu cầu mua / trả giá
+ * - Đề nghị trao đổi thiết bị
+ * - Lưu tin (Trái tim) / Chia sẻ / Báo cáo vi phạm
  */
 export function ListingActionSlots({
   listingId,
   listingTitle,
+  listingThumbnail,
   price,
   allowExchange,
   exchangePreference,
   isAvailableForDeal,
   sellerId,
   sellerName,
+  sellerPhone,
   purchaseSlot,
   onPurchaseAction,
   exchangeSlot,
@@ -82,14 +98,17 @@ export function ListingActionSlots({
     useAppSession();
 
   const [activeSlot, setActiveSlot] = useState<ActiveSlotModal>(null);
+  const [phoneRevealed, setPhoneRevealed] = useState(false);
+  const [copiedPhone, setCopiedPhone] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const [startingChat, setStartingChat] = useState(false);
+  const [chatError, setChatError] = useState("");
+
   const [cartPending, setCartPending] = useState(false);
-  const [cartNotice, setCartNotice] = useState<{
-    tone: "info" | "error" | "auth";
-    message: string;
-  } | null>(null);
-  const [offeredPriceInput, setOfferedPriceInput] = useState<string>(
-    String(price),
-  );
+  const [cartNotice, setCartNotice] = useState<string>("");
+
+  const [offeredPriceInput, setOfferedPriceInput] = useState<string>(String(price));
   const [purchaseMessage, setPurchaseMessage] = useState("");
   const [ownListings, setOwnListings] = useState<OwnExchangeOption[]>([]);
   const [loadingOwn, setLoadingOwn] = useState(false);
@@ -107,48 +126,9 @@ export function ListingActionSlots({
     linkLabel: string;
   } | null>(null);
 
+  const isAdmin = user?.role === ROLES.ADMIN;
   const isOwnListing = Boolean(user && sellerId && user.id === sellerId);
-  const isSeller = user?.role === ROLES.SELLER;
-  const inCart = cartListingIds.has(listingId);
-
-  async function handleToggleCart() {
-    if (cartPending || !isAvailableForDeal || isOwnListing) return;
-    setCartPending(true);
-    setCartNotice(null);
-
-    // Gọi API /api/cart (POST/DELETE); nếu Guest chưa đăng nhập server trả 401 UNAUTHENTICATED
-    const result = inCart
-      ? await removeFromCart(listingId)
-      : await addToCart(listingId);
-
-    setCartPending(false);
-
-    if (result.unauthenticated) {
-      setCartNotice({
-        tone: "auth",
-        message:
-          result.message ||
-          "Vui lòng đăng nhập để lưu thiết bị vào giỏ / danh sách quan tâm.",
-      });
-      return;
-    }
-
-    if (!result.ok) {
-      setCartNotice({
-        tone: "error",
-        message:
-          result.message || "Không thể cập nhật giỏ / danh sách quan tâm.",
-      });
-      return;
-    }
-
-    setCartNotice({
-      tone: "info",
-      message: inCart
-        ? "Đã gỡ thiết bị khỏi danh sách quan tâm."
-        : "Đã lưu thiết bị vào giỏ / danh sách quan tâm.",
-    });
-  }
+  const isSaved = cartListingIds.has(listingId);
 
   useEffect(() => {
     if (activeSlot !== "exchange" || !user) return;
@@ -175,6 +155,93 @@ export function ListingActionSlots({
       cancelled = true;
     };
   }, [activeSlot, user]);
+
+  async function handleStartChat() {
+    if (startingChat || isOwnListing) return;
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+    setStartingChat(true);
+    setChatError("");
+    try {
+      const res = await fetch("/api/conversations", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ listingId }),
+      });
+      if (res.status === 401) {
+        router.push("/login");
+        return;
+      }
+      const body = (await res.json()) as {
+        data?: { conversation?: { id: string } };
+        error?: { message?: string };
+      };
+      if (!res.ok || !body.data?.conversation?.id) {
+        setChatError(body.error?.message ?? "Không thể mở cuộc trò chuyện lúc này.");
+        return;
+      }
+      // Mở pop-up trò chuyện nổi góc dưới bên trái kèm thẻ "Tư vấn sản phẩm"
+      openChatPopup({
+        conversationId: body.data.conversation.id,
+        attachedListing: {
+          id: listingId,
+          title: listingTitle,
+          price,
+          thumbnail: listingThumbnail ?? "/images/placeholder-device.svg",
+        },
+      });
+    } catch {
+      setChatError("Không thể kết nối máy chủ. Vui lòng thử lại.");
+    } finally {
+      setStartingChat(false);
+    }
+  }
+
+  async function handleToggleSaved() {
+    if (cartPending || !isAvailableForDeal || isOwnListing) return;
+    setCartPending(true);
+    setCartNotice("");
+
+    const result = isSaved
+      ? await removeFromCart(listingId)
+      : await addToCart(listingId);
+
+    setCartPending(false);
+
+    if (result.unauthenticated) {
+      router.push("/login");
+      return;
+    }
+    if (!result.ok) {
+      setCartNotice(result.message || "Không thể cập nhật tin đã lưu.");
+      return;
+    }
+    setCartNotice(isSaved ? "Đã bỏ lưu tin này." : "Đã lưu tin vào danh sách yêu thích.");
+  }
+
+  function handleRevealOrCopyPhone() {
+    if (!sellerPhone) return;
+    if (!phoneRevealed) {
+      setPhoneRevealed(true);
+      return;
+    }
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      void navigator.clipboard.writeText(sellerPhone);
+      setCopiedPhone(true);
+      window.setTimeout(() => setCopiedPhone(false), 2000);
+    }
+  }
+
+  function handleShareLink() {
+    if (typeof window !== "undefined" && navigator.clipboard) {
+      void navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2000);
+    }
+  }
 
   function openModal(slot: ActiveSlotModal) {
     if (slot === "purchase" && onPurchaseAction) {
@@ -220,17 +287,15 @@ export function ListingActionSlots({
         return;
       }
       if (!response.ok) {
-        setModalError(
-          body.error?.message ?? "Không thể gửi yêu cầu mua.",
-        );
+        setModalError(body.error?.message ?? "Không thể gửi yêu cầu mua.");
         return;
       }
       setActiveSlot(null);
       setPurchaseMessage("");
       setSuccessNotice({
-        message: "Đã gửi yêu cầu mua tới Shop thành công!",
+        message: "Đã gửi yêu cầu mua tới người bán thành công!",
         href: "/buyer/requests",
-        linkLabel: "Xem Yêu cầu mua của tôi →",
+        linkLabel: "Theo dõi Yêu cầu mua →",
       });
     } catch {
       setModalError("Không thể kết nối máy chủ. Vui lòng thử lại.");
@@ -241,6 +306,10 @@ export function ListingActionSlots({
 
   async function submitExchangeOffer() {
     if (pending) return;
+    if (!offeredListingId) {
+      setModalError("Vui lòng chọn một thiết bị đang mở bán của bạn để đổi.");
+      return;
+    }
     setPending(true);
     setModalError("");
     try {
@@ -258,18 +327,21 @@ export function ListingActionSlots({
       const body = (await response.json()) as {
         error?: { message?: string };
       };
+      if (response.status === 401) {
+        router.push("/login");
+        return;
+      }
       if (!response.ok) {
-        setModalError(
-          body.error?.message ?? "Không thể gửi đề nghị trao đổi.",
-        );
+        setModalError(body.error?.message ?? "Không thể gửi đề nghị trao đổi.");
         return;
       }
       setActiveSlot(null);
       setExchangeMessage("");
+      setCashTopUpInput("0");
       setSuccessNotice({
-        message: "Đã gửi đề nghị trao đổi thiết bị thành công!",
+        message: "Đã gửi đề nghị trao đổi tới người bán thành công!",
         href: "/exchanges",
-        linkLabel: "Theo dõi Đề nghị trao đổi →",
+        linkLabel: "Xem Đề nghị Trao đổi →",
       });
     } catch {
       setModalError("Không thể kết nối máy chủ. Vui lòng thử lại.");
@@ -296,16 +368,20 @@ export function ListingActionSlots({
       const body = (await response.json()) as {
         error?: { message?: string };
       };
+      if (response.status === 401) {
+        router.push("/login");
+        return;
+      }
       if (!response.ok) {
-        setModalError(body.error?.message ?? "Không thể gửi báo cáo.");
+        setModalError(body.error?.message ?? "Không thể gửi báo cáo vi phạm.");
         return;
       }
       setActiveSlot(null);
       setReportDescription("");
       setSuccessNotice({
-        message: "Đã ghi nhận báo cáo vi phạm để Quản trị viên xem xét.",
+        message: "Cảm ơn bạn đã báo cáo. Quản trị viên sẽ kiểm tra tin đăng này.",
         href: "/listings",
-        linkLabel: "Quay lại Khám phá →",
+        linkLabel: "Tiếp tục khám phá →",
       });
     } catch {
       setModalError("Không thể kết nối máy chủ. Vui lòng thử lại.");
@@ -314,297 +390,230 @@ export function ListingActionSlots({
     }
   }
 
+  if (isAdmin) {
+    return (
+      <div className="rounded-2xl border border-[#e7dfd8] bg-[#faf7f4] p-4 text-center">
+        <p className="text-xs font-semibold text-[#57493f]">
+          Bạn đang xem ở chế độ Quản trị viên.
+        </p>
+        <Link
+          href="/admin"
+          className="mt-2.5 inline-flex items-center justify-center rounded-xl bg-[#3e2723] px-4 py-2 text-xs font-bold text-white hover:bg-[#7c4a2d]"
+        >
+          Quay lại Bảng điều khiển Quản trị →
+        </Link>
+      </div>
+    );
+  }
+
+  if (isOwnListing) {
+    return (
+      <div className="space-y-3 rounded-2xl border border-[#e7dfd8] bg-[#faf7f4] p-4">
+        <p className="text-xs font-bold text-[#3e2723]">Tin đăng của bạn</p>
+        <div className="grid grid-cols-2 gap-2">
+          <Link
+            href="/seller/listings"
+            className="inline-flex items-center justify-center rounded-xl bg-[#7c4a2d] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#633922]"
+          >
+            Quản lý tin đăng
+          </Link>
+          <Link
+            href="/transactions"
+            className="inline-flex items-center justify-center rounded-xl border border-[#d8cec5] bg-white px-3 py-2 text-xs font-bold text-[#3e2723] transition hover:border-[#7c4a2d] hover:text-[#7c4a2d]"
+          >
+            Xem đơn nhận được
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
-      {/* Giỏ hàng / Danh sách quan tâm (US-F04-04-01) */}
-      <div
-        data-slot="tv4-cart-action"
-        data-saved={inCart ? "true" : "false"}
-        className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
-            Giỏ / Danh sách quan tâm
-          </span>
-          {isOwnListing ? (
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
-              Tin của bạn
-            </span>
-          ) : inCart ? (
-            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
-              ✓ Đã lưu
-            </span>
-          ) : (
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
-              Chưa lưu
-            </span>
-          )}
-        </div>
-
-        {isOwnListing ? (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs font-medium text-slate-600">
-            Đây là thiết bị do chính bạn đăng bán.
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant={inCart ? "secondary" : "outline"}
-              size="md"
-              fullWidth={!inCart}
-              disabled={cartPending || !isAvailableForDeal}
-              onClick={() => void handleToggleCart()}
-              className={inCart ? "flex-1" : ""}
-              aria-pressed={inCart}
-            >
-              <span aria-hidden>{inCart ? "✓" : "🛒"}</span>
-              <span>
-                {cartPending
-                  ? "Đang cập nhật..."
-                  : inCart
-                    ? "Đã lưu trong giỏ (Bấm để bỏ)"
-                    : "Lưu vào giỏ / Danh sách quan tâm"}
-              </span>
-            </Button>
-
-            {inCart && (
-              <Link
-                href="/cart"
-                className="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500"
-              >
-                Xem giỏ hàng →
-              </Link>
-            )}
-          </div>
-        )}
-
-        {!authLoading && !user && !cartNotice && !isOwnListing && (
-          <p className="text-[11px] text-slate-500">
-            Đăng nhập tài khoản để lưu thiết bị vào danh sách quan tâm và xem lại
-            bất cứ lúc nào.
-          </p>
-        )}
-
-        {cartNotice && cartNotice.tone === "auth" && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
-          >
-            <span>⚠️ {cartNotice.message}</span>
-            <Link
-              href="/login"
-              className="font-bold text-indigo-700 underline hover:text-indigo-900"
-            >
-              Đăng nhập ngay →
-            </Link>
-          </div>
-        )}
-
-        {cartNotice && cartNotice.tone === "error" && (
-          <p role="alert" className="text-xs font-medium text-rose-600">
-            {cartNotice.message}
-          </p>
-        )}
-
-        {cartNotice && cartNotice.tone === "info" && (
-          <p role="status" className="text-xs font-medium text-emerald-700">
-            ✓ {cartNotice.message}
-          </p>
-        )}
-      </div>
-
       {successNotice && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800"
-        >
-          <span>✓ {successNotice.message}</span>
-          <Link href={successNotice.href} className="underline hover:text-emerald-950">
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-900">
+          <p className="inline-flex items-center gap-1.5 font-bold">
+            <CheckIcon className="h-4 w-4 shrink-0" />
+            <span>{successNotice.message}</span>
+          </p>
+          <Link
+            href={successNotice.href}
+            className="mt-1.5 inline-block font-bold text-emerald-700 underline hover:text-emerald-800"
+          >
             {successNotice.linkLabel}
           </Link>
         </div>
       )}
 
-      {isOwnListing ? (
-        <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs text-indigo-900">
-          <p className="font-bold">Đây là sản phẩm thuộc Shop của bạn.</p>
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            <Link
-              href="/seller/listings"
-              className="rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-500"
-            >
-              Quản lý tin đăng
-            </Link>
-            <Link
-              href="/transactions"
-              className="rounded-lg border border-indigo-200 bg-white px-3 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100"
-            >
-              Xem đơn khách đặt
-            </Link>
-          </div>
-        </div>
-      ) : (
-        <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
-              Phương thức giao dịch khả dụng
+      {/* Nút hành động chính: Hiện số điện thoại + Chat */}
+      <div className="grid grid-cols-2 gap-2.5">
+        {sellerPhone ? (
+          <button
+            type="button"
+            onClick={handleRevealOrCopyPhone}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-[#7c4a2d] bg-white px-3 py-2.5 text-xs font-extrabold text-[#7c4a2d] transition hover:bg-[#f5ece4]"
+          >
+            <PhoneIcon className="h-4 w-4 shrink-0" />
+            <span>
+              {copiedPhone
+                ? "Đã sao chép!"
+                : phoneRevealed
+                  ? sellerPhone
+                  : `Hiện số ${maskPhone(sellerPhone)}`}
             </span>
-          </div>
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e7dfd8] bg-[#faf7f4] px-3 py-2.5 text-xs font-semibold text-[#9a897c]"
+          >
+            <PhoneIcon className="h-4 w-4 shrink-0" />
+            <span>Chưa có SĐT</span>
+          </button>
+        )}
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            {/* ACTION SLOT 1: TV5 — Yêu cầu mua */}
-            <div
-              data-slot="tv5-purchase-action"
-              className="flex flex-col justify-between rounded-xl border border-indigo-200 bg-white p-3.5 shadow-2xs"
-            >
-              {purchaseSlot ?? (
-                <>
-                  <div>
-                    <span className="text-xs font-bold text-indigo-950">
-                      🛒 Mua trực tiếp
-                    </span>
-                    <p className="mt-1 text-[11px] text-slate-600">
-                      Đề xuất giá mua hoặc đồng ý mức giá niêm yết{" "}
-                      <strong>{formatPriceVnd(price)}</strong>.
-                    </p>
-                  </div>
-
-                  <Button
-                    variant="primary"
-                    size="md"
-                    fullWidth
-                    disabled={!isAvailableForDeal}
-                    onClick={() => openModal("purchase")}
-                    className="mt-3"
-                  >
-                    <span>Gửi yêu cầu mua</span>
-                  </Button>
-                </>
-              )}
-            </div>
-
-            {/* ACTION SLOT 2: TV7 — Đề nghị trao đổi */}
-            <div
-              data-slot="tv7-exchange-action"
-              className={`flex flex-col justify-between rounded-xl border p-3.5 shadow-2xs ${
-                allowExchange
-                  ? "border-violet-200 bg-white"
-                  : "border-slate-200 bg-slate-100/70"
-              }`}
-            >
-              {exchangeSlot ?? (
-                <>
-                  <div>
-                    <span className="text-xs font-bold text-violet-950">
-                      🔄 Đổi máy (Trade-in)
-                    </span>
-                    <p className="mt-1 text-[11px] text-slate-600">
-                      {allowExchange
-                        ? exchangePreference ||
-                          "Chủ Shop chấp nhận đổi thiết bị khác kèm bù trừ tiền."
-                        : "Shop hiện chỉ bán thẳng, không bật nhận trao đổi cho tin này."}
-                    </p>
-                  </div>
-
-                  <Button
-                    variant="exchange"
-                    size="md"
-                    fullWidth
-                    disabled={!isAvailableForDeal || !allowExchange}
-                    onClick={() => openModal("exchange")}
-                    className="mt-3"
-                  >
-                    <span>Đề nghị trao đổi thiết bị</span>
-                  </Button>
-                </>
-              )}
-            </div>
-          </div>
-
-          {!isAvailableForDeal && (
-            <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 ring-1 ring-amber-200">
-              ⚠️ Thiết bị này hiện đang trong giao dịch hoặc đã bán/trao đổi xong,
-              không thể gửi yêu cầu mới.
-            </p>
-          )}
-        </div>
-      )}
-
-      {/* ACTION SLOT 3: TV8 — Báo cáo tin vi phạm */}
-      {!isOwnListing && (
-        <div
-          data-slot="tv8-report-action"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3"
+        <Button
+          variant="primary"
+          size="md"
+          disabled={startingChat || authLoading}
+          onClick={() => void handleStartChat()}
+          className="py-2.5 text-xs font-extrabold"
         >
-          {reportSlot ?? (
-            <>
-              <div className="flex items-center gap-2 text-xs text-slate-600">
-                <span aria-hidden>🛡️</span>
-                <span>
-                  Phát hiện thông tin sai lệch, hàng giả hoặc dấu hiệu lừa đảo?
-                </span>
-              </div>
+          <ChatBubbleIcon className="h-4 w-4 shrink-0" />
+          <span>{startingChat ? "Đang mở..." : "Chat với người bán"}</span>
+        </Button>
+      </div>
 
-              <button
-                type="button"
-                onClick={() => openModal("report")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
-              >
-                <span aria-hidden>🚩</span>
-                <span>Báo cáo tin vi phạm</span>
-              </button>
-            </>
-          )}
-        </div>
+      {/* Gửi yêu cầu mua + Đề nghị trao đổi */}
+      <div className="space-y-2">
+        {purchaseSlot ?? (
+          <Button
+            variant="secondary"
+            size="lg"
+            fullWidth
+            disabled={!isAvailableForDeal || authLoading}
+            onClick={() => openModal("purchase")}
+          >
+            <ShoppingBagIcon className="h-4 w-4 shrink-0" />
+            <span>
+              {isAvailableForDeal
+                ? "Gửi yêu cầu mua / Trả giá"
+                : "Thiết bị hiện không còn nhận đơn"}
+            </span>
+          </Button>
+        )}
+
+        {allowExchange &&
+          (exchangeSlot ?? (
+            <Button
+              variant="exchange"
+              size="lg"
+              fullWidth
+              disabled={!isAvailableForDeal || authLoading}
+              onClick={() => openModal("exchange")}
+            >
+              <ExchangeSwapIcon className="h-4 w-4 shrink-0" />
+              <span>Đề nghị trao đổi thiết bị</span>
+            </Button>
+          ))}
+      </div>
+
+      {chatError && (
+        <p role="alert" className="text-xs font-medium text-rose-600">
+          {chatError}
+        </p>
       )}
 
-      {/* MODAL 1: Gửi Yêu Cầu Mua */}
+      {/* Thanh hành động phụ: Lưu tin + Chia sẻ + Báo cáo */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#efeae6] pt-3">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={cartPending || !isAvailableForDeal}
+            onClick={() => void handleToggleSaved()}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition disabled:opacity-50 ${
+              isSaved
+                ? "border-rose-200 bg-rose-50 text-[#d0021b]"
+                : "border-[#dfd5cc] bg-white text-[#57493f] hover:border-[#7c4a2d] hover:text-[#7c4a2d]"
+            }`}
+          >
+            <HeartIcon filled={isSaved} className="h-3.5 w-3.5 shrink-0" />
+            <span>{isSaved ? "Đã lưu" : "Lưu tin"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleShareLink}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#dfd5cc] bg-white px-3 py-1.5 text-xs font-bold text-[#57493f] transition hover:border-[#7c4a2d] hover:text-[#7c4a2d]"
+          >
+            <ShareLinkIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>{copiedLink ? "Đã chép link" : "Chia sẻ"}</span>
+          </button>
+        </div>
+
+        {reportSlot ?? (
+          <button
+            type="button"
+            onClick={() => openModal("report")}
+            className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#8c7a6b] transition hover:bg-rose-50 hover:text-rose-600"
+          >
+            <FlagReportIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>Báo cáo tin</span>
+          </button>
+        )}
+      </div>
+
+      {cartNotice && (
+        <p className="text-xs font-medium text-[#7c4a2d]">{cartNotice}</p>
+      )}
+
+      {/* Modal Gửi yêu cầu mua */}
       <Modal
         open={activeSlot === "purchase"}
         onClose={() => setActiveSlot(null)}
-        title="🛒 Gửi yêu cầu mua thiết bị"
-        description={`Thiết bị: ${listingTitle} · Shop: ${sellerName}`}
+        title="Gửi yêu cầu mua thiết bị"
+        description={`Gửi đề nghị mua "${listingTitle}" tới người bán ${sellerName}.`}
         size="md"
         footer={
           <>
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={() => setActiveSlot(null)}
-            >
-              Đóng
+            <Button variant="outline" onClick={() => setActiveSlot(null)}>
+              Hủy
             </Button>
             <Button
               variant="primary"
-              size="md"
               disabled={pending}
               onClick={() => void submitPurchaseRequest()}
             >
-              {pending ? "Đang gửi..." : "Xác nhận gửi yêu cầu mua"}
+              {pending ? "Đang gửi..." : "Xác nhận gửi yêu cầu"}
             </Button>
           </>
         }
       >
         <div className="space-y-4">
+          <div className="rounded-xl bg-[#faf7f4] p-3 text-xs text-[#57493f]">
+            Giá niêm yết hiện tại:{" "}
+            <strong className="font-extrabold text-[#d0021b]">
+              {formatPriceVnd(price)}
+            </strong>
+          </div>
+
           <Input
-            label="Giá đề xuất mua (VND)"
-            name="offeredPrice"
+            label="Giá đề nghị của bạn (VNĐ)"
             type="number"
-            min={1000}
+            min={0}
+            step={100000}
             value={offeredPriceInput}
             onChange={(e) => setOfferedPriceInput(e.target.value)}
-            rightAddon="₫"
-            helperText={`Giá niêm yết hiện tại: ${formatPriceVnd(price)}`}
-            required
+            helperText="Để nguyên giá niêm yết hoặc nhập mức giá bạn muốn thương lượng."
           />
 
           <Textarea
-            label="Lời nhắn gửi Shop"
-            name="message"
+            label="Lời nhắn cho người bán"
             rows={3}
             value={purchaseMessage}
             onChange={(e) => setPurchaseMessage(e.target.value)}
-            placeholder="Ví dụ: Mình ở Bách Khoa Hà Nội, có thể qua xem và kiểm máy trực tiếp chiều nay..."
-            helperText="Nhập thời gian, địa điểm hoặc yêu cầu kiểm tra thiết bị."
+            placeholder="Ví dụ: Mình muốn hẹn xem máy trực tiếp chiều nay tại quán cà phê gần khu vực bạn..."
           />
 
           {modalError && (
@@ -615,97 +624,82 @@ export function ListingActionSlots({
         </div>
       </Modal>
 
-      {/* MODAL 2: Đề Nghị Trao Đổi */}
+      {/* Modal Đề nghị trao đổi */}
       <Modal
         open={activeSlot === "exchange"}
         onClose={() => setActiveSlot(null)}
-        title="🔄 Đề nghị trao đổi thiết bị"
-        description={`Đổi lấy máy mục tiêu: ${listingTitle}`}
+        title="Đề nghị trao đổi thiết bị"
+        description={`Chọn một thiết bị đang mở bán của bạn để đổi lấy "${listingTitle}".`}
         size="md"
         footer={
           <>
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={() => setActiveSlot(null)}
-            >
-              Đóng
+            <Button variant="outline" onClick={() => setActiveSlot(null)}>
+              Hủy
             </Button>
-            {ownListings.length > 0 && (
-              <Button
-                variant="exchange"
-                size="md"
-                disabled={pending || !offeredListingId}
-                onClick={() => void submitExchangeOffer()}
-              >
-                {pending ? "Đang gửi..." : "Gửi đề nghị trao đổi"}
-              </Button>
-            )}
+            <Button
+              variant="exchange"
+              disabled={pending || ownListings.length === 0}
+              onClick={() => void submitExchangeOffer()}
+            >
+              {pending ? "Đang gửi..." : "Gửi đề nghị trao đổi"}
+            </Button>
           </>
         }
       >
         <div className="space-y-4">
+          {exchangePreference && (
+            <div className="rounded-xl border border-violet-200 bg-violet-50 p-3 text-xs text-violet-900">
+              <strong>Mong muốn của chủ máy:</strong> {exchangePreference}
+            </div>
+          )}
+
           {loadingOwn ? (
-            <p className="text-xs text-slate-500">
-              Đang tải danh sách thiết bị đang bán của bạn...
+            <p className="text-xs text-[#6b5e55]">
+              Đang tải danh sách thiết bị đang mở bán của bạn...
             </p>
           ) : ownListings.length === 0 ? (
-            <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
               <p className="font-bold">
-                {isSeller
-                  ? "Bạn chưa có sản phẩm nào đang ACTIVE để đem đi trao đổi."
-                  : "Chỉ tài khoản đã mở Shop và có sản phẩm đang mở bán mới có thể gửi đề nghị trao đổi máy."}
+                Bạn chưa có thiết bị nào đang mở bán để mang ra trao đổi.
               </p>
-              <div className="flex flex-wrap gap-2">
-                {!isSeller ? (
-                  <Link
-                    href="/seller/upgrade"
-                    className="rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white"
-                  >
-                    🚀 Mở Shop để đăng máy trao đổi
-                  </Link>
-                ) : (
-                  <Link
-                    href="/listings/create"
-                    className="rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white"
-                  >
-                    + Đăng thêm thiết bị ngay
-                  </Link>
-                )}
-              </div>
+              <p className="mt-1">
+                Hãy đăng tin thiết bị bạn muốn đổi và chờ duyệt để sử dụng tính năng giao lưu đổi máy.
+              </p>
+              <Link
+                href="/listings/create"
+                className="mt-3 inline-flex rounded-xl bg-[#7c4a2d] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#633922]"
+              >
+                + Đăng tin thiết bị ngay
+              </Link>
             </div>
           ) : (
             <>
               <Select
-                label="Chọn thiết bị của bạn đem ra đổi"
-                name="offeredListingId"
+                label="Chọn thiết bị bạn mang ra trao đổi"
                 value={offeredListingId}
                 onChange={(e) => setOfferedListingId(e.target.value)}
                 options={ownListings.map((item) => ({
                   value: item.id,
                   label: `${item.title} (${formatPriceVnd(item.price)})`,
                 }))}
-                required
               />
 
               <Input
-                label="Số tiền bù thêm cho Shop (VND)"
-                name="cashTopUp"
+                label="Tiền bù thêm dự kiến (VNĐ)"
                 type="number"
                 min={0}
+                step={100000}
                 value={cashTopUpInput}
                 onChange={(e) => setCashTopUpInput(e.target.value)}
-                rightAddon="₫"
-                helperText="Nhập 0 nếu trao đổi ngang giá trị."
+                helperText="Nhập 0 nếu đề nghị trao đổi ngang."
               />
 
               <Textarea
-                label="Ghi chú tình trạng máy & đề xuất giao lưu"
-                name="message"
+                label="Ghi chú trao đổi"
                 rows={3}
                 value={exchangeMessage}
                 onChange={(e) => setExchangeMessage(e.target.value)}
-                placeholder="Ví dụ: Máy mình fullbox còn bảo hành, bù thêm bạn 2.500.000đ..."
+                placeholder="Mô tả thêm tình trạng máy của bạn và địa điểm gặp kiểm máy..."
               />
             </>
           )}
@@ -718,52 +712,42 @@ export function ListingActionSlots({
         </div>
       </Modal>
 
-      {/* MODAL 3: Báo Cáo Vi Phạm */}
+      {/* Modal Báo cáo tin vi phạm */}
       <Modal
         open={activeSlot === "report"}
         onClose={() => setActiveSlot(null)}
-        title="🚩 Báo cáo tin đăng vi phạm"
-        description={`Báo cáo thiết bị: ${listingTitle}`}
+        title="Báo cáo tin đăng vi phạm"
+        description="Thông tin báo cáo sẽ được gửi tới đội ngũ kiểm duyệt để bảo vệ cộng đồng."
         size="md"
         footer={
           <>
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={() => setActiveSlot(null)}
-            >
-              Huỷ
+            <Button variant="outline" onClick={() => setActiveSlot(null)}>
+              Hủy
             </Button>
             <Button
               variant="danger"
-              size="md"
               disabled={pending}
               onClick={() => void submitReport()}
             >
-              {pending ? "Đang gửi..." : "Gửi báo cáo vi phạm"}
+              {pending ? "Đang gửi..." : "Gửi báo cáo"}
             </Button>
           </>
         }
       >
         <div className="space-y-4">
           <Select
-            label="Lý do báo cáo vi phạm"
-            name="reason"
+            label="Lý do báo cáo"
             value={reportReason}
             onChange={(e) => setReportReason(e.target.value)}
             options={REPORT_REASON_OPTIONS}
-            required
           />
-
           <Textarea
-            label="Mô tả chi tiết vi phạm"
-            name="description"
+            label="Mô tả chi tiết (không bắt buộc)"
             rows={3}
             value={reportDescription}
             onChange={(e) => setReportDescription(e.target.value)}
-            placeholder="Mô tả rõ điểm bất thường (giá ảo, ảnh mạng, yêu cầu cọc trước...) để Admin xử lý."
+            placeholder="Cung cấp thêm thông tin để kiểm duyệt viên xử lý nhanh hơn..."
           />
-
           {modalError && (
             <p role="alert" className="text-xs font-semibold text-rose-600">
               {modalError}

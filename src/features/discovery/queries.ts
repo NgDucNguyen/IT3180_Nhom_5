@@ -3,6 +3,7 @@ import {
   EXCHANGE_OFFER_STATUS,
   LISTING_STATUS,
   PURCHASE_REQUEST_STATUS,
+  ROLES,
   type Condition,
   type ListingStatus,
 } from "@/lib/constants";
@@ -11,12 +12,14 @@ import {
   isListingPubliclyVisible,
 } from "@/lib/listing-state";
 import { prisma } from "@/lib/prisma";
+import { getUsersReviewStatsMap, type UserReviewStats } from "@/features/review/service";
 import type {
   DiscoveryCatalogSummary,
   DiscoveryFilterParams,
   DiscoveryListingDetail,
   DiscoveryListingItem,
   DiscoverySearchResult,
+  MarketPriceRange,
 } from "./types";
 import {
   normalizeDiscoverySearchParams,
@@ -25,9 +28,6 @@ import {
 } from "./utils";
 import { MAX_COMPARE_ITEMS, normalizeCompareIds } from "./compare";
 
-/**
- * Cấu hình select chuẩn cho thẻ sản phẩm (ListingCard) — tuyệt đối không lấy passwordHash.
- */
 const LISTING_CARD_SELECT = {
   id: true,
   title: true,
@@ -59,6 +59,7 @@ const LISTING_CARD_SELECT = {
     select: {
       id: true,
       fullName: true,
+      city: true,
       avatarUrl: true,
       shop: {
         select: {
@@ -79,7 +80,11 @@ type RawListingCardRow = Prisma.ListingGetPayload<{
   select: typeof LISTING_CARD_SELECT;
 }>;
 
-function mapRowToDiscoveryItem(row: RawListingCardRow): DiscoveryListingItem {
+function mapRowToDiscoveryItem(
+  row: RawListingCardRow,
+  reviewStatsMap?: Map<string, UserReviewStats>,
+): DiscoveryListingItem {
+  const stats = reviewStatsMap?.get(row.seller.id);
   return {
     id: row.id,
     title: row.title,
@@ -87,6 +92,7 @@ function mapRowToDiscoveryItem(row: RawListingCardRow): DiscoveryListingItem {
     price: row.price,
     condition: row.condition as Condition,
     specs: parseSpecsJson(row.specsJson),
+    specsJson: row.specsJson,
     images: parseImagesJson(row.imagesJson),
     allowExchange: row.allowExchange,
     exchangePreference: row.exchangePreference,
@@ -97,15 +103,15 @@ function mapRowToDiscoveryItem(row: RawListingCardRow): DiscoveryListingItem {
     seller: {
       id: row.seller.id,
       fullName: row.seller.fullName,
+      city: row.seller.city || row.seller.shop?.city || "Hà Nội",
       avatarUrl: row.seller.avatarUrl,
+      averageRating: stats?.averageRating ?? 0,
+      reviewCount: stats?.reviewCount ?? 0,
       shop: row.seller.shop,
     },
   };
 }
 
-/**
- * Lấy danh mục, thương hiệu và thống kê số lượng tin ACTIVE phục vụ Trang chủ & Bộ lọc.
- */
 export async function getDiscoveryCatalog(): Promise<DiscoveryCatalogSummary> {
   const [categories, brands, totalActiveListings, totalExchangeListings] =
     await Promise.all([
@@ -174,12 +180,6 @@ export async function getDiscoveryCatalog(): Promise<DiscoveryCatalogSummary> {
   };
 }
 
-/**
- * Lấy dữ liệu nổi bật cho Trang chủ (`/`):
- * - Danh mục & Thương hiệu kèm số tin đang bán
- * - Danh sách thiết bị nổi bật có nhận trao đổi (Swap)
- * - Danh sách tin đăng mới nhất đang ACTIVE
- */
 export async function getHomeFeaturedData(): Promise<{
   catalog: DiscoveryCatalogSummary;
   exchangeListings: DiscoveryListingItem[];
@@ -193,7 +193,7 @@ export async function getHomeFeaturedData(): Promise<{
         allowExchange: true,
       },
       orderBy: { createdAt: "desc" },
-      take: 4,
+      take: 10,
       select: LISTING_CARD_SELECT,
     }),
     prisma.listing.findMany({
@@ -201,23 +201,24 @@ export async function getHomeFeaturedData(): Promise<{
         status: LISTING_STATUS.ACTIVE,
       },
       orderBy: { createdAt: "desc" },
-      take: 8,
+      take: 10,
       select: LISTING_CARD_SELECT,
     }),
   ]);
 
+  const sellerIds = [
+    ...rawExchange.map((r) => r.seller.id),
+    ...rawLatest.map((r) => r.seller.id),
+  ];
+  const statsMap = await getUsersReviewStatsMap(sellerIds);
+
   return {
     catalog,
-    exchangeListings: rawExchange.map(mapRowToDiscoveryItem),
-    latestListings: rawLatest.map(mapRowToDiscoveryItem),
+    exchangeListings: rawExchange.map((row) => mapRowToDiscoveryItem(row, statsMap)),
+    latestListings: rawLatest.map((row) => mapRowToDiscoveryItem(row, statsMap)),
   };
 }
 
-/**
- * Tìm kiếm và lọc đa tiêu chí các tin đăng công khai (`status = ACTIVE`).
- * Hỗ trợ: từ khoá `q`, `category` (slug/id), `brand` (slug/id), `condition`,
- * `minPrice`, `maxPrice`, `allowExchange`, sắp xếp và phân trang.
- */
 export async function searchActiveListings(
   rawParams:
     | DiscoveryFilterParams
@@ -237,7 +238,6 @@ export async function searchActiveListings(
     { status: LISTING_STATUS.ACTIVE },
   ];
 
-  // Lọc theo từ khoá (tìm trên tiêu đề, mô tả, ghi chú trao đổi, tên hãng, tên danh mục)
   if (filters.q) {
     andConditions.push({
       OR: [
@@ -250,7 +250,6 @@ export async function searchActiveListings(
     });
   }
 
-  // Lọc theo Danh mục (chấp nhận cả slug hoặc id)
   if (filters.category) {
     andConditions.push({
       OR: [
@@ -260,19 +259,25 @@ export async function searchActiveListings(
     });
   }
 
-  // Lọc theo Thương hiệu (chấp nhận cả slug hoặc id)
   if (filters.brand) {
     andConditions.push({
       OR: [{ brand: { slug: filters.brand } }, { brandId: filters.brand }],
     });
   }
 
-  // Lọc theo Tình trạng thiết bị (NEW | LIKE_NEW | GOOD | FAIR)
+  if (filters.city) {
+    andConditions.push({
+      OR: [
+        { seller: { city: filters.city } },
+        { seller: { shop: { city: filters.city } } },
+      ],
+    });
+  }
+
   if (filters.condition) {
     andConditions.push({ condition: filters.condition });
   }
 
-  // Lọc theo khoảng giá VNĐ
   if (filters.minPrice !== undefined) {
     andConditions.push({ price: { gte: filters.minPrice } });
   }
@@ -280,7 +285,6 @@ export async function searchActiveListings(
     andConditions.push({ price: { lte: filters.maxPrice } });
   }
 
-  // Lọc các thiết bị có nhận trao đổi
   if (filters.allowExchange === true) {
     andConditions.push({ allowExchange: true });
   }
@@ -307,10 +311,11 @@ export async function searchActiveListings(
     }),
   ]);
 
+  const statsMap = await getUsersReviewStatsMap(rows.map((r) => r.seller.id));
   const totalPages = Math.max(1, Math.ceil(total / filters.limit));
 
   return {
-    items: rows.map(mapRowToDiscoveryItem),
+    items: rows.map((row) => mapRowToDiscoveryItem(row, statsMap)),
     total,
     page: filters.page,
     limit: filters.limit,
@@ -320,11 +325,13 @@ export async function searchActiveListings(
 }
 
 /**
- * Truy vấn chi tiết một sản phẩm theo ID kèm danh sách sản phẩm cùng danh mục.
- * Chỉ hiển thị sản phẩm công khai (ACTIVE) hoặc đang trong giao dịch/đã bán để xem thông tin;
- * ẩn hoàn toàn các tin PENDING, HIDDEN, REJECTED đối với trang công khai.
+ * Truy vấn chi tiết một tin đăng theo ID kèm khoảng giá tham khảo thị trường và tin liên quan.
+ * Tin PENDING/HIDDEN/REJECTED chỉ hiển thị cho chính chủ tin hoặc Admin kiểm duyệt.
  */
-export async function getListingDetailById(id: string): Promise<{
+export async function getListingDetailById(
+  id: string,
+  options?: { viewer?: { id: string; role: string } | null },
+): Promise<{
   listing: DiscoveryListingDetail | null;
   relatedListings: DiscoveryListingItem[];
 }> {
@@ -367,6 +374,7 @@ export async function getListingDetailById(id: string): Promise<{
           id: true,
           fullName: true,
           phone: true,
+          city: true,
           avatarUrl: true,
           createdAt: true,
           shop: {
@@ -408,28 +416,73 @@ export async function getListingDetailById(id: string): Promise<{
   }
 
   const status = row.status as ListingStatus;
+  const viewer = options?.viewer ?? null;
+  const isOwnerOrAdmin = Boolean(
+    viewer && (viewer.role === ROLES.ADMIN || viewer.id === row.seller.id),
+  );
 
-  // Luật hiển thị: Tin PENDING / HIDDEN / REJECTED không hiển thị công khai trên Discovery
   const canViewDetail =
     isListingPubliclyVisible(status) ||
     status === LISTING_STATUS.IN_TRANSACTION ||
     status === LISTING_STATUS.SOLD ||
-    status === LISTING_STATUS.EXCHANGED;
+    status === LISTING_STATUS.EXCHANGED ||
+    isOwnerOrAdmin;
 
   if (!canViewDetail) {
     return { listing: null, relatedListings: [] };
   }
 
-  const relatedRows = await prisma.listing.findMany({
-    where: {
-      categoryId: row.category.id,
-      status: LISTING_STATUS.ACTIVE,
-      id: { not: row.id },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 4,
-    select: LISTING_CARD_SELECT,
-  });
+  const [relatedRows, soldCount, priceAgg, sellerStatsMap] = await Promise.all([
+    prisma.listing.findMany({
+      where: {
+        categoryId: row.category.id,
+        status: LISTING_STATUS.ACTIVE,
+        id: { not: row.id },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+      select: LISTING_CARD_SELECT,
+    }),
+    prisma.listing.count({
+      where: {
+        sellerId: row.seller.id,
+        status: { in: [LISTING_STATUS.SOLD, LISTING_STATUS.EXCHANGED] },
+      },
+    }),
+    prisma.listing.aggregate({
+      where: {
+        categoryId: row.category.id,
+        status: { in: [LISTING_STATUS.ACTIVE, LISTING_STATUS.SOLD, LISTING_STATUS.EXCHANGED] },
+      },
+      _min: { price: true },
+      _max: { price: true },
+      _avg: { price: true },
+      _count: { id: true },
+    }),
+    getUsersReviewStatsMap([row.seller.id]),
+  ]);
+
+  const relatedStatsMap = await getUsersReviewStatsMap(
+    relatedRows.map((r) => r.seller.id),
+  );
+  const sellerStats = sellerStatsMap.get(row.seller.id);
+
+  let marketPriceRange: MarketPriceRange | null = null;
+  if (
+    priceAgg._count.id >= 2 &&
+    priceAgg._min.price !== null &&
+    priceAgg._max.price !== null &&
+    priceAgg._avg.price !== null
+  ) {
+    const avgPrice = Math.round(priceAgg._avg.price);
+    marketPriceRange = {
+      minPrice: priceAgg._min.price,
+      maxPrice: priceAgg._max.price,
+      avgPrice,
+      sampleCount: priceAgg._count.id,
+      isGoodDeal: row.price <= avgPrice,
+    };
+  }
 
   const detail: DiscoveryListingDetail = {
     id: row.id,
@@ -438,6 +491,7 @@ export async function getListingDetailById(id: string): Promise<{
     price: row.price,
     condition: row.condition as Condition,
     specs: parseSpecsJson(row.specsJson),
+    specsJson: row.specsJson,
     images: parseImagesJson(row.imagesJson),
     allowExchange: row.allowExchange,
     exchangePreference: row.exchangePreference,
@@ -450,11 +504,16 @@ export async function getListingDetailById(id: string): Promise<{
       id: row.seller.id,
       fullName: row.seller.fullName,
       phone: row.seller.phone,
+      city: row.seller.city || row.seller.shop?.city || "Hà Nội",
       avatarUrl: row.seller.avatarUrl,
       createdAt: row.seller.createdAt,
+      averageRating: sellerStats?.averageRating ?? 0,
+      reviewCount: sellerStats?.reviewCount ?? 0,
       shop: row.seller.shop,
       activeListingCount: row.seller._count.listings,
+      soldListingCount: soldCount,
     },
+    marketPriceRange,
     isAvailableForDeal: isListingAvailableForDeal(status),
     pendingPurchaseRequestCount: row._count.purchaseRequests,
     pendingExchangeOfferCount: row._count.offersAsTarget,
@@ -462,16 +521,10 @@ export async function getListingDetailById(id: string): Promise<{
 
   return {
     listing: detail,
-    relatedListings: relatedRows.map(mapRowToDiscoveryItem),
+    relatedListings: relatedRows.map((r) => mapRowToDiscoveryItem(r, relatedStatsMap)),
   };
 }
 
-/**
- * Truy vấn tối đa 3 tin đăng ACTIVE phục vụ trang So sánh cấu hình (`/compare`).
- * - Chỉ lấy các tin có `status = ACTIVE` (lọc bỏ PENDING / HIDDEN / REJECTED / SOLD / EXCHANGED).
- * - Dùng `LISTING_CARD_SELECT` tường minh nên tuyệt đối không lộ `passwordHash`.
- * - Giữ nguyên thứ tự ID người dùng truyền lên.
- */
 export async function getListingsForComparison(
   rawIds: string | string[] | null | undefined,
 ): Promise<DiscoveryListingItem[]> {
@@ -488,6 +541,7 @@ export async function getListingsForComparison(
     select: LISTING_CARD_SELECT,
   });
 
+  const statsMap = await getUsersReviewStatsMap(rows.map((r) => r.seller.id));
   const rowById = new Map<string, RawListingCardRow>();
   for (const row of rows) {
     rowById.set(row.id, row);
@@ -497,7 +551,7 @@ export async function getListingsForComparison(
   for (const id of ids) {
     const matched = rowById.get(id);
     if (matched) {
-      ordered.push(mapRowToDiscoveryItem(matched));
+      ordered.push(mapRowToDiscoveryItem(matched, statsMap));
     }
   }
 

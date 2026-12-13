@@ -1,16 +1,13 @@
 import { isCondition, type Condition } from "@/lib/constants";
-import type { DiscoveryFilterParams, SortOption } from "./types";
+import type { DiscoveryFilterParams, SortOption, ViewMode } from "./types";
 
 const DEFAULT_DEVICE_IMAGE = "/images/placeholder-device.svg";
 
-/**
- * Từ điển nhãn thông số kỹ thuật tiếng Việt cho bảng specsJson.
- */
 export const SPEC_LABELS_VI: Record<string, string> = {
   screen: "Màn hình",
   chip: "Vi xử lý (Chip)",
   cpu: "Bộ vi xử lý (CPU)",
-  gpu: "Card đồ hoạ (GPU)",
+  gpu: "Card đồ họa (GPU)",
   ram: "Bộ nhớ RAM",
   storage: "Dung lượng lưu trữ",
   battery: "Dung lượng / Tình trạng Pin",
@@ -27,9 +24,6 @@ export const SPEC_LABELS_VI: Record<string, string> = {
   color: "Màu sắc",
 };
 
-/**
- * Chuyển khoá thông số kỹ thuật tiếng Anh sang nhãn tiếng Việt dễ đọc.
- */
 export function formatSpecLabel(key: string): string {
   const normalized = key.trim().toLowerCase();
   if (SPEC_LABELS_VI[normalized]) {
@@ -38,9 +32,6 @@ export function formatSpecLabel(key: string): string {
   return key.charAt(0).toUpperCase() + key.slice(1);
 }
 
-/**
- * Giải mã an toàn chuỗi JSON specsJson từ SQLite thành đối tượng key-value.
- */
 export function parseSpecsJson(
   specsJson: string | null | undefined,
 ): Record<string, string> {
@@ -64,9 +55,6 @@ export function parseSpecsJson(
   return {};
 }
 
-/**
- * Giải mã an toàn chuỗi JSON imagesJson từ SQLite thành mảng URL ảnh.
- */
 export function parseImagesJson(
   imagesJson: string | null | undefined,
 ): string[] {
@@ -111,16 +99,13 @@ function parseNonNegativeInt(raw: string | undefined): number | undefined {
   return Math.floor(num);
 }
 
-/**
- * Chuẩn hoá tham số tìm kiếm & lọc từ URL searchParams.
- * Đảm bảo an toàn kiểu dữ liệu, chặn số âm hoặc tham số rác.
- */
 export function normalizeDiscoverySearchParams(
   raw: Record<string, string | string[] | undefined>,
 ): DiscoveryFilterParams {
   const q = getFirstString(raw.q);
   const category = getFirstString(raw.category);
   const brand = getFirstString(raw.brand);
+  const city = getFirstString(raw.city);
 
   const rawCondition = getFirstString(raw.condition);
   const condition: Condition | undefined =
@@ -129,7 +114,6 @@ export function normalizeDiscoverySearchParams(
   let minPrice = parseNonNegativeInt(getFirstString(raw.minPrice));
   let maxPrice = parseNonNegativeInt(getFirstString(raw.maxPrice));
 
-  // Nếu người dùng nhập minPrice > maxPrice thì tự động hoán đổi để không lỗi truy vấn
   if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
     const temp = minPrice;
     minPrice = maxPrice;
@@ -144,33 +128,36 @@ export function normalizeDiscoverySearchParams(
   const sort: SortOption =
     rawSort === "price_asc" || rawSort === "price_desc" ? rawSort : "newest";
 
+  const rawView = getFirstString(raw.view);
+  const view: ViewMode | undefined =
+    rawView === "list" || rawView === "grid" ? rawView : undefined;
+
   const rawPage = Number(getFirstString(raw.page) ?? "1");
   const page =
     Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
 
-  const rawLimit = Number(getFirstString(raw.limit) ?? "9");
+  const rawLimit = Number(getFirstString(raw.limit) ?? "15");
   const limit =
     Number.isFinite(rawLimit) && rawLimit > 0
       ? Math.min(Math.floor(rawLimit), 48)
-      : 9;
+      : 15;
 
   return {
     q,
     category,
     brand,
+    ...(city ? { city } : {}),
     condition,
     minPrice,
     maxPrice,
     allowExchange,
     sort,
+    ...(view ? { view } : {}),
     page,
     limit,
   };
 }
 
-/**
- * Chuyển bộ lọc hiện tại thành đối tượng query string để truyền cho Pagination hoặc Link.
- */
 export function serializeDiscoverySearchParams(
   filters: Partial<DiscoveryFilterParams>,
 ): Record<string, string | undefined> {
@@ -178,6 +165,7 @@ export function serializeDiscoverySearchParams(
     q: filters.q,
     category: filters.category,
     brand: filters.brand,
+    city: filters.city,
     condition: filters.condition,
     minPrice:
       filters.minPrice !== undefined ? String(filters.minPrice) : undefined,
@@ -185,13 +173,10 @@ export function serializeDiscoverySearchParams(
       filters.maxPrice !== undefined ? String(filters.maxPrice) : undefined,
     allowExchange: filters.allowExchange ? "true" : undefined,
     sort: filters.sort && filters.sort !== "newest" ? filters.sort : undefined,
+    view: filters.view && filters.view !== "grid" ? filters.view : undefined,
   };
 }
 
-/**
- * Tính chỉ số ảnh kế tiếp hoặc trước đó theo vòng tròn (wrap-around) cho Gallery và Lightbox.
- * Luôn trả về chỉ số hợp lệ trong `[0, total - 1]` (hoặc `0` nếu mảng chỉ có <= 1 ảnh).
- */
 export function getNextGalleryIndex(
   currentIndex: number,
   total: number,

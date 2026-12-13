@@ -10,14 +10,25 @@ import {
   StatusBadge,
 } from "@/components/ui";
 import {
+  CheckCircleIcon,
+  CheckIcon,
+  ClipboardIcon,
+  HandshakeIcon,
+  ShieldCheckIcon,
+  StorefrontIcon,
+} from "@/components/ui/Icons";
+import { evaluateTransactionDeadline } from "@/features/transaction/rules";
+import {
   AUDIT_ACTION,
   LISTING_STATUS,
   REPORT_STATUS,
   ROLES,
   TRANSACTION_STATUS,
+  TRANSACTION_TYPE,
   USER_STATUS,
 } from "@/lib/constants";
 import type {
+  listAdminInProgressTransactions,
   listAdminListings,
   listAdminReports,
   listAdminUsers,
@@ -26,6 +37,9 @@ import type {
 export type AdminListingItem = Awaited<ReturnType<typeof listAdminListings>>[number];
 export type AdminReportItem = Awaited<ReturnType<typeof listAdminReports>>[number];
 export type AdminUserItem = Awaited<ReturnType<typeof listAdminUsers>>[number];
+export type AdminInProgressTxItem = Awaited<
+  ReturnType<typeof listAdminInProgressTransactions>
+>[number];
 
 interface AdminStatsPayload {
   listingsByStatus: Record<string, number>;
@@ -58,6 +72,7 @@ export interface AdminDashboardProps {
   initialListings: AdminListingItem[];
   initialReports: AdminReportItem[];
   initialUsers: AdminUserItem[];
+  initialInProgressTransactions?: AdminInProgressTxItem[];
 }
 
 const AUDIT_ACTION_LABELS: Record<string, string> = {
@@ -67,9 +82,36 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   [AUDIT_ACTION.DISMISS_REPORT]: "Bỏ qua báo cáo",
   [AUDIT_ACTION.LOCK_USER]: "Khóa tài khoản",
   [AUDIT_ACTION.UNLOCK_USER]: "Mở khóa tài khoản",
-  [AUDIT_ACTION.VERIFY_SHOP]: "Xác minh Shop",
-  [AUDIT_ACTION.UNVERIFY_SHOP]: "Gỡ xác minh Shop",
+  [AUDIT_ACTION.VERIFY_SHOP]: "Xác minh cửa hàng",
+  [AUDIT_ACTION.UNVERIFY_SHOP]: "Gỡ xác minh cửa hàng",
+  [AUDIT_ACTION.CANCEL_TRANSACTION]: "Hủy giao dịch treo",
 };
+
+const REPORT_REASON_LABELS: Record<string, string> = {
+  FRAUD: "Dấu hiệu lừa đảo",
+  COUNTERFEIT: "Hàng giả / hàng nhái",
+  WRONG_SPECS: "Sai thông số kỹ thuật",
+  SPAM: "Tin rác / trùng lặp",
+  OTHER: "Lý do khác",
+};
+
+const AUDIT_TARGET_LABELS: Record<string, string> = {
+  LISTING: "Tin đăng",
+  REPORT: "Báo cáo",
+  USER: "Tài khoản",
+  SHOP: "Cửa hàng",
+  CATEGORY: "Danh mục",
+  BRAND: "Thương hiệu",
+  TRANSACTION: "Giao dịch",
+};
+
+function formatDeadlineShort(ms: number): string {
+  const totalHours = Math.max(1, Math.ceil(ms / (60 * 60 * 1000)));
+  const days = Math.floor(totalHours / 24);
+  const hours = totalHours % 24;
+  if (days > 0) return hours > 0 ? `${days} ngày ${hours} giờ` : `${days} ngày`;
+  return `${hours} giờ`;
+}
 
 function calcPercent(value: number, total: number): number {
   if (total <= 0) return 0;
@@ -80,13 +122,20 @@ export function AdminDashboard({
   initialListings,
   initialReports,
   initialUsers,
+  initialInProgressTransactions = [],
 }: AdminDashboardProps) {
-  const [tab, setTab] = useState<"listings" | "reports" | "users" | "audit">(
-    "listings",
-  );
+  const [tab, setTab] = useState<
+    "listings" | "reports" | "transactions" | "users" | "audit"
+  >("listings");
   const [listings, setListings] = useState<AdminListingItem[]>(initialListings);
   const [reports, setReports] = useState<AdminReportItem[]>(initialReports);
   const [users, setUsers] = useState<AdminUserItem[]>(initialUsers);
+  const [inProgressTxs, setInProgressTxs] = useState<AdminInProgressTxItem[]>(
+    initialInProgressTransactions,
+  );
+  const [txCancelReasons, setTxCancelReasons] = useState<Record<string, string>>(
+    {},
+  );
 
   const [listingFilter, setListingFilter] = useState<string>("ALL");
   const [reportFilter, setReportFilter] = useState<string>("ALL");
@@ -249,8 +298,8 @@ export function AdminDashboard({
       );
       setNotice(
         action === "approve"
-          ? `Đã duyệt tin "${body.data.title}" lên sàn (ACTIVE).`
-          : `Đã từ chối / gỡ tin "${body.data.title}" (REJECTED).`,
+          ? `Đã duyệt tin "${body.data.title}" lên sàn.`
+          : `Đã từ chối / gỡ tin "${body.data.title}".`,
       );
       void loadStats();
     } catch {
@@ -323,8 +372,8 @@ export function AdminDashboard({
         status === "RESOLVED"
           ? rejectListing
             ? "Đã xác nhận vi phạm & gỡ tin đăng liên quan."
-            : "Đã đánh dấu báo cáo là đã xử lý (RESOLVED)."
-          : "Đã bỏ qua báo cáo (DISMISSED).",
+            : "Đã đánh dấu báo cáo là đã xử lý."
+          : "Đã bỏ qua báo cáo.",
       );
       void loadStats();
     } catch {
@@ -423,6 +472,48 @@ export function AdminDashboard({
     }
   }
 
+  async function handleCancelStaleTransaction(txId: string) {
+    if (busyKey) return;
+    setBusyKey(`tx:${txId}`);
+    setError("");
+    setNotice("");
+    const reason = (txCancelReasons[txId] ?? "").trim();
+
+    try {
+      const response = await fetch(`/api/admin/transactions/${txId}/cancel`, {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: reason || undefined }),
+      });
+      const body = (await response.json()) as {
+        data?: { id: string; listingId: string; secondaryListingId: string | null };
+        error?: { message?: string };
+      };
+      if (!response.ok || !body.data) {
+        setError(body.error?.message ?? "Không thể hủy giao dịch đang xử lý.");
+        return;
+      }
+
+      const unlockedIds = new Set<string>([
+        body.data.listingId,
+        ...(body.data.secondaryListingId ? [body.data.secondaryListingId] : []),
+      ]);
+      setInProgressTxs((prev) => prev.filter((item) => item.id !== txId));
+      setListings((prev) =>
+        prev.map((l) =>
+          unlockedIds.has(l.id) ? { ...l, status: LISTING_STATUS.ACTIVE } : l,
+        ),
+      );
+      setNotice("Đã hủy giao dịch treo và mở khóa thiết bị về trạng thái Đang bán.");
+      void loadStats();
+    } catch {
+      setError("Không thể kết nối máy chủ.");
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
   const filteredListings =
     listingFilter === "ALL"
       ? listings
@@ -495,22 +586,22 @@ export function AdminDashboard({
           </p>
           {[
             {
-              label: "Chờ duyệt (PENDING)",
+              label: "Chờ duyệt",
               count: listingStatusCounts[LISTING_STATUS.PENDING] ?? 0,
               barClass: "bg-amber-400",
             },
             {
-              label: "Đang bán (ACTIVE)",
+              label: "Đang bán",
               count: listingStatusCounts[LISTING_STATUS.ACTIVE] ?? 0,
               barClass: "bg-emerald-500",
             },
             {
-              label: "Đang ẩn (HIDDEN)",
+              label: "Đang ẩn",
               count: listingStatusCounts[LISTING_STATUS.HIDDEN] ?? 0,
               barClass: "bg-slate-400",
             },
             {
-              label: "Đang giao dịch (IN_TRANSACTION)",
+              label: "Đang giao dịch",
               count: listingStatusCounts[LISTING_STATUS.IN_TRANSACTION] ?? 0,
               barClass: "bg-sky-500",
             },
@@ -522,7 +613,7 @@ export function AdminDashboard({
               barClass: "bg-indigo-500",
             },
             {
-              label: "Từ chối (REJECTED)",
+              label: "Từ chối",
               count: listingStatusCounts[LISTING_STATUS.REJECTED] ?? 0,
               barClass: "bg-rose-500",
             },
@@ -550,17 +641,17 @@ export function AdminDashboard({
           </p>
           {[
             {
-              label: "Hoàn tất (COMPLETED)",
+              label: "Hoàn tất",
               count: txnCompleted,
               barClass: "bg-emerald-500",
             },
             {
-              label: "Đang xử lý (IN_PROGRESS)",
+              label: "Đang xử lý",
               count: txnInProgress,
               barClass: "bg-indigo-500",
             },
             {
-              label: "Đã hủy (CANCELLED)",
+              label: "Đã hủy",
               count: txnCancelled,
               barClass: "bg-slate-400",
             },
@@ -588,17 +679,17 @@ export function AdminDashboard({
           </p>
           {[
             {
-              label: "Chờ xử lý (PENDING)",
+              label: "Chờ xử lý",
               count: reportPending,
               barClass: "bg-rose-500",
             },
             {
-              label: "Đã xử lý (RESOLVED)",
+              label: "Đã xử lý",
               count: reportResolved,
               barClass: "bg-emerald-500",
             },
             {
-              label: "Bỏ qua (DISMISSED)",
+              label: "Bỏ qua",
               count: reportDismissed,
               barClass: "bg-slate-400",
             },
@@ -659,6 +750,23 @@ export function AdminDashboard({
 
         <button
           type="button"
+          onClick={() => setTab("transactions")}
+          className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
+            tab === "transactions"
+              ? "bg-indigo-600 text-white"
+              : "text-slate-600 hover:bg-slate-50"
+          }`}
+        >
+          Giao dịch đang xử lý
+          {inProgressTxs.length > 0 && (
+            <span className="ml-1.5 rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-950">
+              {inProgressTxs.length}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
           onClick={() => setTab("users")}
           className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
             tab === "users"
@@ -703,12 +811,23 @@ export function AdminDashboard({
       {/* TAB 1: KIỂM DUYỆT TIN ĐĂNG */}
       {tab === "listings" && (
         <div className="space-y-4">
+          {/* Thông tin cơ chế kiểm duyệt tự động 2 lớp */}
+          <div className="rounded-2xl border border-[#e7dfd8] bg-[#faf7f4] px-4 py-3 text-xs text-[#57493f]">
+            <p className="inline-flex items-center gap-1.5 font-extrabold text-[#3e2723]">
+              <ShieldCheckIcon className="h-4 w-4 shrink-0 text-[#7c4a2d]" />
+              <span>Kiểm duyệt tự động đang hoạt động</span>
+            </p>
+            <p className="mt-1 leading-relaxed">
+              Tin đăng sạch từ thành viên uy tín được tự động duyệt lên sàn ngay. Chỉ các tin bị gắn cờ rủi ro (từ khóa nhạy cảm, giá bất thường, thiếu ảnh thật, tài khoản mới) hoặc nhận từ 3 báo cáo cộng đồng mới chuyển vào hàng chờ để Quản trị viên xử lý.
+            </p>
+          </div>
+
           <div className="flex flex-wrap gap-2">
             {[
               { id: "ALL", label: "Tất cả" },
-              { id: LISTING_STATUS.PENDING, label: "Chờ duyệt (PENDING)" },
-              { id: LISTING_STATUS.ACTIVE, label: "Đang bán (ACTIVE)" },
-              { id: LISTING_STATUS.REJECTED, label: "Từ chối (REJECTED)" },
+              { id: LISTING_STATUS.PENDING, label: "Chờ duyệt" },
+              { id: LISTING_STATUS.ACTIVE, label: "Đang bán" },
+              { id: LISTING_STATUS.REJECTED, label: "Từ chối" },
             ].map((item) => (
               <button
                 key={item.id}
@@ -727,9 +846,9 @@ export function AdminDashboard({
 
           {filteredListings.length === 0 ? (
             <EmptyState
-              icon="✅"
+              icon={<CheckCircleIcon className="h-7 w-7 text-emerald-600" />}
               title="Không có tin đăng nào ở bộ lọc này"
-              description="Các tin mới do Chủ Shop đăng sẽ xuất hiện ở trạng thái PENDING để Admin kiểm duyệt."
+              description="Các tin mới do thành viên đăng sẽ xuất hiện ở trạng thái chờ duyệt để quản trị viên kiểm duyệt."
             />
           ) : (
             <div className="space-y-3">
@@ -754,11 +873,14 @@ export function AdminDashboard({
                         </span>
                         {item.seller.shop && (
                           <Link
-                            href={`/shops/${item.seller.shop.slug}`}
-                            className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                            href={`/users/${item.seller.id}`}
+                            className="inline-flex items-center gap-1 rounded-md bg-[#f5ece4] px-2 py-0.5 text-[11px] font-semibold text-[#7c4a2d] hover:bg-[#ead9c8]"
                           >
-                            🏪 {item.seller.shop.name}
-                            {item.seller.shop.isVerified && " ✓"}
+                            <StorefrontIcon className="h-3.5 w-3.5 shrink-0" />
+                            <span>{item.seller.shop.name}</span>
+                            {item.seller.shop.isVerified && (
+                              <CheckIcon className="h-3 w-3 shrink-0" />
+                            )}
                           </Link>
                         )}
                       </div>
@@ -780,6 +902,30 @@ export function AdminDashboard({
                           {new Date(item.createdAt).toLocaleString("vi-VN")}
                         </span>
                       </div>
+
+                      {item.status === LISTING_STATUS.PENDING && item.moderation && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                              item.moderation.riskScore >= 60
+                                ? "bg-rose-50 text-rose-700"
+                                : item.moderation.riskScore >= 30
+                                  ? "bg-amber-50 text-amber-800"
+                                  : "bg-emerald-50 text-emerald-700"
+                            }`}
+                          >
+                            Điểm rủi ro: {item.moderation.riskScore}/100
+                          </span>
+                          {item.moderation.reasons.map((reason) => (
+                            <span
+                              key={reason}
+                              className="rounded-md border border-amber-200 bg-amber-50/70 px-2 py-0.5 text-[11px] font-medium text-amber-900"
+                            >
+                              {reason}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -821,9 +967,9 @@ export function AdminDashboard({
           <div className="flex flex-wrap gap-2">
             {[
               { id: "ALL", label: "Tất cả" },
-              { id: REPORT_STATUS.PENDING, label: "Chờ xử lý (PENDING)" },
-              { id: REPORT_STATUS.RESOLVED, label: "Đã xử lý (RESOLVED)" },
-              { id: REPORT_STATUS.DISMISSED, label: "Bỏ qua (DISMISSED)" },
+              { id: REPORT_STATUS.PENDING, label: "Chờ xử lý" },
+              { id: REPORT_STATUS.RESOLVED, label: "Đã xử lý" },
+              { id: REPORT_STATUS.DISMISSED, label: "Bỏ qua" },
             ].map((item) => (
               <button
                 key={item.id}
@@ -842,7 +988,7 @@ export function AdminDashboard({
 
           {filteredReports.length === 0 ? (
             <EmptyState
-              icon="🛡️"
+              icon={<ShieldCheckIcon className="h-7 w-7 text-[#7c4a2d]" />}
               title="Chưa có báo cáo vi phạm nào"
               description="Khi người dùng báo cáo tin đăng có dấu hiệu lừa đảo hoặc sai mô tả, danh sách sẽ hiển thị tại đây."
             />
@@ -861,7 +1007,7 @@ export function AdminDashboard({
                       <div className="flex flex-wrap items-center gap-2">
                         <StatusBadge status={report.status} entity="report" />
                         <span className="rounded-md bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700">
-                          Lý do: {report.reason}
+                          Lý do: {REPORT_REASON_LABELS[report.reason] ?? report.reason}
                         </span>
                       </div>
                       <span className="text-xs text-slate-400">
@@ -930,7 +1076,7 @@ export function AdminDashboard({
                               }
                               className="h-4 w-4 rounded border-slate-300 text-rose-600"
                             />
-                            Gỡ tin này (REJECTED)
+                            Gỡ tin này
                           </label>
                         </div>
 
@@ -942,7 +1088,7 @@ export function AdminDashboard({
                               handleResolveReport(report.id, "RESOLVED")
                             }
                           >
-                            Đánh dấu đã xử lý (RESOLVED)
+                            Đánh dấu đã xử lý
                           </Button>
                           <Button
                             size="sm"
@@ -952,11 +1098,136 @@ export function AdminDashboard({
                               handleResolveReport(report.id, "DISMISSED")
                             }
                           >
-                            Bỏ qua (DISMISSED)
+                            Bỏ qua
                           </Button>
                         </div>
                       </div>
                     )}
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2.5: GIAO DỊCH ĐANG XỬ LÝ */}
+      {tab === "transactions" && (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-[#e7dfd8] bg-[#faf7f4] px-4 py-3 text-xs text-[#57493f]">
+            <p className="inline-flex items-center gap-1.5 font-extrabold text-[#3e2723]">
+              <HandshakeIcon className="h-4 w-4 shrink-0 text-[#7c4a2d]" />
+              <span>Cơ chế xử lý giao dịch treo tự động</span>
+            </p>
+            <p className="mt-1 leading-relaxed">
+              Giao dịch chưa bên nào xác nhận sẽ tự động hủy sau 7 ngày để mở lại tin đăng. Giao dịch đã có 1 bên xác nhận sẽ tự động hoàn tất sau 72 giờ nếu bên kia không phản hồi. Quản trị viên có thể hủy cưỡng chế ngay khi phát sinh tranh chấp.
+            </p>
+          </div>
+
+          {inProgressTxs.length === 0 ? (
+            <EmptyState
+              icon={<HandshakeIcon className="h-7 w-7 text-[#7c4a2d]" />}
+              title="Không có giao dịch nào đang xử lý"
+              description="Các giao dịch đang chờ xác nhận 2 chiều hoặc bị treo sẽ hiển thị tại đây để Quản trị viên theo dõi."
+            />
+          ) : (
+            <div className="space-y-3">
+              {inProgressTxs.map((tx) => {
+                const deadline = evaluateTransactionDeadline({
+                  status: tx.status,
+                  buyerConfirmed: tx.buyerConfirmed,
+                  sellerConfirmed: tx.sellerConfirmed,
+                  createdAt: tx.createdAt,
+                  firstConfirmedAt: tx.firstConfirmedAt,
+                });
+
+                return (
+                  <Card
+                    key={tx.id}
+                    className="space-y-3 rounded-2xl border-slate-200 p-4 sm:p-5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusBadge status={tx.status} entity="transaction" />
+                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                          {tx.type === TRANSACTION_TYPE.EXCHANGE
+                            ? "Trao đổi"
+                            : "Mua bán"}
+                        </span>
+                        {deadline.action === "WAIT_BOTH" && (
+                          <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                            Tự hủy sau: còn {formatDeadlineShort(deadline.remainingMs)}
+                          </span>
+                        )}
+                        {deadline.action === "WAIT_PARTNER" && (
+                          <span className="rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
+                            Tự hoàn tất sau: còn {formatDeadlineShort(deadline.remainingMs)}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-xs text-slate-400">
+                        Tạo lúc {new Date(tx.createdAt).toLocaleString("vi-VN")}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <h3 className="text-base font-bold text-slate-900">
+                        <Link
+                          href={`/listings/${tx.listing.id}`}
+                          className="hover:text-indigo-600"
+                        >
+                          {tx.listing.title}
+                        </Link>
+                      </h3>
+                      {tx.secondaryListing && (
+                        <p className="text-xs font-medium text-violet-700">
+                          Đổi kèm:{" "}
+                          <Link
+                            href={`/listings/${tx.secondaryListing.id}`}
+                            className="underline"
+                          >
+                            {tx.secondaryListing.title}
+                          </Link>
+                        </p>
+                      )}
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                        <span>
+                          Người bán: <strong>{tx.seller.fullName}</strong> (
+                          {tx.seller.email}) -{" "}
+                          {tx.sellerConfirmed ? "Đã xác nhận" : "Chưa xác nhận"}
+                        </span>
+                        <span>
+                          Người mua: <strong>{tx.buyer.fullName}</strong> (
+                          {tx.buyer.email}) -{" "}
+                          {tx.buyerConfirmed ? "Đã xác nhận" : "Chưa xác nhận"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center">
+                      <input
+                        type="text"
+                        placeholder="Lý do hủy giao dịch treo (tùy chọn)..."
+                        value={txCancelReasons[tx.id] ?? ""}
+                        onChange={(e) =>
+                          setTxCancelReasons((prev) => ({
+                            ...prev,
+                            [tx.id]: e.target.value,
+                          }))
+                        }
+                        className="h-9 flex-1 rounded-xl border border-slate-300 px-3 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
+                      />
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        disabled={busyKey === `tx:${tx.id}`}
+                        onClick={() => void handleCancelStaleTransaction(tx.id)}
+                      >
+                        {busyKey === `tx:${tx.id}`
+                          ? "Đang hủy..."
+                          : "Hủy giao dịch & Mở lại tin"}
+                      </Button>
+                    </div>
                   </Card>
                 );
               })}
@@ -1006,11 +1277,18 @@ export function AdminDashboard({
                     </span>
                     {u.shop && (
                       <Link
-                        href={`/shops/${u.shop.slug}`}
+                        href={`/users/${u.id}`}
                         className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 hover:bg-amber-100"
                       >
-                        🏪 {u.shop.name}
-                        {u.shop.isVerified && " · ✓ Uy Tín"}
+                        <StorefrontIcon className="h-3.5 w-3.5 shrink-0" />
+                        <span>{u.shop.name}</span>
+                        {u.shop.isVerified && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <CheckIcon className="h-3 w-3 shrink-0" />
+                            <span>Uy Tín</span>
+                          </>
+                        )}
                       </Link>
                     )}
                   </div>
@@ -1041,7 +1319,14 @@ export function AdminDashboard({
                         )
                       }
                     >
-                      {u.shop.isVerified ? "Gỡ huy hiệu Uy Tín" : "✓ Xác minh Shop"}
+                      {u.shop.isVerified ? (
+                        "Gỡ huy hiệu Uy Tín"
+                      ) : (
+                        <span className="inline-flex items-center gap-1">
+                          <CheckIcon className="h-3.5 w-3.5 shrink-0" />
+                          Xác minh Shop
+                        </span>
+                      )}
                     </Button>
                   )}
 
@@ -1080,6 +1365,7 @@ export function AdminDashboard({
               { id: AUDIT_ACTION.UNLOCK_USER, label: "Mở khóa" },
               { id: AUDIT_ACTION.VERIFY_SHOP, label: "Xác minh Shop" },
               { id: AUDIT_ACTION.UNVERIFY_SHOP, label: "Gỡ xác minh" },
+              { id: AUDIT_ACTION.CANCEL_TRANSACTION, label: "Hủy giao dịch treo" },
             ].map((item) => (
               <button
                 key={item.id}
@@ -1105,7 +1391,7 @@ export function AdminDashboard({
             </Card>
           ) : auditLogs.length === 0 ? (
             <EmptyState
-              icon="📜"
+              icon={<ClipboardIcon className="h-7 w-7 text-[#7c4a2d]" />}
               title="Chưa có bản ghi nhật ký kiểm duyệt nào"
               description="Mọi thao tác duyệt tin, xử lý báo cáo, khóa tài khoản và xác minh Shop của Admin sẽ được lưu tự động tại đây."
             />
@@ -1122,7 +1408,7 @@ export function AdminDashboard({
                         {AUDIT_ACTION_LABELS[log.action] ?? log.action}
                       </span>
                       <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                        {log.targetType} · {log.targetId}
+                        {AUDIT_TARGET_LABELS[log.targetType] ?? log.targetType} · {log.targetId}
                       </span>
                     </div>
                     <p className="text-xs text-slate-600">

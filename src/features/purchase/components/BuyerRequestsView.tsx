@@ -12,6 +12,7 @@ import {
   StatusBadge,
   resolveListingImages,
 } from "@/components/ui";
+import { ShoppingBagIcon, StorefrontIcon } from "@/components/ui/Icons";
 import { LISTING_STATUS, PURCHASE_REQUEST_STATUS } from "@/lib/constants";
 import type { PurchaseRequestDTO } from "@/features/purchase/service";
 import { PurchaseRequestButton } from "./PurchaseRequestButton";
@@ -86,7 +87,7 @@ export function BuyerRequestsView({ requests, filtered = false }: BuyerRequestsV
       )}
 
       {requests.length === 0 && <EmptyState
-        icon="🛍️"
+        icon={<ShoppingBagIcon className="h-7 w-7 text-[#7c4a2d]" />}
         title={filtered ? "Chưa có yêu cầu ở trạng thái này" : "Bạn chưa gửi yêu cầu mua nào"}
         description="Bạn có thể chọn trạng thái khác hoặc khám phá thiết bị để gửi yêu cầu mua."
         actionLabel={filtered ? "Xem tất cả yêu cầu" : "Khám phá thiết bị"}
@@ -118,16 +119,13 @@ export function BuyerRequestsView({ requests, filtered = false }: BuyerRequestsV
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={req.status} entity="purchaseRequest" />
-                  {req.listing.seller.shop ? (
-                    <Link
-                      href={`/shops/${req.listing.seller.shop.slug}`}
-                      className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700"
-                    >
-                      🏪 {shopName}
-                    </Link>
-                  ) : (
-                    <span className="text-xs text-slate-500">Người bán: {shopName}</span>
-                  )}
+                  <Link
+                    href={`/users/${req.listing.seller.id}`}
+                    className="inline-flex items-center gap-1 rounded-md bg-[#faf7f4] px-2 py-0.5 text-[11px] font-semibold text-[#57493f] hover:bg-[#f5ece4] hover:text-[#7c4a2d]"
+                  >
+                    <StorefrontIcon className="h-3.5 w-3.5 shrink-0" />
+                    <span>{shopName}</span>
+                  </Link>
                 </div>
 
                 <h2 className="line-clamp-1 text-base font-bold text-slate-900">

@@ -11,7 +11,7 @@ const ISSUER = "electroswap";
 const AUDIENCE = "electroswap-web";
 
 export const PUBLIC_USER_SELECT = {
-  id: true, email: true, fullName: true, phone: true, avatarUrl: true,
+  id: true, email: true, fullName: true, phone: true, city: true, avatarUrl: true, coverUrl: true,
   role: true, status: true, createdAt: true, updatedAt: true,
   shop: {
     select: {
@@ -116,10 +116,11 @@ export async function requireUser(request?: NextRequest) {
 
 export async function requireSeller(request?: NextRequest) {
   const user = await requireUser(request);
-  if (user.role !== ROLES.SELLER) {
+  // Mọi tài khoản thành viên (USER / SELLER) đều có thể đăng tin mua bán & trao đổi trực tiếp.
+  if (user.role === ROLES.ADMIN) {
     throw new AuthError(
       "FORBIDDEN",
-      "Vui lòng nâng cấp tài khoản thành Shop (Người bán) để đăng bán thiết bị.",
+      "Tài khoản Quản trị viên không thực hiện đăng bán thiết bị.",
       403,
     );
   }

@@ -4,39 +4,62 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui";
+import { ROLES } from "@/lib/constants";
 import { useAppSession } from "./AppSessionProvider";
 
 export interface AddToCartButtonProps {
   listingId: string;
   sellerId?: string | null;
   disabled?: boolean;
-  variant?: "card" | "detail";
+  variant?: "heart" | "card" | "detail";
+}
+
+function HeartSvg({ filled }: { filled: boolean }) {
+  return (
+    <svg
+      className="h-4 w-4 shrink-0"
+      viewBox="0 0 24 24"
+      fill={filled ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+    </svg>
+  );
 }
 
 /**
- * Nút "Thêm vào giỏ hàng" dùng chung trên ListingCard và trang chi tiết (/listings/[id]).
- * Nếu chưa đăng nhập -> chuyển tới /login. Nếu đã thêm -> cho phép bỏ khỏi giỏ hoặc mở /cart.
+ * Nút "Lưu tin" (biểu tượng Trái tim) dùng trên ListingCard và trang chi tiết.
+ * Kết nối trực tiếp tới /api/cart (Tin đã lưu) và tự ẩn với Quản trị viên hoặc tin của chính mình.
  */
 export function AddToCartButton({
   listingId,
   sellerId,
   disabled = false,
-  variant = "card",
+  variant = "heart",
 }: AddToCartButtonProps) {
   const router = useRouter();
   const { user, cartListingIds, addToCart, removeFromCart } = useAppSession();
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<string>("");
 
+  const isAdmin = user?.role === ROLES.ADMIN;
   const isOwnListing = Boolean(user && sellerId && user.id === sellerId);
-  const inCart = cartListingIds.has(listingId);
+  const isSaved = cartListingIds.has(listingId);
 
-  async function handleToggle() {
+  if (isAdmin) return null;
+
+  async function handleToggle(e: React.MouseEvent<HTMLButtonElement>) {
+    e.preventDefault();
+    e.stopPropagation();
     if (pending || disabled || isOwnListing) return;
     setPending(true);
     setFeedback("");
 
-    const result = inCart
+    const result = isSaved
       ? await removeFromCart(listingId)
       : await addToCart(listingId);
 
@@ -53,17 +76,34 @@ export function AddToCartButton({
   }
 
   if (isOwnListing) {
+    if (variant === "heart") return null;
     if (variant === "card") {
       return (
-        <span className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-500">
+        <span className="inline-flex items-center rounded-lg bg-[#f6f4f2] px-2.5 py-1 text-[11px] font-medium text-[#8c7a6b]">
           Tin của bạn
         </span>
       );
     }
+    return null;
+  }
+
+  if (variant === "heart") {
     return (
-      <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs font-medium text-slate-600">
-        Đây là thiết bị do chính bạn đăng bán.
-      </div>
+      <button
+        type="button"
+        onClick={handleToggle}
+        disabled={pending || disabled}
+        aria-pressed={isSaved}
+        aria-label={isSaved ? "Bỏ lưu tin này" : "Lưu tin này"}
+        title={isSaved ? "Đã lưu - bấm để bỏ lưu" : "Lưu tin yêu thích"}
+        className={`inline-flex h-8 w-8 items-center justify-center rounded-full shadow-sm backdrop-blur-xs transition-all duration-200 active:scale-90 disabled:opacity-50 ${
+          isSaved
+            ? "animate-elade-heart-pop bg-white text-[#d0021b] ring-1 ring-rose-200 hover:scale-110"
+            : "bg-white/90 text-[#57493f] hover:scale-110 hover:bg-white hover:text-[#d0021b]"
+        }`}
+      >
+        <HeartSvg filled={isSaved} />
+      </button>
     );
   }
 
@@ -75,25 +115,17 @@ export function AddToCartButton({
           onClick={handleToggle}
           disabled={pending || disabled}
           className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-            inCart
-              ? "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-              : "border border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100"
+            isSaved
+              ? "border border-rose-200 bg-rose-50 text-[#d0021b] hover:bg-rose-100"
+              : "border border-[#e7dfd8] bg-white text-[#57493f] hover:border-[#7c4a2d] hover:text-[#7c4a2d]"
           }`}
-          title={inCart ? "Bấm để bỏ khỏi giỏ hàng" : "Thêm thiết bị vào giỏ hàng"}
+          title={isSaved ? "Bấm để bỏ lưu tin" : "Lưu tin quan tâm"}
         >
-          <span aria-hidden>{inCart ? "✓" : "🛒"}</span>
-          <span>
-            {pending
-              ? "Đang lưu..."
-              : inCart
-                ? "Trong giỏ"
-                : "Thêm vào giỏ"}
-          </span>
+          <HeartSvg filled={isSaved} />
+          <span>{pending ? "..." : isSaved ? "Đã lưu" : "Lưu tin"}</span>
         </button>
         {feedback && (
-          <span className="text-[10px] font-medium text-rose-600">
-            {feedback}
-          </span>
+          <span className="text-[10px] font-medium text-rose-600">{feedback}</span>
         )}
       </div>
     );
@@ -103,29 +135,32 @@ export function AddToCartButton({
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <Button
-          variant={inCart ? "secondary" : "outline"}
+          variant="outline"
           size="md"
-          fullWidth={!inCart}
           disabled={pending || disabled}
           onClick={handleToggle}
-          className={inCart ? "flex-1" : ""}
+          className={
+            isSaved
+              ? "flex-1 border-rose-200 bg-rose-50 text-[#d0021b] hover:bg-rose-100"
+              : "flex-1"
+          }
         >
-          <span aria-hidden>{inCart ? "✓" : "🛒"}</span>
+          <HeartSvg filled={isSaved} />
           <span>
             {pending
               ? "Đang cập nhật..."
-              : inCart
-                ? "Đã lưu trong giỏ (Bấm để bỏ)"
-                : "Thêm vào giỏ hàng"}
+              : isSaved
+                ? "Đã lưu tin"
+                : "Lưu tin"}
           </span>
         </Button>
 
-        {inCart && (
+        {isSaved && (
           <Link
-            href="/cart"
-            className="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500"
+            href="/saved"
+            className="inline-flex items-center justify-center rounded-xl border border-[#e7dfd8] bg-[#faf7f4] px-3.5 py-2 text-xs font-bold text-[#7c4a2d] transition hover:bg-[#f5ece4]"
           >
-            Xem giỏ hàng →
+            Xem tin đã lưu →
           </Link>
         )}
       </div>

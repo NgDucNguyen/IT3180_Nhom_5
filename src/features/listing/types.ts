@@ -1,3 +1,4 @@
+import type { AutoModerationResult } from "@/lib/auto-moderation";
 import type { Condition, ListingStatus } from "@/lib/constants";
 
 export interface ListingInput {
@@ -7,6 +8,8 @@ export interface ListingInput {
   condition: Condition;
   categoryId: string;
   brandId: string | null;
+  customCategoryName?: string;
+  customBrandName?: string;
   specsJson: string | null;
   imagesJson: string | null;
   allowExchange: boolean;
@@ -21,6 +24,7 @@ export interface SellerListing extends ListingInput {
   updatedAt: string;
   category: { id: string; name: string };
   brand: { id: string; name: string } | null;
+  moderation?: AutoModerationResult;
 }
 
 export interface SellerListingsResult {

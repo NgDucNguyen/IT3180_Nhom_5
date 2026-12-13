@@ -35,7 +35,9 @@ model User {
   passwordHash String
   fullName     String
   phone        String?
+  city         String   @default("Hà Nội")
   avatarUrl    String?
+  coverUrl     String?
   role         String   @default("USER")
   status       String   @default("ACTIVE")
   createdAt    DateTime @default(now())
@@ -50,8 +52,13 @@ model User {
   dealsAsSeller    Transaction[]     @relation("DealSeller")
   reports          Report[]
   cartItems        CartItem[]
-  notifications    Notification[]
-  adminAuditLogs   AdminAuditLog[]
+  notifications        Notification[]
+  adminAuditLogs       AdminAuditLog[]
+  conversationsAsBuyer Conversation[]    @relation("ConversationBuyer")
+  conversationsAsSeller Conversation[]   @relation("ConversationSeller")
+  messagesSent         Message[]         @relation("MessageSender")
+  reviewsGiven         Review[]          @relation("ReviewAuthor")
+  reviewsReceived      Review[]          @relation("ReviewTarget")
 
   @@index([role])
   @@index([status])
@@ -124,6 +131,8 @@ model Listing {
   dealsAsSecondary       Transaction[]     @relation("DealSecondaryListing")
   reports                Report[]
   cartItems              CartItem[]
+  conversations          Conversation[]
+  attachedMessages       Message[]
 
   @@index([sellerId])
   @@index([categoryId])
@@ -213,6 +222,8 @@ model Transaction {
   exchangeOfferId    String?   @unique
   buyerConfirmed     Boolean   @default(false)
   sellerConfirmed    Boolean   @default(false)
+  firstConfirmedAt   DateTime?
+  lastRemindedAt     DateTime?
   status             String    @default("IN_PROGRESS")
   completedAt        DateTime?
   createdAt          DateTime  @default(now())
@@ -223,6 +234,7 @@ model Transaction {
   seller           User             @relation("DealSeller", fields: [sellerId], references: [id])
   purchaseRequest  PurchaseRequest? @relation(fields: [purchaseRequestId], references: [id])
   exchangeOffer    ExchangeOffer?   @relation(fields: [exchangeOfferId], references: [id])
+  reviews          Review[]
 
   @@index([status])
   @@index([buyerId])
@@ -343,4 +355,72 @@ model AdminAuditLog {
   @@index([adminId, createdAt])
   @@index([targetType, targetId])
   @@map("admin_audit_logs")
+}
+
+// ---------------------------------------------------------------------------
+// 13. CONVERSATION & MESSAGE  (chat 1-1 theo cặp người dùng)
+// Giữa 2 người dùng chỉ có DUY NHẤT 1 hội thoại (participantKey = sorted pair).
+// Mỗi tin nhắn có thể đính kèm 1 sản phẩm đang tư vấn (Message.listingId).
+// ---------------------------------------------------------------------------
+model Conversation {
+  id             String   @id @default(cuid())
+  participantKey String   @unique
+  listingId      String
+  buyerId        String
+  sellerId       String
+  lastMessageAt  DateTime @default(now())
+  createdAt      DateTime @default(now())
+
+  listing  Listing   @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  buyer    User      @relation("ConversationBuyer", fields: [buyerId], references: [id], onDelete: Cascade)
+  seller   User      @relation("ConversationSeller", fields: [sellerId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@index([buyerId, lastMessageAt])
+  @@index([sellerId, lastMessageAt])
+  @@index([listingId])
+  @@map("conversations")
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  senderId       String
+  listingId      String?
+  content        String
+  isRead         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  listing      Listing?     @relation(fields: [listingId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+  @@index([senderId])
+  @@index([listingId])
+  @@map("messages")
+}
+
+// ---------------------------------------------------------------------------
+// 14. REVIEW  (đánh giá sao & nhận xét sau khi giao dịch COMPLETED)
+// Mỗi bên trong giao dịch chỉ được đánh giá đối tác 1 lần (@@unique([transactionId, reviewerId])).
+// ---------------------------------------------------------------------------
+model Review {
+  id            String   @id @default(cuid())
+  transactionId String
+  reviewerId    String
+  revieweeId    String
+  rating        Int
+  tagsJson      String?
+  comment       String?
+  createdAt     DateTime @default(now())
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  reviewer    User        @relation("ReviewAuthor", fields: [reviewerId], references: [id], onDelete: Cascade)
+  reviewee    User        @relation("ReviewTarget", fields: [revieweeId], references: [id], onDelete: Cascade)
+
+  @@unique([transactionId, reviewerId])
+  @@index([revieweeId, createdAt])
+  @@index([reviewerId])
+  @@map("reviews")
 }

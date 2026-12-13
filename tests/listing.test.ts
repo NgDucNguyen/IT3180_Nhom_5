@@ -21,6 +21,7 @@ let catalogId: string;
 let brandId: string;
 let listOwnerId: string;
 let buyerId: string;
+let adminId: string;
 let input: ListingInput;
 const uploadPaths: string[] = [];
 const uploadDirectory = join(process.cwd(), LISTING_UPLOAD_CONFIG.PUBLIC_DIR_RELATIVE);
@@ -58,16 +59,17 @@ async function expectError(response: Response, status: number, code: string) {
 
 beforeAll(async () => {
   process.env.JWT_SECRET = randomUUID() + randomUUID();
-  for (const label of ["owner", "other", "list-owner", "buyer"]) {
+  for (const label of ["owner", "other", "list-owner", "buyer", "admin"]) {
     const user = await prisma.user.create({
       data: { email: `tv3-${label}-${suffix}@example.test`, fullName: `TV3 ${label}`,
-        passwordHash: "fixture-not-used-for-login", role: label === "buyer" ? ROLES.USER : ROLES.SELLER,
+        passwordHash: "fixture-not-used-for-login",
+        role: label === "admin" ? ROLES.ADMIN : label === "buyer" ? ROLES.USER : ROLES.SELLER,
         status: USER_STATUS.ACTIVE },
       select: { id: true },
     });
     userIds.push(user.id);
   }
-  [ownerId, otherId, listOwnerId, buyerId] = userIds;
+  [ownerId, otherId, listOwnerId, buyerId, adminId] = userIds;
   catalogId = (await prisma.category.create({
     data: { name: "Danh mục kiểm thử TV3", slug: `tv3-category-${suffix}` }, select: { id: true },
   })).id;
@@ -168,9 +170,9 @@ describe.sequential("F03 / UC-F03-05 — Upload ảnh và gallery", () => {
     expect((await readdir(uploadDirectory)).sort()).toEqual(before.sort());
   });
 
-  it("TC-F03-05-01-03-1 [AC-F03-05-01-03]: chặn khách, USER và nguồn khác", async () => {
+  it("TC-F03-05-01-03-1 [AC-F03-05-01-03]: chặn khách, ADMIN và nguồn khác", async () => {
     await expectError(await upload(uploadRequest(imageSamples)), 401, "UNAUTHENTICATED");
-    await expectError(await upload(uploadRequest(imageSamples, buyerId)), 403, "FORBIDDEN");
+    await expectError(await upload(uploadRequest(imageSamples, adminId)), 403, "FORBIDDEN");
     await expectError(await upload(uploadRequest(imageSamples, ownerId, { Origin: "https://other.test" })), 403, "FORBIDDEN");
   });
 
