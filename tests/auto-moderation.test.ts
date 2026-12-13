@@ -251,4 +251,49 @@ describe("Cơ chế kiểm duyệt tự động 2 lớp (Hybrid Auto-Moderation)
     });
     expect(afterState.status).toBe(LISTING_STATUS.PENDING);
   });
+
+  it("Mặt bằng giá biên độ rộng: không gắn cờ oan cho danh mục linh-kien-phu-kien hoặc dải giá phân tán >= 10x", () => {
+    // 1. Danh mục linh-kien-phu-kien: cáp 150.000đ hay màn hình 25.000.000đ đều hợp lệ
+    const cable = evaluateListingContentRisk({
+      title: "Cáp sạc nhanh USB-C Anker 100W chính hãng",
+      description: "Cáp mới 100% nguyên hộp, hỗ trợ sạc nhanh PD 100W cho laptop và điện thoại.",
+      price: 150_000,
+      imagesJson: JSON.stringify(["/images/placeholder-cable.jpg"]),
+      categorySlug: "linh-kien-phu-kien",
+      categoryAvgPrice: 5_000_000,
+      categorySampleCount: 10,
+      categoryMinPrice: 120_000,
+      categoryMaxPrice: 25_000_000,
+    });
+    expect(cable.riskScore).toBe(0);
+    expect(cable.reasons).toHaveLength(0);
+
+    // 2. Giá ảo < 50.000đ vẫn bị gắn cờ dù nằm trong danh mục biên độ rộng
+    const fakePrice = evaluateListingContentRisk({
+      title: "Cáp sạc iPhone giá tượng trưng",
+      description: "Bán vui vẻ 10k, ai cần nhắn tin trực tiếp hoặc gọi điện nhé.",
+      price: 10_000,
+      imagesJson: JSON.stringify(["/images/placeholder-cable.jpg"]),
+      categorySlug: "linh-kien-phu-kien",
+      categoryAvgPrice: 5_000_000,
+      categorySampleCount: 10,
+    });
+    expect(fakePrice.riskScore).toBeGreaterThanOrEqual(35);
+    expect(fakePrice.reasons.some((r) => r.includes("dưới 50.000đ"))).toBe(true);
+
+    // 3. Danh mục dải giá đồng nhất (VD: dien-thoai 9tr..11tr): giá lệch mạnh vẫn bị gắn cờ
+    const outlierPhone = evaluateListingContentRisk({
+      title: "iPhone 15 Pro Max quốc tế 256GB",
+      description: "Máy nguyên bản đẹp 99%, đầy đủ hộp phụ kiện zin theo máy, pin còn cao.",
+      price: 500_000,
+      imagesJson: JSON.stringify(["/images/iphone-15-pro-max.jpg"]),
+      categorySlug: "dien-thoai",
+      categoryAvgPrice: 10_000_000,
+      categorySampleCount: 5,
+      categoryMinPrice: 8_000_000,
+      categoryMaxPrice: 14_000_000,
+    });
+    expect(outlierPhone.riskScore).toBeGreaterThanOrEqual(35);
+    expect(outlierPhone.reasons.some((r) => r.includes("mặt bằng danh mục"))).toBe(true);
+  });
 });

@@ -3,6 +3,30 @@
  */
 
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const ICON_KEY_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/i;
+const EMOJI_REGEX = /\p{Extended_Pictographic}/u;
+const RESERVED_CATALOG_SLUGS = new Set([
+  "new",
+  "create",
+  "edit",
+  "delete",
+  "admin",
+  "api",
+  "all",
+  "null",
+  "undefined",
+]);
+
+/** Chuyển tên danh mục / thương hiệu tiếng Việt sang slug URL chuẩn. */
+export function slugifyCatalogName(name: string): string {
+  return name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
 
 export interface CreateCategoryInput {
   name: string;
@@ -38,20 +62,33 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Chuẩn hóa và kiểm tra tên danh mục / thương hiệu (2–80 ký tự). */
-function validateName(raw: unknown): ValidationResult<string> {
+/** Chuẩn hóa và kiểm tra tên danh mục / thương hiệu (2–80 ký tự, không chứa emoji). */
+export function validateCatalogName(raw: unknown): ValidationResult<string> {
   if (typeof raw !== "string") {
     return { valid: false, message: "Tên không hợp lệ (bắt buộc là chuỗi)." };
   }
-  const trimmed = raw.trim();
+  const trimmed = raw.trim().replace(/\s+/g, " ");
   if (trimmed.length < 2 || trimmed.length > 80) {
     return { valid: false, message: "Tên phải dài từ 2 đến 80 ký tự." };
+  }
+  if (EMOJI_REGEX.test(trimmed)) {
+    return {
+      valid: false,
+      message: "Tên danh mục/thương hiệu không được chứa emoji thô.",
+    };
+  }
+  const alnumCount = trimmed.replace(/[^a-zA-Z0-9\p{L}]/gu, "").length;
+  if (alnumCount < 2) {
+    return {
+      valid: false,
+      message: "Tên phải chứa ít nhất 2 ký tự chữ hoặc số hợp lệ.",
+    };
   }
   return { valid: true, data: trimmed };
 }
 
-/** Chuẩn hóa và kiểm tra slug (chữ thường, số, gạch nối, 2–80 ký tự). */
-function validateSlug(raw: unknown): ValidationResult<string> {
+/** Chuẩn hóa và kiểm tra slug (chữ thường, số, gạch nối, 2–80 ký tự, không dành riêng). */
+export function validateCatalogSlug(raw: unknown): ValidationResult<string> {
   if (typeof raw !== "string") {
     return { valid: false, message: "Slug không hợp lệ (bắt buộc là chuỗi)." };
   }
@@ -65,6 +102,18 @@ function validateSlug(raw: unknown): ValidationResult<string> {
       valid: false,
       message:
         "Slug không hợp lệ (chỉ gồm chữ thường a-z, số 0-9 và dấu gạch nối, dài 2–80 ký tự).",
+    };
+  }
+  if (/^\d+$/.test(normalized)) {
+    return {
+      valid: false,
+      message: "Slug không được chỉ gồm toàn chữ số.",
+    };
+  }
+  if (RESERVED_CATALOG_SLUGS.has(normalized)) {
+    return {
+      valid: false,
+      message: `Slug "${normalized}" thuộc từ khóa dành riêng của hệ thống.`,
     };
   }
   return { valid: true, data: normalized };
@@ -95,6 +144,31 @@ function validateOptionalString(
   return { valid: true, data: trimmed };
 }
 
+/** Kiểm tra icon danh mục: chỉ nhận khóa SVG icon (ví dụ: "camera", "laptop") hoặc đường dẫn nội bộ /images/*.svg, cấm emoji thô. */
+function validateOptionalIcon(raw: unknown): ValidationResult<string | null> {
+  const base = validateOptionalString(raw, "Icon", 50);
+  if (!base.valid || base.data === null) {
+    return base;
+  }
+  const icon = base.data;
+  if (EMOJI_REGEX.test(icon)) {
+    return {
+      valid: false,
+      message: "Icon danh mục không được dùng emoji thô; hãy dùng mã SVG icon chuẩn.",
+    };
+  }
+  const isSvgKey = ICON_KEY_REGEX.test(icon);
+  const isInternalSvgPath =
+    icon.startsWith("/images/") && !icon.startsWith("//") && icon.endsWith(".svg");
+  if (!isSvgKey && !isInternalSvgPath) {
+    return {
+      valid: false,
+      message: "Icon phải là mã khóa SVG (chữ, số, gạch nối) hoặc đường dẫn /images/*.svg.",
+    };
+  }
+  return { valid: true, data: icon };
+}
+
 /** Kiểm tra logoUrl: đường dẫn nội bộ (/...) hoặc URL http/https, hoặc null. */
 function validateOptionalLogoUrl(raw: unknown): ValidationResult<string | null> {
   const base = validateOptionalString(raw, "logoUrl", 300);
@@ -119,16 +193,16 @@ export function validateCreateCategory(
   if (!isRecord(payload)) {
     return { valid: false, message: "Payload không hợp lệ." };
   }
-  const name = validateName(payload.name);
+  const name = validateCatalogName(payload.name);
   if (!name.valid) return name;
 
-  const slug = validateSlug(payload.slug);
+  const slug = validateCatalogSlug(payload.slug);
   if (!slug.valid) return slug;
 
   const description = validateOptionalString(payload.description, "Mô tả", 300);
   if (!description.valid) return description;
 
-  const icon = validateOptionalString(payload.icon, "Icon", 50);
+  const icon = validateOptionalIcon(payload.icon);
   if (!icon.valid) return icon;
 
   return {
@@ -152,12 +226,12 @@ export function validateUpdateCategory(
   const data: UpdateCategoryInput = {};
 
   if ("name" in payload) {
-    const name = validateName(payload.name);
+    const name = validateCatalogName(payload.name);
     if (!name.valid) return name;
     data.name = name.data;
   }
   if ("slug" in payload) {
-    const slug = validateSlug(payload.slug);
+    const slug = validateCatalogSlug(payload.slug);
     if (!slug.valid) return slug;
     data.slug = slug.data;
   }
@@ -167,7 +241,7 @@ export function validateUpdateCategory(
     data.description = description.data;
   }
   if ("icon" in payload) {
-    const icon = validateOptionalString(payload.icon, "Icon", 50);
+    const icon = validateOptionalIcon(payload.icon);
     if (!icon.valid) return icon;
     data.icon = icon.data;
   }
@@ -185,10 +259,10 @@ export function validateCreateBrand(
   if (!isRecord(payload)) {
     return { valid: false, message: "Payload không hợp lệ." };
   }
-  const name = validateName(payload.name);
+  const name = validateCatalogName(payload.name);
   if (!name.valid) return name;
 
-  const slug = validateSlug(payload.slug);
+  const slug = validateCatalogSlug(payload.slug);
   if (!slug.valid) return slug;
 
   const logoUrl = validateOptionalLogoUrl(payload.logoUrl);
@@ -214,12 +288,12 @@ export function validateUpdateBrand(
   const data: UpdateBrandInput = {};
 
   if ("name" in payload) {
-    const name = validateName(payload.name);
+    const name = validateCatalogName(payload.name);
     if (!name.valid) return name;
     data.name = name.data;
   }
   if ("slug" in payload) {
-    const slug = validateSlug(payload.slug);
+    const slug = validateCatalogSlug(payload.slug);
     if (!slug.valid) return slug;
     data.slug = slug.data;
   }
@@ -234,4 +308,20 @@ export function validateUpdateBrand(
   }
 
   return { valid: true, data };
+}
+
+/** Kiểm tra dữ liệu đầu vào cho thao tác gộp danh mục / thương hiệu. */
+export function validateMergeCatalogInput(
+  payload: unknown,
+): ValidationResult<{ targetId: string }> {
+  if (!isRecord(payload)) {
+    return { valid: false, message: "Payload không hợp lệ." };
+  }
+  if (typeof payload.targetId !== "string" || !payload.targetId.trim()) {
+    return {
+      valid: false,
+      message: "Thiếu mã danh mục/thương hiệu đích (targetId).",
+    };
+  }
+  return { valid: true, data: { targetId: payload.targetId.trim() } };
 }

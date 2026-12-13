@@ -15,9 +15,12 @@
 /* ------------------------------ USER ------------------------------------ */
 
 export const ROLES = {
-  /** Người mua mặc định sau khi đăng ký */
+  /** Thành viên mặc định sau khi đăng ký (vừa mua vừa bán/trao đổi trực tiếp) */
   USER: "USER",
-  /** Người bán đã nâng cấp mở Shop (vẫn giữ đầy đủ quyền đi mua hàng) */
+  /**
+   * @deprecated (Legacy — giữ tương thích ngược sau khi bỏ bước nâng cấp Shop;
+   * mô hình hiện hành dùng 2 vai trò: Thành viên USER/SELLER và Quản trị viên ADMIN)
+   */
   SELLER: "SELLER",
   /** Quản trị viên toàn sàn */
   ADMIN: "ADMIN",
@@ -25,6 +28,9 @@ export const ROLES = {
 export type Role = (typeof ROLES)[keyof typeof ROLES];
 export const ROLE_VALUES = Object.values(ROLES);
 
+/**
+ * @deprecated (Legacy — giữ tương thích ngược cho API/bảng `shops`)
+ */
 export const SHOP_BANNER_THEMES = {
   INDIGO: "indigo",
   EMERALD: "emerald",
@@ -164,6 +170,7 @@ export const NOTIFICATION_TYPE = {
   LISTING_REJECTED: "LISTING_REJECTED",
   REPORT_RESOLVED: "REPORT_RESOLVED",
   ACCOUNT_STATUS_CHANGED: "ACCOUNT_STATUS_CHANGED",
+  /** @deprecated (Legacy — giữ tương thích ngược sau khi bỏ luồng xác minh Shop) */
   SHOP_VERIFICATION_CHANGED: "SHOP_VERIFICATION_CHANGED",
   NEW_CHAT_MESSAGE: "NEW_CHAT_MESSAGE",
   REVIEW_RECEIVED: "REVIEW_RECEIVED",
@@ -181,12 +188,18 @@ export const AUDIT_ACTION = {
   DISMISS_REPORT: "DISMISS_REPORT",
   LOCK_USER: "LOCK_USER",
   UNLOCK_USER: "UNLOCK_USER",
+  /** @deprecated (Legacy — giữ tương thích ngược sau khi bỏ luồng xác minh Shop) */
   VERIFY_SHOP: "VERIFY_SHOP",
+  /** @deprecated (Legacy — giữ tương thích ngược sau khi bỏ luồng xác minh Shop) */
   UNVERIFY_SHOP: "UNVERIFY_SHOP",
   CREATE_CATEGORY: "CREATE_CATEGORY",
   UPDATE_CATEGORY: "UPDATE_CATEGORY",
+  DELETE_CATEGORY: "DELETE_CATEGORY",
+  MERGE_CATEGORY: "MERGE_CATEGORY",
   CREATE_BRAND: "CREATE_BRAND",
   UPDATE_BRAND: "UPDATE_BRAND",
+  DELETE_BRAND: "DELETE_BRAND",
+  MERGE_BRAND: "MERGE_BRAND",
   CANCEL_TRANSACTION: "CANCEL_TRANSACTION",
 } as const;
 export type AuditAction = (typeof AUDIT_ACTION)[keyof typeof AUDIT_ACTION];
@@ -196,6 +209,7 @@ export const AUDIT_TARGET_TYPE = {
   LISTING: "LISTING",
   REPORT: "REPORT",
   USER: "USER",
+  /** @deprecated (Legacy — giữ tương thích ngược sau khi bỏ luồng Shop) */
   SHOP: "SHOP",
   CATEGORY: "CATEGORY",
   BRAND: "BRAND",

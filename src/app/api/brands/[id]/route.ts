@@ -1,12 +1,18 @@
 import type { NextRequest } from "next/server";
 import { AuthError } from "@/features/auth/errors";
 import { assertSameOrigin } from "@/features/auth/validation";
-import { updateCatalogBrand, validateUpdateBrand } from "@/features/catalog";
+import {
+  CatalogError,
+  deleteCatalogBrand,
+  updateCatalogBrand,
+  validateUpdateBrand,
+} from "@/features/catalog";
 import { fail, handleApiError, ok } from "@/lib/api-response";
 import { requireAdmin } from "@/lib/auth";
 
 /**
- * PATCH /api/brands/[id] — Cập nhật thương hiệu (chỉ Admin — UC-F02-04).
+ * PATCH /api/brands/[id]  — Cập nhật thương hiệu (chỉ Admin — UC-06).
+ * DELETE /api/brands/[id] — Xóa thương hiệu rỗng chưa có tin đăng (chỉ Admin — UC-06).
  *
  * Sở hữu: TV2
  */
@@ -42,7 +48,32 @@ export async function PATCH(
     response.headers.set("Cache-Control", "no-store");
     return response;
   } catch (error) {
-    if (error instanceof AuthError) {
+    if (error instanceof AuthError || error instanceof CatalogError) {
+      return fail(error.code, error.message, error.status);
+    }
+    return handleApiError(error);
+  }
+}
+
+export async function DELETE(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> },
+) {
+  try {
+    assertSameOrigin(request);
+    const admin = await requireAdmin(request);
+
+    const { id } = await context.params;
+    if (!id.trim()) {
+      return fail("VALIDATION_ERROR", "Thiếu mã thương hiệu.", 400);
+    }
+
+    const deleted = await deleteCatalogBrand(id, admin.id);
+    const response = ok(deleted, 200);
+    response.headers.set("Cache-Control", "no-store");
+    return response;
+  } catch (error) {
+    if (error instanceof AuthError || error instanceof CatalogError) {
       return fail(error.code, error.message, error.status);
     }
     return handleApiError(error);

@@ -18,9 +18,18 @@ export const AUTO_MODERATION_THRESHOLDS = {
   MIN_SAFE_PRICE_VND: 50_000,
   MIN_DESCRIPTION_LENGTH: 30,
   MAX_RECENT_LISTINGS_10M: 5,
+  MIN_CATEGORY_PRICE_SAMPLES: 2,
   PRICE_MIN_RATIO: 0.15,
   PRICE_MAX_RATIO: 5,
+  HETEROGENEOUS_SPREAD_THRESHOLD: 10,
 } as const;
+
+/** Các danh mục có biên độ giá quá rộng (VD: cáp sạc 150k tới GPU/màn hình 25tr) nên không gắn cờ lệch giá theo trung bình cộng. */
+export const WIDE_PRICE_SPREAD_CATEGORY_SLUGS = [
+  "linh-kien-phu-kien",
+  "phu-kien",
+  "linh-kien",
+] as const;
 
 const PLACEHOLDER_IMAGE = "/images/placeholder-device.svg";
 
@@ -65,8 +74,11 @@ export interface ListingContentCheckInput {
   description: string;
   price: number;
   imagesJson: string | null;
+  categorySlug?: string | null;
   categoryAvgPrice?: number | null;
   categorySampleCount?: number;
+  categoryMinPrice?: number | null;
+  categoryMaxPrice?: number | null;
 }
 
 function extractImageUrls(imagesJson: string | null): string[] {
@@ -116,13 +128,26 @@ export function evaluateListingContentRisk(input: ListingContentCheckInput): {
     );
   }
 
-  // 2. Giá bán bất thường (quá thấp hoặc lệch mạnh so với mặt bằng danh mục)
+  // 2. Giá bán bất thường (quá thấp hoặc lệch mạnh so với mặt bằng danh mục có dải giá đồng nhất)
+  const normalizedSlug = input.categorySlug?.trim().toLowerCase() ?? "";
+  const isWideSpreadCategory =
+    normalizedSlug.length > 0 &&
+    (WIDE_PRICE_SPREAD_CATEGORY_SLUGS as readonly string[]).includes(normalizedSlug);
+  const hasWideObservedPriceSpread =
+    typeof input.categoryMinPrice === "number" &&
+    typeof input.categoryMaxPrice === "number" &&
+    input.categoryMinPrice > 0 &&
+    input.categoryMaxPrice / input.categoryMinPrice >=
+      AUTO_MODERATION_THRESHOLDS.HETEROGENEOUS_SPREAD_THRESHOLD;
+
   if (input.price < AUTO_MODERATION_THRESHOLDS.MIN_SAFE_PRICE_VND) {
     score += 35;
     reasons.push("Giá bán dưới 50.000đ (nghi giá ảo)");
   } else if (
+    !isWideSpreadCategory &&
+    !hasWideObservedPriceSpread &&
     input.categoryAvgPrice &&
-    (input.categorySampleCount ?? 0) >= 2 &&
+    (input.categorySampleCount ?? 0) >= AUTO_MODERATION_THRESHOLDS.MIN_CATEGORY_PRICE_SAMPLES &&
     (input.price < input.categoryAvgPrice * AUTO_MODERATION_THRESHOLDS.PRICE_MIN_RATIO ||
       input.price > input.categoryAvgPrice * AUTO_MODERATION_THRESHOLDS.PRICE_MAX_RATIO)
   ) {
@@ -172,6 +197,7 @@ export async function evaluateListingAutoModeration(
 
   const [
     seller,
+    category,
     categoryPriceStats,
     trustedListingCount,
     completedDealCount,
@@ -185,6 +211,10 @@ export async function evaluateListingAutoModeration(
       where: { id: input.sellerId },
       select: { id: true, createdAt: true },
     }),
+    db.category.findUnique({
+      where: { id: input.categoryId },
+      select: { slug: true },
+    }),
     db.listing.aggregate({
       where: {
         categoryId: input.categoryId,
@@ -192,6 +222,8 @@ export async function evaluateListingAutoModeration(
         ...(input.excludeListingId ? { id: { not: input.excludeListingId } } : {}),
       },
       _avg: { price: true },
+      _min: { price: true },
+      _max: { price: true },
       _count: { id: true },
     }),
     db.listing.count({
@@ -249,8 +281,11 @@ export async function evaluateListingAutoModeration(
     description: input.description,
     price: input.price,
     imagesJson: input.imagesJson,
+    categorySlug: category?.slug ?? null,
     categoryAvgPrice: categoryPriceStats._avg.price,
     categorySampleCount: categoryPriceStats._count.id,
+    categoryMinPrice: categoryPriceStats._min.price,
+    categoryMaxPrice: categoryPriceStats._max.price,
   });
 
   let score = contentCheck.riskScore;
