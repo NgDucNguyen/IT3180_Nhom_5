@@ -4,6 +4,20 @@
 Mỗi owner chịu trách nhiệm SRS/code/test của module mình. Việc có file không thay
 thế kiểm thử và review; kết quả Pass lấy từ spec và lần chạy lệnh thật.
 
+**Hồ sơ hiện hành theo TEAM-AI-PROMPTS:** bắt đầu tại
+[Phân tích chung](../01-phantich/00-phan-tich-chung.md): **26 UC, sáu máy trạng thái,
+BR-01–12**. Phần TV3 gồm
+[UC-07: Đăng tin](../01-phantich/use-cases/UC-07-dang-tin-thiet-bi/dac-ta.md),
+[UC-08: Sửa/xóa tin](../01-phantich/use-cases/UC-08-sua-va-xoa-tin-dang/dac-ta.md),
+[UC-09: Quản lý/ẩn hiện](../01-phantich/use-cases/UC-09-quan-ly-va-an-hien-tin/dac-ta.md),
+[API đóng góp](../02-thietke/_api-tv3-listing.md) và bộ test được liên kết ở mỗi UC.
+Kết quả mới nhất nằm tại [Phase 6](../specs/003-listing/tasks.md).
+
+F03 hiện có **5 UC / 6 US / 37 AC / 67 TC canonical**, ánh xạ sang ba UC mới
+UC-07..09; không cộng hai hệ mã thành số ca riêng. Bộ spec F01–F08 hiện có
+**39 UC / 47 US / 140 AC / 203 TC**. Các bảng và kết quả Sprint 3 bên dưới là
+mốc lịch sử trước DOC-F03-11; ma trận dùng chung chưa được chủ sở hữu sinh lại.
+
 ## 1. Đường dẫn dùng để làm báo cáo
 
 | Nội dung | Nguồn |

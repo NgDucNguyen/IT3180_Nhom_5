@@ -1,6 +1,7 @@
 import { isCondition, isListingStatus, LISTING_UPLOAD_CONFIG } from "@/lib/constants";
 import { getPagination } from "@/lib/api-response";
 import { ListingError } from "./errors";
+import { slugifyCatalogName, validateCatalogName, validateCatalogSlug } from "@/features/catalog/validation";
 import type { ListingInput } from "./types";
 
 function invalid(message: string): never {
@@ -45,7 +46,43 @@ function readSpecs(value: unknown): string | null {
       !["string", "number", "boolean"].includes(typeof item))) {
     invalid("Thông số phải là object JSON với giá trị chuỗi, số hoặc boolean.");
   }
+  if ("conditionDetail" in parsed) {
+    const detail = parsed.conditionDetail;
+    if (typeof detail !== "string") invalid("Tình trạng chi tiết phải là chuỗi ký tự.");
+    const normalized = detail.normalize("NFKC").trim().replace(/\s+/g, " ");
+    if (normalized.length < 2 || normalized.length > 60 || /[\p{Cc}\p{Cf}]/u.test(normalized)) {
+      invalid("Tình trạng chi tiết cần từ 2 đến 60 ký tự hợp lệ.");
+    }
+    parsed.conditionDetail = normalized;
+  }
   return JSON.stringify(parsed);
+}
+
+function readCustomCatalogName(value: string, label: string): string {
+  const normalized = value.normalize("NFKC");
+  if (/[\p{Cc}\p{Cf}<>{}\[\]\\]/u.test(normalized) || /https?:|www\./i.test(normalized)) {
+    invalid(`${label} chứa ký tự hoặc liên kết không hợp lệ.`);
+  }
+  const name = validateCatalogName(normalized);
+  if (!name.valid) invalid(name.message);
+  if (name.data.length > 60) invalid(`${label} chỉ được dài tối đa 60 ký tự.`);
+  const slug = validateCatalogSlug(slugifyCatalogName(name.data));
+  if (!slug.valid) invalid(slug.message);
+  return name.data;
+}
+
+export function readExpectedUpdatedAt(body: unknown): string | undefined {
+  if (!body || typeof body !== "object" || Array.isArray(body)) invalid("Dữ liệu thao tác không hợp lệ.");
+  if (!("expectedUpdatedAt" in body) || body.expectedUpdatedAt === undefined) return undefined;
+  const value = body.expectedUpdatedAt;
+  if (typeof value !== "string") invalid("Phiên bản tin đăng không hợp lệ.");
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime()) || date.toISOString() !== value) invalid("Phiên bản tin đăng không hợp lệ.");
+  return value;
+}
+
+export async function readMutationVersion(request: Request): Promise<string | undefined> {
+  return request.body ? readExpectedUpdatedAt(await readListingBody(request)) : undefined;
 }
 
 function isImagePath(value: unknown): boolean {
@@ -90,14 +127,14 @@ export function validateListingInput(body: unknown, partial = false): Partial<Li
   }
   const customCategory = optionalString(input.customCategoryName, "Danh mục mới");
   if (customCategory !== null) {
-    result.customCategoryName = readString(customCategory, "Tên danh mục mới", 2, 60);
+    result.customCategoryName = readCustomCatalogName(customCategory, "Tên danh mục mới");
   } else if (!partial || "categoryId" in input) {
     result.categoryId = readString(input.categoryId, "Danh mục");
   }
 
   const customBrand = optionalString(input.customBrandName, "Thương hiệu mới");
   if (customBrand !== null) {
-    result.customBrandName = readString(customBrand, "Tên thương hiệu mới", 2, 60);
+    result.customBrandName = readCustomCatalogName(customBrand, "Tên thương hiệu mới");
     result.brandId = null;
   } else if (!partial || "brandId" in input) {
     result.brandId = optionalString(input.brandId, "Thương hiệu");

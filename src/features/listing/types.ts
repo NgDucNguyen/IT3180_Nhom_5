@@ -25,6 +25,12 @@ export interface SellerListing extends ListingInput {
   category: { id: string; name: string };
   brand: { id: string; name: string } | null;
   moderation?: AutoModerationResult;
+  imageCleanupPending?: boolean;
+}
+
+export interface DeleteListingResult {
+  id: string;
+  imageCleanupPending?: boolean;
 }
 
 export interface SellerListingsResult {

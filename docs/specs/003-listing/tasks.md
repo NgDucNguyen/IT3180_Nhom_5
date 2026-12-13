@@ -148,3 +148,108 @@ Vùng spec hiện tại của TV3 là `docs/specs/003-listing/**` theo AGENTS m�
   docs/specs. File next-env.d.ts do Next sinh được trả về đúng bản main.
   Nhánh PR vẫn là `docs/tv3-pttk-sprint3`; cập nhật bằng merge commit,
   không force push và không push trực tiếp main.
+
+## Phase 6: TEAM-AI-PROMPTS — DOC-F03-11
+
+- [X] **T022** Chốt spec/alias F03 ↔ UC-07..09 và luật bảo toàn dữ liệu cho từ chối yêu cầu chờ, xóa tin, catalog, tình trạng chi tiết, phiên bản stale.
+- [X] **T023** Viết Vitest gắn mã TC/AC cũ và alias mới, xác nhận các hồi quy nghiệp vụ còn thiếu trước khi sửa code.
+- [X] **T024** Từ chối PR/EO PENDING và phát thông báo nguyên tử khi sửa/ẩn tin, kiểm tra expectedUpdatedAt, giữ no-op/bỏ ẩn đúng quy tắc.
+- [X] **T025** Bổ sung DELETE hợp lệ, bảo vệ lịch sử/FK, dọn ảnh an toàn khi xóa/gỡ ảnh và UI xác nhận xóa.
+- [X] **T026** Dùng validator catalog TV2, bỏ emoji icon, tái dùng tên tương đương; chuẩn hóa/giữ nhóm tình trạng chi tiết trong form và quản lý tin.
+- [X] **T027** Viết phân tích chung theo Template 1: 26 UC, sáu State Machine, BR-01–12, liên kết đủ các UC đã có của nhóm.
+- [X] **T028** Viết ba đặc tả UC-07/08/09 đủ 11 mục và Activity/Class/Sequence/State theo Template 2/quy chuẩn diagram.
+- [X] **T029** Viết đóng góp API TV3 và ba file test-cases Template 9, truy vết đầy đủ AC tới TC và nguồn kiểm thử.
+- [X] **T030** Chạy check/build/trace, render Mermaid, kiểm chứng UI Light/Dark desktop/mobile, ghi kết quả thật, audit scope rồi commit/push nhánh TV3.
+
+### Kết quả DOC-F03-11 — 2026-12-13
+
+- Nhánh mới theo TEAM-AI-PROMPTS: `feat/tv3-docs-and-business-fixes`,
+  tách từ main `dcd9cfd`, đã đồng bộ tới main `a3de171` trước bàn giao.
+  Thay đổi TV8 mới được giữ nguyên; không có conflict khi đồng bộ.
+- Đã hoàn thiện bốn nhóm nghiệp vụ được giao: đóng PR/EO chờ và thông báo
+  nguyên tử khi sửa/ẩn, DELETE có kiểm soát và dọn ảnh, catalog/tình trạng
+  chuẩn hóa, giải thích tiền kiểm khi tạo so với duyệt lại khi sửa.
+  `expectedUpdatedAt` bổ sung bảo vệ form cũ, không thêm cột DB.
+- Test hồi quy ban đầu xác nhận hai lỗi còn giữ PENDING sau sửa/ẩn.
+  Sau sửa, `npm run check`: **Pass, 528/528 test trong 16 file**,
+  riêng `tests/listing.test.ts`: **153/153**. Đây là lượt chạy test tham số hóa;
+  F03 có **67 mã TC / 37 AC / 6 US / 5 UC canonical**, không phải 153 mã TC.
+  Toàn bộ 67 dòng TC trong spec hiện hành được cập nhật **Pass** sau khi chạy.
+- `npm run build`: **Pass**, Next.js 16.4.6, Turbopack mặc định; có các route
+  listing item/upload/hide và trang tạo/quản lý tin. File `next-env.d.ts`
+  tự sinh được trả về bản main trước khi commit.
+- `node scripts/trace-specs.mjs`: **Blocked, exit 1 MODULE_NOT_FOUND**;
+  main đã xóa script này. Không coi lệnh gốc là Pass và không tạo lại file
+  ngoài vùng. Kiểm tra bổ trợ dùng script lịch sử `81a3687` trong TEMP,
+  nguồn `docs/specs`, đầu ra TEMP: **8 feature / 140 AC / 203 TC**,
+  **203/203 TC gắn Vitest, 0 AC thiếu TC**. TV2 cần khôi phục/cập nhật lệnh
+  truy vết và sinh lại ma trận chung; TV3 không sửa ma trận của cả nhóm.
+- Đã tạo tám tài liệu theo Template 1/2/6/9:
+  [phân tích chung](../../01-phantich/00-phan-tich-chung.md),
+  [UC-07](../../01-phantich/use-cases/UC-07-dang-tin-thiet-bi/dac-ta.md),
+  [UC-08](../../01-phantich/use-cases/UC-08-sua-va-xoa-tin-dang/dac-ta.md),
+  [UC-09](../../01-phantich/use-cases/UC-09-quan-ly-va-an-hien-tin/dac-ta.md),
+  [API TV3](../../02-thietke/_api-tv3-listing.md) và ba test-cases được liên kết
+  từ từng đặc tả. Phân tích chung có đủ 26 UC, sáu state machine và BR-01–12.
+  Mỗi đặc tả TV3 đủ 11 mục và bốn sơ đồ; test-case đủ tám cột,
+  **37 AC / 67 TC alias** có mặt trực tiếp trong tên Vitest cùng mã F03 cũ.
+- Mermaid **20/20** parse/render Pass bằng 10.9.5; đã xem ảnh render tổng quan,
+  Activity UC-08, Class UC-07 và Sequence UC-09. Không sửa biểu đồ của owner khác.
+- Kiểm tra tài liệu **395 mục Pass**, gồm **320 liên kết tương đối tồn tại**,
+  đủ 26 link đặc tả, số mục/biểu đồ/cột bảng, ánh xạ AC–TC–source và trạng thái.
+  Các mốc SRS cũ giữ làm lịch sử, thêm đường dẫn sang bộ tài liệu hiện hành.
+- Browser Edge/Playwright trên **CSDL snapshot riêng**: **15/15 ca Pass**,
+  không có lỗi JavaScript trang. Đã chạy tạo danh mục/hãng mới, giữ nhóm tình
+  trạng, upload/preview/bìa/gỡ ảnh, retry upload, sửa duyệt lại/dọn file,
+  ẩn tự từ chối yêu cầu mua, bỏ ẩn không hồi sinh, lọc/phân trang,
+  xác nhận/hủy xóa và xóa hàng cuối trang hai quay về trang một.
+  Đã chủ động làm lỗi mạng cho cả upload/tạo/sửa/ẩn/xóa, kiểm tra mở khóa,
+  giữ dữ liệu và không tự retry mutation.
+- Ma trận UI: luồng tạo/sửa/ẩn và mạng chạy Light desktop 1280px;
+  form sửa/danh sách được xem ở **Light/Dark × 1280px/390px**;
+  phân trang/xóa và xác nhận xóa chạy Dark 390px. Có **10 ảnh** của lần chạy
+  thành công giữ local, không tuyên bố mọi ca chức năng đã chạy ở cả bốn tổ hợp.
+- **Vấn đề ngoài vùng TV3:** Navbar TV4 tại 390px làm document rộng khoảng
+  476px trong cả Light/Dark. Form TV3 rộng 316px, không tràn nội dung và
+  vẫn nằm trong viewport; số đo lưu trong `browser-results.json`.
+  Để TV4 xử lý Navbar; không sửa `src/components/layout/**` hoặc globals.css.
+- **Đề xuất phối hợp:** TV2/TV8 thống nhất lý do kiểm duyệt công khai cho chủ
+  tin, xóa mềm giữ lịch sử; TV2 thống nhất quota/provenance của catalog và
+  ownership/outbox/GC ảnh chưa gắn tin. Hiện DELETE chặn cả PR/EO/Report/
+  Conversation/Message để bảo toàn dữ liệu, cleanup sau commit có cờ I/O lỗi,
+  chưa có job thu gom upload bị bỏ dở. Không lấy audit note nội bộ làm lý do công khai.
+- Phạm vi diff: **27 file TV3** (gồm tám tài liệu mới được prompt giao đích danh).
+  Không thay đổi schema, shared helpers, dependency/config, code/test owner khác;
+  không commit PNG, DB, `.env`, log hoặc công cụ cài trong TEMP.
+  Log/JSON/SVG/PNG của lần chạy giữ tại
+  `src/features/listing/evidence/final-report/rebuild-docs/` (được ignore local).
+
+### Chạy lại kiểm tra Browser (tùy chọn, không thêm dependency của repo)
+
+Script: [browser-rebuild-check.mjs](../../../src/features/listing/browser-rebuild-check.mjs).
+Dùng Playwright/Chromium hoặc Edge đã có ngoài repo. Tạo bản sao `prisma/dev.db`
+thành file có tên `tv3-ui-*.db` trong TEMP; đặt `DATABASE_URL` trỏ tới bản sao
+ở **cả terminal máy chủ và terminal chạy test**, giữ JWT_SECRET local hiện có.
+Không reset/seed CSDL người dùng. Khởi động máy chủ bằng
+`npm.cmd run dev -- --port 3180` (lần kiểm chứng dùng `next dev --webpack --port 3180`).
+
+```powershell
+$tv3UiDb = Join-Path $env:TEMP 'tv3-ui-review.db'
+$env:DATABASE_URL = 'file:' + $tv3UiDb.Replace('\', '/')
+$env:TV3_E2E_URL = 'http://localhost:3180'
+$env:TV3_PLAYWRIGHT_MODULE = '<Playwright ngoài repo>/index.mjs'
+$env:TV3_BROWSER_PATH = '<đường dẫn msedge.exe hoặc chrome.exe>'
+node --import tsx src/features/listing/browser-rebuild-check.mjs
+```
+
+Script từ chối chạy nếu DATABASE_URL không chứa `tv3-ui-`, chỉ tạo/xóa fixture
+của lần chạy; auth dùng cookie httpOnly. Chỉ lưu tùy chọn theme trong localStorage.
+Sau kiểm thử, tắt máy chủ snapshot và mở terminal mới trước khi chạy dự án thường.
+
+### Bàn giao PR
+
+Base `main`, compare `feat/tv3-docs-and-business-fixes`.
+Tiêu đề đề xuất: `feat(listing): hoàn thiện nghiệp vụ và hồ sơ UC-07..09 [TV3]`.
+Mô tả PR dẫn tới kết quả DOC-F03-11 và tám tài liệu trên, ghi rõ lệnh truy vết
+gốc bị thiếu, giới hạn Navbar TV4 và các đề xuất TV2/TV8. Người dùng tự mở PR,
+nhờ ít nhất một thành viên approve và dùng **Create a merge commit**.
