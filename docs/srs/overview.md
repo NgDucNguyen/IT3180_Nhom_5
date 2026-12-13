@@ -3,6 +3,13 @@
 **Nhóm 5 — IT3180 · Tổng hợp: TV3 (BA Lead) · Cập nhật: 2026-12-13 · Sprint 3.**
 Bản khởi tạo do TV1 soạn; bản này đồng bộ theo 8 feature spec và code đã tích hợp.
 
+**Mốc tài liệu:** nội dung dưới đây lưu hồ sơ Sprint 3 trước DOC-F03-11.
+Phân tích hiện hành theo mẫu mới nằm tại
+[00-phan-tich-chung.md](../01-phantich/00-phan-tich-chung.md), gồm đủ 26 UC,
+sáu máy trạng thái và BR-01–12. Hệ mã F01–F08 vẫn được giữ để truy vết;
+F03 hiện có thêm US xóa tin, tổng bộ spec là 39 UC/47 US/140 AC/203 TC.
+Xem [Phase 6 TV3](../specs/003-listing/tasks.md) cho kết quả kiểm thử và giới hạn.
+
 ## 1. Phạm vi, nguồn và quy tắc đọc
 
 Sàn C2C chạy local hỗ trợ đăng bán, khám phá, lưu tin quan tâm, gửi yêu cầu mua,

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, Input, Select, Textarea } from "@/components/ui";
-import { CONDITION, CONDITION_LABEL_VI, CONDITION_VALUES, LISTING_STATUS, LISTING_UPLOAD_CONFIG } from "@/lib/constants";
+import { CONDITION, CONDITION_LABEL_VI, CONDITION_VALUES, LISTING_STATUS, LISTING_UPLOAD_CONFIG, isCondition, type Condition } from "@/lib/constants";
 import { parseSpecsJson } from "@/features/discovery/utils";
 import { listingApi } from "../api";
 import type { ListingCatalogOption, SellerListing } from "../types";
@@ -53,6 +53,7 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
     initialCustomCondition ? CUSTOM_OPTION_VALUE : (listing?.condition ?? CONDITION.GOOD),
   );
   const [customConditionText, setCustomConditionText] = useState(initialCustomCondition);
+  const [customConditionGroup, setCustomConditionGroup] = useState<Condition>(listing?.condition ?? CONDITION.FAIR);
   const [pending, setPending] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
@@ -159,7 +160,8 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
       ...(isCustomBrand
         ? { customBrandName: trimmedCustomBrand, brandId: null }
         : { brandId: text("brandId") || null }),
-      condition: isCustomCondition ? CONDITION.FAIR : conditionValue,
+      condition: isCustomCondition ? customConditionGroup : conditionValue,
+      ...(listing ? { expectedUpdatedAt: listing.updatedAt } : {}),
       specsJson: Object.keys(specs).length || listing?.specsJson ? JSON.stringify(specs) : null,
       ...(!listing || imagesChanged ? { imagesJson: images.length ? JSON.stringify(images) : null } : {}),
       allowExchange, exchangePreference: allowExchange ? text("exchangePreference") || null : null,
@@ -194,12 +196,12 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
     <form onSubmit={handleSubmit} className="space-y-6" aria-busy={busy}>
       {listing?.status === LISTING_STATUS.ACTIVE && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          Thay đổi nội dung tin đang bán sẽ gửi tin về chờ duyệt lại.
+          Thay đổi nội dung tin đang bán sẽ gửi tin về chờ duyệt lại. Các yêu cầu mua và đề nghị trao đổi đang chờ sẽ được từ chối tự động.
         </p>
       )}
       {listing?.status === LISTING_STATUS.HIDDEN && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          Thay đổi nội dung tin đã ẩn sẽ gửi tin về chờ duyệt lại. Tin chỉ có thể hiển thị công khai sau khi quản trị viên duyệt.
+          Thay đổi nội dung tin đã ẩn sẽ gửi tin về chờ duyệt lại. Các yêu cầu mua và đề nghị trao đổi còn chờ sẽ được từ chối tự động. Tin chỉ hiển thị công khai sau khi được duyệt.
         </p>
       )}
       {listing?.status === LISTING_STATUS.REJECTED && (
@@ -295,6 +297,7 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
                 required
                 value={conditionValue}
                 onChange={(event) => {
+                  if (event.target.value === CUSTOM_OPTION_VALUE && isCondition(conditionValue)) setCustomConditionGroup(conditionValue);
                   setConditionValue(event.target.value);
                   if (event.target.value !== CUSTOM_OPTION_VALUE) {
                     setCustomConditionText("");
@@ -309,6 +312,10 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
                 ]}
               />
               {conditionValue === CUSTOM_OPTION_VALUE && (
+                <div className="space-y-2.5">
+                <Select name="customConditionGroup" label="Nhóm tình trạng để lọc" required value={customConditionGroup}
+                  onChange={(event) => { if (isCondition(event.target.value)) setCustomConditionGroup(event.target.value); }}
+                  options={CONDITION_VALUES.map((value) => ({ value, label: CONDITION_LABEL_VI[value] }))} />
                 <Input
                   name="customConditionText"
                   label="Nhập tình trạng thiết bị"
@@ -319,6 +326,7 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
                   onChange={(event) => setCustomConditionText(event.target.value)}
                   placeholder="Ví dụ: Mới 99% fullbox, trầy nhẹ viền, lỗi nhẹ màn hình..."
                 />
+                </div>
               )}
             </div>
           </div>

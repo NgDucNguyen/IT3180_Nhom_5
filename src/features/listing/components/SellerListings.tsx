@@ -7,8 +7,10 @@ import { Button, Card, ConfirmDialog, EmptyState, Modal, Pagination, PriceText, 
 import { ClipboardIcon } from "@/components/ui/Icons";
 import { LISTING_STATUS, LISTING_STATUS_VALUES, type ListingStatus } from "@/lib/constants";
 import { isListingEditable } from "@/lib/listing-state";
+import { parseSpecsJson } from "@/features/discovery/utils";
+import { isListingDeletable } from "../rules";
 import { listingApi } from "../api";
-import type { SellerListing, SellerListingsResult } from "../types";
+import type { DeleteListingResult, SellerListing, SellerListingsResult } from "../types";
 import { ListingForm } from "./ListingForm";
 
 export function SellerListings({ result, status, createdMode }: {
@@ -19,6 +21,7 @@ export function SellerListings({ result, status, createdMode }: {
   const router = useRouter();
   const [editing, setEditing] = useState<SellerListing | null>(null);
   const [visibilityTarget, setVisibilityTarget] = useState<SellerListing | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SellerListing | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState(
@@ -38,7 +41,7 @@ export function SellerListings({ result, status, createdMode }: {
     setNotice(submittedForReview
       ? "Đã lưu thay đổi. Tin đã chuyển về Chờ duyệt lại."
       : listing.status === LISTING_STATUS.PENDING ? "Đã lưu tin đăng và gửi chờ duyệt." : "Đã lưu thay đổi.");
-    setError("");
+    setError(listing.imageCleanupPending ? "Tin đã được lưu nhưng một số ảnh cũ chưa dọn được. Vui lòng liên hệ quản trị viên." : "");
     router.refresh();
   }
 
@@ -48,7 +51,8 @@ export function SellerListings({ result, status, createdMode }: {
     setError("");
     setNotice("");
     try {
-      const listing = await listingApi<SellerListing>(`/api/listings/${visibilityTarget.id}/hide`, { method: "PATCH" });
+      const listing = await listingApi<SellerListing>(`/api/listings/${visibilityTarget.id}/hide`, { method: "PATCH",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expectedUpdatedAt: visibilityTarget.updatedAt }) });
       setNotice(listing.status === LISTING_STATUS.HIDDEN ? "Đã ẩn tin đăng." : "Đã bỏ ẩn tin đăng.");
       router.refresh();
     } catch (failure) {
@@ -56,6 +60,30 @@ export function SellerListings({ result, status, createdMode }: {
     } finally {
       setBusy(false);
       setVisibilityTarget(null);
+    }
+  }
+
+  async function removeListing() {
+    if (!deleteTarget || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const removed = await listingApi<DeleteListingResult>(`/api/listings/${deleteTarget.id}`, { method: "DELETE",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expectedUpdatedAt: deleteTarget.updatedAt }) });
+      setNotice("Đã xóa tin đăng.");
+      if (removed.imageCleanupPending) setError("Tin đã được xóa nhưng một số ảnh cũ chưa dọn được. Vui lòng liên hệ quản trị viên.");
+      if (result.items.length === 1 && result.page > 1) {
+        const params = new URLSearchParams({ page: String(result.page - 1) });
+        if (status) params.set("status", status);
+        router.replace(`/seller/listings?${params}`);
+      }
+      router.refresh();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Không thể kết nối máy chủ. Vui lòng thử lại.");
+    } finally {
+      setBusy(false);
+      setDeleteTarget(null);
     }
   }
 
@@ -86,6 +114,7 @@ export function SellerListings({ result, status, createdMode }: {
             const editable = isListingEditable(listing.status);
             const canToggle = listing.status === LISTING_STATUS.ACTIVE || listing.status === LISTING_STATUS.HIDDEN;
             const canViewPublic = listing.status === LISTING_STATUS.ACTIVE || !editable;
+            const conditionDetail = parseSpecsJson(listing.specsJson).conditionDetail;
             return (
               <article key={listing.id} aria-label={listing.title}>
                 <Card className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
@@ -99,6 +128,7 @@ export function SellerListings({ result, status, createdMode }: {
                     <p className="text-xs text-slate-500">{listing.category.name}{listing.brand ? ` · ${listing.brand.name}` : ""}
                       {" · "}Đăng ngày {new Date(listing.createdAt).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</p>
                     <PriceText amount={listing.price} />
+                    {conditionDetail && <p className="wrap-break-word text-xs text-slate-600">Tình trạng chi tiết: {conditionDetail}</p>}
                     {!editable && <p className="text-xs text-slate-500">Tin đang giao dịch hoặc đã hoàn tất nên không thể sửa/ẩn.</p>}
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -107,6 +137,8 @@ export function SellerListings({ result, status, createdMode }: {
                     {canToggle && <Button variant="outline" size="sm" disabled={busy} onClick={() => setVisibilityTarget(listing)}>
                       {listing.status === LISTING_STATUS.HIDDEN ? "Bỏ ẩn" : "Ẩn tin"}
                     </Button>}
+                    {isListingDeletable(listing.status) && <Button variant="outline" size="sm" disabled={busy}
+                      onClick={() => { setError(""); setDeleteTarget(listing); }}>Xóa tin</Button>}
                   </div>
                 </Card>
               </article>
@@ -126,7 +158,10 @@ export function SellerListings({ result, status, createdMode }: {
         confirmLabel={visibilityTarget?.status === LISTING_STATUS.HIDDEN ? "Bỏ ẩn tin" : "Ẩn tin"}
         description={visibilityTarget?.status === LISTING_STATUS.HIDDEN
           ? "Tin sẽ hiển thị lại và có thể nhận yêu cầu mua hoặc trao đổi."
-          : "Tin sẽ tạm dừng hiển thị công khai. Bạn có thể bỏ ẩn sau."} />
+          : "Tin sẽ tạm dừng hiển thị công khai. Các yêu cầu mua và đề nghị trao đổi đang chờ sẽ được từ chối tự động; bỏ ẩn không khôi phục các yêu cầu này."} />
+      <ConfirmDialog open={Boolean(deleteTarget)} onClose={() => { if (!busy) setDeleteTarget(null); }}
+        onConfirm={removeListing} isLoading={busy} title="Xóa tin đăng?" confirmLabel="Xóa tin"
+        description="Chỉ xóa được tin chưa có giao dịch hoặc hoạt động cần giữ lại lịch sử. Tin đã xóa không thể phục hồi; ảnh không còn được sử dụng sẽ được dọn." />
     </div>
   );
 }

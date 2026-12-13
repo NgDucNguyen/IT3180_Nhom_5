@@ -120,3 +120,27 @@ hoặc chức năng để khớp ảnh chụp trong PDF. Giới hạn phục v�
 5. Trước push, kiểm tra `git diff origin/main`: chỉ sáu tài liệu trong vùng
    TV3; không còn đường dẫn spec cũ hoặc conflict marker. Nhánh PR hiện tại
    được cập nhật bằng merge commit, không force push hay push lên main.
+
+## Hoàn thiện theo TEAM-AI-PROMPTS — DOC-F03-11
+
+- Nhánh: `feat/tv3-docs-and-business-fixes`, nền main `dcd9cfd`.
+- Thực hiện test trước cho từ chối yêu cầu chờ/rollback, phiên bản stale,
+  xóa tin có ràng buộc lịch sử, dọn ảnh an toàn, tên catalog/tình trạng chi tiết.
+- ListingService dùng helper trạng thái/Notification của TV2, cập nhật listing
+  bằng CAS trước khi đóng các yêu cầu chờ trong cùng transaction. Offer liên
+  quan cả targetListingId lẫn offeredListingId; không chạm request đã kết thúc.
+- DELETE chỉ dành cho chủ tin ở PENDING/HIDDEN/REJECTED, không Transaction và
+  không hồ sơ PR/EO/Report/Conversation/Message. Đây là lựa chọn bảo toàn dữ liệu
+  với FK hiện có; không xóa hồ sơ module khác để vượt FK. Bookmark được cascade.
+- Dọn ảnh sau commit: UUID trong thư mục upload cố định, kiểm tra tham chiếu
+  dùng chung, chấp nhận ENOENT; lỗi đĩa trả cờ imageCleanupPending cho kết quả
+  đã lưu/xóa. Không tuyên bố DB/filesystem cùng rollback hay thêm job giả.
+- Tái sử dụng validateCatalogName/validateCatalogSlug/slugifyCatalogName của TV2;
+  giữ giới hạn 60 ký tự trong form, chuẩn hóa Unicode, tái dùng tên/slug tương đương.
+- Form có xác nhận xóa, gửi expectedUpdatedAt, chọn nhóm tình trạng chuẩn bên
+  cạnh mô tả tự nhập; trạng thái bận/lỗi không làm mất dữ liệu.
+- Tạo đúng tám tài liệu TV3 được prompt giao; giữ file tổng API/QA/UI của owner
+  khác. Mermaid tuân thủ CNPM khi template minh họa mâu thuẫn ký pháp actor.
+- Kiểm chứng Vitest/typecheck, build, Mermaid/link/trace, UI Light/Dark desktop/
+  mobile. Ảnh/log giữ local, không commit PNG. Commit/push tự động sau kiểm tra;
+  trước push fetch lại main và audit toàn bộ đường dẫn thay đổi thuộc TV3.

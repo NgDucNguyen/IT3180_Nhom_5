@@ -2,6 +2,15 @@
 
 **Chủ trì:** TV3 (BA Lead) · **Sprint:** 1–3 · **Phiên bản:** 1.4 · **Cập nhật:** 2026-12-13.
 
+**Bản SRS lịch sử trước DOC-F03-11.** Đặc tả hiện hành là
+[UC-07](../01-phantich/use-cases/UC-07-dang-tin-thiet-bi/dac-ta.md),
+[UC-08](../01-phantich/use-cases/UC-08-sua-va-xoa-tin-dang/dac-ta.md) và
+[UC-09](../01-phantich/use-cases/UC-09-quan-ly-va-an-hien-tin/dac-ta.md).
+Bản mới đã bổ sung DELETE có kiểm soát, từ chối yêu cầu chờ khi sửa/ẩn,
+dọn ảnh, chuẩn hóa catalog/tình trạng và kiểm tra phiên bản từ form.
+Các mô tả “không triển khai xóa tin” và số liệu bên dưới thuộc bản trước;
+kết quả mới xem [Phase 6](../specs/003-listing/tasks.md).
+
 Định danh và trạng thái TC lấy từ
 [F03 Spec](../specs/003-listing/spec.md); công việc chi tiết tại
 [F03 Tasks](../specs/003-listing/tasks.md).

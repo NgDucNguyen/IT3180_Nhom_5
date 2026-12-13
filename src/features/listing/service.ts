@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { evaluateListingAutoModeration } from "@/lib/auto-moderation";
 import {
@@ -10,9 +10,13 @@ import {
 } from "@/lib/constants";
 import { assertListingTransition, isListingEditable } from "@/lib/listing-state";
 import { createNotification } from "@/lib/notifications";
+import { slugifyCatalogName } from "@/features/catalog/validation";
 import { ListingError } from "./errors";
+import { cleanupListingImages, listingImageUrls } from "./image-cleanup";
+import { rejectPendingListingInterests } from "./pending-interests";
+import { isListingDeletable } from "./rules";
 import { getSellerListingFilters, validateListingImages } from "./validation";
-import type { ListingInput, SellerListing, SellerListingsResult } from "./types";
+import type { DeleteListingResult, ListingInput, SellerListing, SellerListingsResult } from "./types";
 
 const SELLER_LISTING_SELECT = {
   id: true, sellerId: true, categoryId: true, brandId: true,
@@ -33,17 +37,6 @@ function serializeListing(row: ListingRow): SellerListing {
     createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
 }
 
-function slugifyCatalogName(name: string): string {
-  const normalized = name
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/gi, "d")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return normalized || `muc-${Date.now()}`;
-}
-
 async function resolveAndAssertCatalogReferences(
   tx: Prisma.TransactionClient,
   input: Partial<ListingInput>,
@@ -53,13 +46,14 @@ async function resolveAndAssertCatalogReferences(
 
   if (customCategoryName) {
     const slug = slugifyCatalogName(customCategoryName);
-    const category = await tx.category.upsert({
+    const existing = (await tx.category.findMany({ select: { id: true, name: true, slug: true } }))
+      .find((row) => row.slug === slug || slugifyCatalogName(row.name.normalize("NFKC")) === slug);
+    const category = existing ?? await tx.category.upsert({
       where: { slug },
       update: {},
       create: {
         name: customCategoryName,
         slug,
-        icon: "📦",
       },
       select: { id: true },
     });
@@ -71,7 +65,9 @@ async function resolveAndAssertCatalogReferences(
 
   if (customBrandName) {
     const slug = slugifyCatalogName(customBrandName);
-    const brand = await tx.brand.upsert({
+    const existing = (await tx.brand.findMany({ select: { id: true, name: true, slug: true } }))
+      .find((row) => row.slug === slug || slugifyCatalogName(row.name.normalize("NFKC")) === slug);
+    const brand = existing ?? await tx.brand.upsert({
       where: { slug },
       update: {},
       create: {
@@ -177,9 +173,16 @@ async function updateOwnedListing(tx: Prisma.TransactionClient, row: ListingRow,
   return serializeListing(await tx.listing.findUniqueOrThrow({ where: { id: row.id }, select: SELLER_LISTING_SELECT }));
 }
 
-export async function editListing(sellerId: string, id: string, input: Partial<ListingInput>): Promise<SellerListing> {
-  return prisma.$transaction(async (tx) => {
+function assertListingVersion(row: ListingRow, expectedUpdatedAt?: string): void {
+  if (expectedUpdatedAt !== undefined && row.updatedAt.toISOString() !== expectedUpdatedAt) {
+    throw new ListingError("CONFLICT", "Tin đăng đã thay đổi. Vui lòng tải lại trước khi thao tác.", 409);
+  }
+}
+
+export async function editListing(sellerId: string, id: string, input: Partial<ListingInput>, expectedUpdatedAt?: string): Promise<SellerListing> {
+  const result = await prisma.$transaction(async (tx) => {
     const row = await getOwnedListing(tx, id, sellerId);
+    assertListingVersion(row, expectedUpdatedAt);
     const status = row.status as ListingStatus;
     if (!isListingEditable(status)) throw new ListingError("CONFLICT", "Không thể sửa tin đang giao dịch, đã bán hoặc đã trao đổi.", 409);
     const resolved = await resolveAndAssertCatalogReferences(tx, input);
@@ -200,14 +203,20 @@ export async function editListing(sellerId: string, id: string, input: Partial<L
       assertListingTransition(status, LISTING_STATUS.PENDING);
       nextStatus = LISTING_STATUS.PENDING;
     }
-    if (!changed && nextStatus === status) return serializeListing(row);
-    return updateOwnedListing(tx, row, { ...updates, status: nextStatus });
+    if (!changed && nextStatus === status) return { listing: serializeListing(row), removedImages: [] as string[] };
+    const listing = await updateOwnedListing(tx, row, { ...updates, status: nextStatus });
+    if (needsReview) await rejectPendingListingInterests(tx, row, "edited");
+    const currentImages = new Set(listingImageUrls(listing.imagesJson));
+    return { listing, removedImages: listingImageUrls(row.imagesJson).filter((url) => !currentImages.has(url)) };
   });
+  const imageCleanupPending = await cleanupListingImages(result.removedImages);
+  return { ...result.listing, ...(imageCleanupPending ? { imageCleanupPending: true } : {}) };
 }
 
-export async function toggleListingVisibility(sellerId: string, id: string): Promise<SellerListing> {
+export async function toggleListingVisibility(sellerId: string, id: string, expectedUpdatedAt?: string): Promise<SellerListing> {
   return prisma.$transaction(async (tx) => {
     const row = await getOwnedListing(tx, id, sellerId);
+    assertListingVersion(row, expectedUpdatedAt);
     const status = row.status as ListingStatus;
     const nextStatus = status === LISTING_STATUS.HIDDEN ? LISTING_STATUS.ACTIVE : LISTING_STATUS.HIDDEN;
     try {
@@ -215,6 +224,42 @@ export async function toggleListingVisibility(sellerId: string, id: string): Pro
     } catch {
       throw new ListingError("CONFLICT", "Chỉ có thể ẩn tin đang bán hoặc bỏ ẩn tin đã ẩn.", 409);
     }
-    return updateOwnedListing(tx, row, { status: nextStatus });
+    const listing = await updateOwnedListing(tx, row, { status: nextStatus });
+    if (nextStatus === LISTING_STATUS.HIDDEN) await rejectPendingListingInterests(tx, row, "hidden");
+    return listing;
   });
+}
+
+export async function deleteListing(sellerId: string, id: string, expectedUpdatedAt?: string): Promise<DeleteListingResult> {
+  let images: string[];
+  try {
+    images = await prisma.$transaction(async (tx) => {
+      const row = await getOwnedListing(tx, id, sellerId);
+      assertListingVersion(row, expectedUpdatedAt);
+      if (!isListingDeletable(row.status as ListingStatus)) {
+        throw new ListingError("CONFLICT", "Chỉ được xóa tin chờ duyệt, bị từ chối hoặc đã ẩn.", 409);
+      }
+      const history = await tx.transaction.findFirst({ where: { OR: [{ listingId: id }, { secondaryListingId: id }] }, select: { id: true } });
+      if (history) throw new ListingError("CONFLICT", "Tin đã có lịch sử giao dịch nên không thể xóa.", 409);
+      // Không xóa dây chuyền hồ sơ/yêu cầu hoặc cả hội thoại thuộc thành viên khác.
+      const linked = await Promise.all([
+        tx.purchaseRequest.findFirst({ where: { listingId: id }, select: { id: true } }),
+        tx.exchangeOffer.findFirst({ where: { OR: [{ targetListingId: id }, { offeredListingId: id }] }, select: { id: true } }),
+        tx.report.findFirst({ where: { listingId: id }, select: { id: true } }),
+        tx.conversation.findFirst({ where: { listingId: id }, select: { id: true } }),
+        tx.message.findFirst({ where: { listingId: id }, select: { id: true } }),
+      ]);
+      if (linked.some(Boolean)) throw new ListingError("CONFLICT", "Tin đã có hoạt động cần giữ lại lịch sử. Bạn có thể giữ tin ở chế độ ẩn.", 409);
+      const deleted = await tx.listing.deleteMany({ where: { id, sellerId, status: row.status, updatedAt: row.updatedAt } });
+      if (deleted.count !== 1) throw new ListingError("CONFLICT", "Tin đăng vừa thay đổi. Vui lòng tải lại.", 409);
+      return listingImageUrls(row.imagesJson);
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2003", "P2034"].includes(error.code)) {
+      throw new ListingError("CONFLICT", "Tin vừa thay đổi hoặc có hoạt động liên quan. Vui lòng tải lại.", 409);
+    }
+    throw error;
+  }
+  const imageCleanupPending = await cleanupListingImages(images);
+  return { id, ...(imageCleanupPending ? { imageCleanupPending: true } : {}) };
 }
