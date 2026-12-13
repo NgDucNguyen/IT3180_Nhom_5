@@ -16,7 +16,18 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     assertSameOrigin(request);
     const admin = await requireAdmin(request);
     const { id } = await context.params;
-    const response = ok(await moderateListingByAdmin(id, "reject", admin.id));
+    let reason: string | undefined;
+    try {
+      const body = (await request.json()) as { reason?: unknown };
+      if (typeof body?.reason === "string") {
+        reason = body.reason;
+      }
+    } catch {
+      // Cho phép gửi body rỗng khi Admin không nhập lý do từ chối
+    }
+    const response = ok(
+      await moderateListingByAdmin(id, "reject", admin.id, reason),
+    );
     response.headers.set("Cache-Control", "no-store");
     return response;
   } catch (error) {

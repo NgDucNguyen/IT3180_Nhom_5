@@ -85,6 +85,7 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   [AUDIT_ACTION.VERIFY_SHOP]: "Xác minh cửa hàng",
   [AUDIT_ACTION.UNVERIFY_SHOP]: "Gỡ xác minh cửa hàng",
   [AUDIT_ACTION.CANCEL_TRANSACTION]: "Hủy giao dịch treo",
+  [AUDIT_ACTION.COMPLETE_TRANSACTION]: "Chốt hoàn tất tranh chấp",
 };
 
 const REPORT_REASON_LABELS: Record<string, string> = {

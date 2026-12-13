@@ -9,7 +9,9 @@ import {
 import {
   AUDIT_ACTION,
   AUDIT_TARGET_TYPE,
+  EXCHANGE_OFFER_STATUS,
   LISTING_STATUS,
+  PURCHASE_REQUEST_STATUS,
   NOTIFICATION_TYPE,
   REPORT_STATUS,
   ROLES,
@@ -295,7 +297,13 @@ export async function moderateListingByAdmin(
   listingId: string,
   action: "approve" | "reject",
   adminId?: string,
+  reason?: string | null,
 ) {
+  const cleanReason =
+    typeof reason === "string" && reason.trim()
+      ? reason.trim().slice(0, 500)
+      : null;
+
   return prisma.$transaction(async (tx) => {
     const listing = await tx.listing.findUnique({
       where: { id: listingId },
@@ -323,6 +331,70 @@ export async function moderateListingByAdmin(
       select: { id: true, title: true, status: true },
     });
 
+    if (action === "reject" && listing.status === LISTING_STATUS.ACTIVE) {
+      const pendingPurchases = await tx.purchaseRequest.findMany({
+        where: { listingId: listing.id, status: PURCHASE_REQUEST_STATUS.PENDING },
+        select: { id: true, buyerId: true },
+      });
+      if (pendingPurchases.length > 0) {
+        await tx.purchaseRequest.updateMany({
+          where: {
+            id: { in: pendingPurchases.map((item) => item.id) },
+            status: PURCHASE_REQUEST_STATUS.PENDING,
+          },
+          data: { status: PURCHASE_REQUEST_STATUS.REJECTED },
+        });
+        for (const reqItem of pendingPurchases) {
+          await createNotification(
+            {
+              userId: reqItem.buyerId,
+              type: NOTIFICATION_TYPE.PURCHASE_REQUEST_REJECTED,
+              title: "Yêu cầu mua đã bị đóng",
+              message: cleanReason
+                ? `Yêu cầu mua thiết bị "${listing.title}" đã bị từ chối do tin đăng bị gỡ. Lý do: ${cleanReason}`
+                : `Yêu cầu mua thiết bị "${listing.title}" đã bị từ chối do tin đăng bị gỡ.`,
+              link: "/buyer/requests",
+            },
+            tx,
+          );
+        }
+      }
+
+      const pendingOffers = await tx.exchangeOffer.findMany({
+        where: {
+          status: EXCHANGE_OFFER_STATUS.PENDING,
+          OR: [
+            { targetListingId: listing.id },
+            { offeredListingId: listing.id },
+          ],
+        },
+        select: { id: true, proposerId: true },
+      });
+      if (pendingOffers.length > 0) {
+        await tx.exchangeOffer.updateMany({
+          where: {
+            id: { in: pendingOffers.map((item) => item.id) },
+            status: EXCHANGE_OFFER_STATUS.PENDING,
+          },
+          data: { status: EXCHANGE_OFFER_STATUS.REJECTED },
+        });
+        for (const offerItem of pendingOffers) {
+          await createNotification(
+            {
+              userId: offerItem.proposerId,
+              type: NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED,
+              title: "Đề nghị trao đổi đã bị đóng",
+              message: cleanReason
+                ? `Đề nghị trao đổi liên quan tới "${listing.title}" đã bị từ chối do tin đăng bị gỡ. Lý do: ${cleanReason}`
+                : `Đề nghị trao đổi liên quan tới "${listing.title}" đã bị từ chối do tin đăng bị gỡ.`,
+              link: "/exchanges",
+            },
+            tx,
+          );
+        }
+      }
+    }
+
     if (adminId) {
       await recordAdminAudit(
         {
@@ -333,7 +405,12 @@ export async function moderateListingByAdmin(
               : AUDIT_ACTION.REJECT_LISTING,
           targetType: AUDIT_TARGET_TYPE.LISTING,
           targetId: listing.id,
-          metadata: { previousStatus: listing.status, nextStatus: targetStatus },
+          ...(cleanReason ? { reason: cleanReason } : {}),
+          metadata: {
+            previousStatus: listing.status,
+            nextStatus: targetStatus,
+            ...(cleanReason ? { reason: cleanReason } : {}),
+          },
         },
         tx,
       );
@@ -353,7 +430,9 @@ export async function moderateListingByAdmin(
         message:
           action === "approve"
             ? `Tin "${listing.title}" đã hiển thị công khai trên sàn.`
-            : `Tin "${listing.title}" đã bị từ chối kiểm duyệt.`,
+            : cleanReason
+              ? `Tin "${listing.title}" đã bị từ chối kiểm duyệt. Lý do: ${cleanReason}`
+              : `Tin "${listing.title}" đã bị từ chối kiểm duyệt.`,
         link: "/seller/listings",
       },
       tx,
@@ -422,6 +501,7 @@ export async function resolveReportByAdmin(
       where: { id: reportId },
       select: {
         id: true,
+        reporterId: true,
         status: true,
         listingId: true,
         listing: { select: { status: true, title: true, sellerId: true } },
@@ -456,6 +536,45 @@ export async function resolveReportByAdmin(
         data: { status: LISTING_STATUS.REJECTED },
       });
       listingRejected = true;
+      const otherPendingReports = await tx.report.findMany({
+        where: {
+          listingId: report.listingId,
+          id: { not: reportId },
+          status: REPORT_STATUS.PENDING,
+        },
+        select: { id: true, reporterId: true },
+      });
+      if (otherPendingReports.length > 0) {
+        await tx.report.updateMany({
+          where: {
+            id: { in: otherPendingReports.map((item) => item.id) },
+            status: REPORT_STATUS.PENDING,
+          },
+          data: {
+            status: REPORT_STATUS.RESOLVED,
+            adminNote:
+              input.adminNote ?? "Đã đóng kèm quyết định gỡ tin đăng vi phạm.",
+          },
+        });
+      }
+      const reporterIds = Array.from(
+        new Set([
+          report.reporterId,
+          ...otherPendingReports.map((item) => item.reporterId),
+        ]),
+      );
+      for (const reporterId of reporterIds) {
+        await createNotification(
+          {
+            userId: reporterId,
+            type: NOTIFICATION_TYPE.REPORT_RESOLVED,
+            title: "Báo cáo vi phạm đã được xử lý",
+            message: `Tin đăng "${report.listing.title}" bạn báo cáo đã được Quản trị viên gỡ bỏ.`,
+            link: "/notifications",
+          },
+          tx,
+        );
+      }
     }
 
     const updated = await tx.report.update({
@@ -613,8 +732,89 @@ export async function updateUserStatusByAdmin(
       tx,
     );
 
-    if (nextStatus === USER_STATUS.LOCKED) { await tx.listing.updateMany({ where: { sellerId: targetUserId, status: LISTING_STATUS.ACTIVE }, data: { status: LISTING_STATUS.HIDDEN } }); const pendReqs = await tx.purchaseRequest.findMany({ where: { status: "PENDING", OR: [{ buyerId: targetUserId }, { listing: { sellerId: targetUserId } }] }, select: { id: true, buyerId: true, listing: { select: { title: true, sellerId: true } } } }); if (pendReqs.length > 0) { await tx.purchaseRequest.updateMany({ where: { id: { in: pendReqs.map((r) => r.id) }, status: "PENDING" }, data: { status: "REJECTED" } }); for (const r of pendReqs) { const notifyId = r.buyerId === targetUserId ? r.listing.sellerId : r.buyerId; await createNotification({ userId: notifyId, type: NOTIFICATION_TYPE.PURCHASE_REQUEST_REJECTED, title: "Yêu cầu mua đã bị đóng", message: "Yêu cầu mua thiết bị " + r.listing.title + " đã bị từ chối do tài khoản liên quan bị tạm khóa.", link: "/buyer/requests" }, tx); } } const pendEx = await tx.exchangeOffer.findMany({ where: { status: "PENDING", OR: [{ proposerId: targetUserId }, { receiverId: targetUserId }] }, select: { id: true, proposerId: true, receiverId: true, targetListing: { select: { title: true } } } }); if (pendEx.length > 0) { await tx.exchangeOffer.updateMany({ where: { id: { in: pendEx.map((o) => o.id) }, status: "PENDING" }, data: { status: "REJECTED" } }); for (const o of pendEx) { const notifyId = o.proposerId === targetUserId ? o.receiverId : o.proposerId; await createNotification({ userId: notifyId, type: NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED, title: "Đề nghị trao đổi đã bị đóng", message: "Đề nghị trao đổi thiết bị " + o.targetListing.title + " đã bị từ chối do tài khoản liên quan bị tạm khóa.", link: "/exchanges" }, tx); } } }
-    if (nextStatus === USER_STATUS.LOCKED) { await tx.listing.updateMany({ where: { sellerId: targetUserId, status: LISTING_STATUS.ACTIVE }, data: { status: LISTING_STATUS.HIDDEN } }); const pendReqs = await tx.purchaseRequest.findMany({ where: { status: "PENDING", OR: [{ buyerId: targetUserId }, { listing: { sellerId: targetUserId } }] }, select: { id: true, buyerId: true, listing: { select: { title: true, sellerId: true } } } }); if (pendReqs.length > 0) { await tx.purchaseRequest.updateMany({ where: { id: { in: pendReqs.map((r) => r.id) }, status: "PENDING" }, data: { status: "REJECTED" } }); for (const r of pendReqs) { const notifyId = r.buyerId === targetUserId ? r.listing.sellerId : r.buyerId; await createNotification({ userId: notifyId, type: NOTIFICATION_TYPE.PURCHASE_REQUEST_REJECTED, title: "Yêu cầu mua đã bị đóng", message: "Yêu cầu mua thiết bị " + r.listing.title + " đã bị từ chối do tài khoản liên quan bị tạm khóa.", link: "/buyer/requests" }, tx); } } const pendEx = await tx.exchangeOffer.findMany({ where: { status: "PENDING", OR: [{ proposerId: targetUserId }, { receiverId: targetUserId }] }, select: { id: true, proposerId: true, receiverId: true, targetListing: { select: { title: true } } } }); if (pendEx.length > 0) { await tx.exchangeOffer.updateMany({ where: { id: { in: pendEx.map((o) => o.id) }, status: "PENDING" }, data: { status: "REJECTED" } }); for (const o of pendEx) { const notifyId = o.proposerId === targetUserId ? o.receiverId : o.proposerId; await createNotification({ userId: notifyId, type: NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED, title: "Đề nghị trao đổi đã bị đóng", message: "Đề nghị trao đổi thiết bị " + o.targetListing.title + " đã bị từ chối do tài khoản liên quan bị tạm khóa.", link: "/exchanges" }, tx); } } }
+    if (nextStatus === USER_STATUS.LOCKED) {
+      await tx.listing.updateMany({
+        where: { sellerId: targetUserId, status: LISTING_STATUS.ACTIVE },
+        data: { status: LISTING_STATUS.HIDDEN },
+      });
+
+      const pendReqs = await tx.purchaseRequest.findMany({
+        where: {
+          status: PURCHASE_REQUEST_STATUS.PENDING,
+          OR: [
+            { buyerId: targetUserId },
+            { listing: { sellerId: targetUserId } },
+          ],
+        },
+        select: {
+          id: true,
+          buyerId: true,
+          listing: { select: { title: true, sellerId: true } },
+        },
+      });
+      if (pendReqs.length > 0) {
+        await tx.purchaseRequest.updateMany({
+          where: {
+            id: { in: pendReqs.map((r) => r.id) },
+            status: PURCHASE_REQUEST_STATUS.PENDING,
+          },
+          data: { status: PURCHASE_REQUEST_STATUS.REJECTED },
+        });
+        for (const r of pendReqs) {
+          const notifyId =
+            r.buyerId === targetUserId ? r.listing.sellerId : r.buyerId;
+          await createNotification(
+            {
+              userId: notifyId,
+              type: NOTIFICATION_TYPE.PURCHASE_REQUEST_REJECTED,
+              title: "Yêu cầu mua đã bị đóng",
+              message: `Yêu cầu mua thiết bị ${r.listing.title} đã bị từ chối do tài khoản liên quan bị tạm khóa.`,
+              link: "/buyer/requests",
+            },
+            tx,
+          );
+        }
+      }
+
+      const pendEx = await tx.exchangeOffer.findMany({
+        where: {
+          status: EXCHANGE_OFFER_STATUS.PENDING,
+          OR: [
+            { proposerId: targetUserId },
+            { receiverId: targetUserId },
+          ],
+        },
+        select: {
+          id: true,
+          proposerId: true,
+          receiverId: true,
+          targetListing: { select: { title: true } },
+        },
+      });
+      if (pendEx.length > 0) {
+        await tx.exchangeOffer.updateMany({
+          where: {
+            id: { in: pendEx.map((o) => o.id) },
+            status: EXCHANGE_OFFER_STATUS.PENDING,
+          },
+          data: { status: EXCHANGE_OFFER_STATUS.REJECTED },
+        });
+        for (const o of pendEx) {
+          const notifyId =
+            o.proposerId === targetUserId ? o.receiverId : o.proposerId;
+          await createNotification(
+            {
+              userId: notifyId,
+              type: NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED,
+              title: "Đề nghị trao đổi đã bị đóng",
+              message: `Đề nghị trao đổi thiết bị ${o.targetListing.title} đã bị từ chối do tài khoản liên quan bị tạm khóa.`,
+              link: "/exchanges",
+            },
+            tx,
+          );
+        }
+      }
+    }
     return updated;
   });
 }
@@ -677,9 +877,13 @@ export async function setShopVerifiedByAdmin(
 /** Danh sách giao dịch đang xử lý để Admin theo dõi và can thiệp nếu bị treo/tranh chấp. */
 export async function listAdminInProgressTransactions() {
   await reconcileExpiredTransactions();
-  return prisma.transaction.findMany({
-    where: { status: TRANSACTION_STATUS.IN_PROGRESS },
-    orderBy: { createdAt: "asc" },
+  const rows = await prisma.transaction.findMany({
+    where: {
+      status: {
+        in: [TRANSACTION_STATUS.DISPUTED, TRANSACTION_STATUS.IN_PROGRESS],
+      },
+    },
+    orderBy: [{ disputedAt: "desc" }, { createdAt: "asc" }],
     take: 50,
     select: {
       id: true,
@@ -688,12 +892,21 @@ export async function listAdminInProgressTransactions() {
       buyerConfirmed: true,
       sellerConfirmed: true,
       firstConfirmedAt: true,
+      disputedAt: true,
+      disputedById: true,
+      disputeReason: true,
+      disputedBy: { select: { id: true, fullName: true, email: true } },
       createdAt: true,
       listing: { select: { id: true, title: true, price: true } },
       secondaryListing: { select: { id: true, title: true } },
       buyer: { select: { id: true, fullName: true, email: true } },
       seller: { select: { id: true, fullName: true, email: true } },
     },
+  });
+  return rows.sort((a, b) => {
+    const rankA = a.status === TRANSACTION_STATUS.DISPUTED ? 0 : 1;
+    const rankB = b.status === TRANSACTION_STATUS.DISPUTED ? 0 : 1;
+    return rankA - rankB;
   });
 }
 
@@ -731,6 +944,7 @@ export async function getAdminStats() {
 
   const transactionsByStatus: Record<string, number> = {
     [TRANSACTION_STATUS.IN_PROGRESS]: 0,
+    [TRANSACTION_STATUS.DISPUTED]: 0,
     [TRANSACTION_STATUS.COMPLETED]: 0,
     [TRANSACTION_STATUS.CANCELLED]: 0,
   };
@@ -758,6 +972,7 @@ export async function getAdminStats() {
   return {
     listingsByStatus,
     transactionsByStatus,
+    disputedTransactions: transactionsByStatus[TRANSACTION_STATUS.DISPUTED] ?? 0,
     reportsByStatus,
     usersByStatus,
     shops: {
