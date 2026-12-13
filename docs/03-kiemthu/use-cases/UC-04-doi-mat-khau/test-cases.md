@@ -1,0 +1,29 @@
+# Test Cases — UC-04 — Đổi mật khẩu
+
+- **Nguồn đặc tả** [`UC-04`](../../../01-phantich/use-cases/UC-04-doi-mat-khau/dac-ta.md)
+- **Endpoint liên quan** `PATCH /api/auth/password`. [Hợp đồng API TV1](../../../02-thietke/_api-tv1-auth.md)
+- **Quy tắc thiết kế kiểm chứng** Dùng tài khoản thử riêng, cô lập dữ liệu mỗi ca và kiểm tra trạng thái trước/sau thao tác ghi. Với ca mạng, chặn yêu cầu trước khi tới máy chủ trừ khi ca nêu khác. Cột kết quả ghi trạng thái thực thi của từng ca trong tài liệu này.
+
+## 1. `US-04.1` — Đổi mật khẩu
+
+| Mã TC | Mã AC | Loại | Dữ liệu đầu vào & Tiền điều kiện | Các bước thực hiện | Kết quả mong đợi (HTTP / DB / UI) | Cách test | Kết quả |
+|---|---|---|---|---|---|---|---|
+| `TC-04.1.1.1-1` | `AC-04.1.1.1` | Happy Path | Có phiên ACTIVE và mật khẩu hiện tại đúng | Gửi mật khẩu mới hợp lệ, xác nhận khớp | `200`, hash mới, xóa cookie và UI chuyển tới trang đăng nhập | Vitest + UI | Chưa chạy |
+| `TC-04.1.2.1-1` | `AC-04.1.2.1` | Alternative | Tài khoản dùng mật khẩu seed 6 ký tự | Đổi sang mật khẩu mới dài 8 ký tự ASCII | `200`, chấp nhận mật khẩu hiện tại ngắn | API | Chưa chạy |
+| `TC-04.1.2.2-1` | `AC-04.1.2.2` | Alternative | Có phiên ACTIVE | Đổi sang mật khẩu mới dài đúng 72 byte UTF-8 | `200` | API | Chưa chạy |
+| `TC-04.1.3.1-1` | `AC-04.1.3.1` | Exception | Mật khẩu mới có 7 điểm mã | Gửi đổi mật khẩu | `400`, giữ hash cũ | API | Chưa chạy |
+| `TC-04.1.3.2-1` | `AC-04.1.3.2` | Exception | Mật khẩu mới có 73 byte UTF-8 | Gửi đổi mật khẩu | `400`, giữ hash cũ | API | Chưa chạy |
+| `TC-04.1.3.3-1` | `AC-04.1.3.3` | Exception | Mật khẩu mới trùng mật khẩu hiện tại | Gửi đổi mật khẩu | `400`, giữ hash cũ | API | Chưa chạy |
+| `TC-04.1.3.4-1` | `AC-04.1.3.4` | Exception | Mật khẩu xác nhận không khớp | Gửi đổi mật khẩu | `400`, giữ hash cũ | API | Chưa chạy |
+| `TC-04.1.3.5-1` | `AC-04.1.3.5` | Exception | Có phiên nhưng mật khẩu hiện tại sai | Gửi yêu cầu hợp lệ về định dạng | `401 UNAUTHENTICATED`, giữ hash cũ | Vitest | Chưa chạy |
+| `TC-04.1.3.6-1` | `AC-04.1.3.6` | Exception | Có phiên của tài khoản LOCKED | Gửi đổi mật khẩu | `403 FORBIDDEN`, giữ hash cũ | Vitest | Chưa chạy |
+| `TC-04.1.4.1-1` | `AC-04.1.4.1` | Timeout | Request bị ngắt trước máy chủ | Gửi biểu mẫu đổi mật khẩu | Báo lỗi kết nối, cho thao tác lại, DB giữ hash cũ | UI | Chưa chạy |
+| `TC-04.1.5.1-1` | `AC-04.1.5.1` | Conflict | Hai request đã xác minh cùng hash cũ | Cho hai request cập nhật đồng thời | Một `200`, một `409 CONFLICT`, hash lưu là của yêu cầu thành công | Vitest concurrency | Chưa chạy |
+
+## 2. Phân vùng tương đương và giá trị biên
+
+| Dữ liệu | Phân vùng hợp lệ | Phân vùng không hợp lệ |
+|---|---|---|
+| Mật khẩu hiện tại | 1–72 byte UTF-8 và khớp hash | 0 byte, 73 byte hoặc sai mật khẩu |
+| Mật khẩu mới | 8 điểm mã đến 72 byte UTF-8, khác mật khẩu cũ | 7 điểm mã, 73 byte hoặc trùng mật khẩu cũ |
+| Xác nhận | Bằng mật khẩu mới | Khác mật khẩu mới |
