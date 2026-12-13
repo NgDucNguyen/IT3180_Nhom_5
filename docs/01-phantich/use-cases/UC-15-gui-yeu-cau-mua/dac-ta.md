@@ -136,6 +136,11 @@ Truy vết hiện có: TC-F05-01-* và TC-F05-04-* cùng TC-15.1.2-1, TC-15.1.3-
 TC-15.1.5-1, TC-15.2.1-1 trong tests/purchase.test.ts. AC về UI/mất mạng cần kiểm thử tay,
 không tự suy ra Pass từ kiểm thử API. Chính sách deadline đầy đủ xem [UC-16](../UC-16-xem-va-huy-yeu-cau-mua/dac-ta.md).
 
+Kết quả chạy bổ sung 13/12/2026: các ca UI/mạng đã được thực thi bằng Chrome headless.
+TC-15.1.2-4 **Fail ở modal chi tiết của TV4**, trong khi form gửi lại của TV5 cảnh báo đúng;
+AC về cảnh báo vẫn giữ nguyên kỳ vọng, không được coi đã nghiệm thu toàn bộ.
+Xem [báo cáo và ảnh](../../../03-kiemthu/use-cases/UC-15-gui-yeu-cau-mua/evidence/test-execution.md).
+
 ## 11. Các sơ đồ phân tích của Use Case
 
 ### 11.1. Sơ đồ Hoạt động (Activity Diagram)

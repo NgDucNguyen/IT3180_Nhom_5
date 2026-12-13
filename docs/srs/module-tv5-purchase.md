@@ -1164,3 +1164,23 @@ Kiểm tra ngày 13/12/2026 trên CSDL riêng `tv5-sprint2-check-a951d006.db`:
 `npm run check` đạt TypeScript và 400/400 test thuộc 16 file;
 `tests/purchase.test.ts` 21/21, `tests/notification.test.ts` 8/8;
 `npm run build` đạt. Không thay đổi `dev.db`, schema hay dependency.
+
+### 11.6. Chạy bổ sung các ca chưa thực thi (13/12/2026)
+
+Lượt kiểm tra tiếp theo bổ sung chín test Vitest, đưa `npm run check` lên
+409/409 test thuộc 16 file (purchase 27/27, notification 11/11).
+Các biên thời gian từng ms được kiểm tra với Date cố định, ba trạng thái cuối quá hạn
+được kiểm tra sau đối soát thành công, hai PATCH đọc đồng thời đều trả 200.
+
+Hai mươi ca tài liệu trước đó Chưa chạy đã được thực thi: 19 Pass, 1 Fail.
+Tổng bộ 86 ca hiện có 85 Pass và 1 Fail. Chrome headless chạy trên server cổng 3016
+với snapshot SQLite và tài khoản fixture riêng; không dùng dev.db.
+
+Ca **TC-15.1.2-4 Fail** tại modal trang chi tiết do TV4 sở hữu: nhập 1.000 VND trên
+tin giá 8.500.000 VND chưa có cảnh báo dưới 10%. Modal này là form riêng trong
+ListingActionSlots, chưa nhúng form TV5. Form gửi lại của TV5 đã kiểm chứng cảnh báo
+đúng ở cả Light/Dark; không dùng kết quả component để nâng ca tích hợp thành Pass.
+
+Xem [báo cáo thực thi và ảnh](../03-kiemthu/use-cases/UC-15-gui-yeu-cau-mua/evidence/test-execution.md).
+TV5 không sửa code TV4; cần TV4 tích hợp purchaseSlot hoặc đồng bộ cảnh báo.
+Lượt này không chạy build mới vì chỉ bổ sung test, fixture và bằng chứng.

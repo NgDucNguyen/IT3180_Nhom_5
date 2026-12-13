@@ -145,8 +145,10 @@ Mọi phản hồi route có no-store; không trả userId hoặc dữ liệu t�
 | AC-17.1.5 | Conflict | Hai lần đánh dấu cùng thông báo của mình hoặc thông báo mới đến trong lúc read-all | Gửi thao tác ghi | Không sinh trạng thái ngược hay lộ thông báo người khác; đọc lặp idempotent, có thể cùng 200; tin mới sau read-all không bị coi đã đọc trước khi tạo |
 
 Truy vết backend: TC-F05-04-01-01-1 đến TC-F05-04-01-05-1 và TC-17.1.1-1,
-TC-17.1.3-1 trong tests/notification.test.ts. TC hiện có kiểm tra gọi đọc lặp tuần tự;
-không tự gán Pass cho mọi tình huống ghi đồng thời hoặc lỗi UI chưa kiểm thử.
+TC-17.1.3-1 trong tests/notification.test.ts. Đã bổ sung TC-17.1.5-1/2 để kiểm tra
+hai PATCH đồng thời và thông báo mới sau read-all. Các ca UI/mạng đã chạy bằng Chrome
+headless; lỗi PATCH một tin vẫn cho điều hướng và không ghi isRead, đúng giới hạn đã
+mô tả, không có nghĩa UI đã hoàn tác lạc quan.
 Tính nguyên tử khi phát thông báo mua/hủy thuộc [UC-15](../UC-15-gui-yeu-cau-mua/dac-ta.md)
 và [UC-16](../UC-16-xem-va-huy-yeu-cau-mua/dac-ta.md).
 

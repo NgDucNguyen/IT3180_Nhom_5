@@ -25,7 +25,7 @@
 | **TC-17.1.1-5** | `AC-17.1.1` | Happy Path | Thêm một chat chưa đọc cho A, tổng chưa đọc=3 | GET group=chat, unreadOnly=true, limit=1 | Một NEW_CHAT_MESSAGE; total=1 nhưng unreadCount=3 | Vitest `TC-17.1.1-1` | Pass |
 | **TC-17.1.1-6** | `AC-17.1.1` | Happy Path | Fixture có thêm chat nhưng không có thông báo exchange | GET group=exchange | items=[], total=0; unreadCount vẫn 3 | Vitest `TC-17.1.1-1` | Pass |
 | **TC-17.1.1-7** | `AC-17.1.1` | Happy Path | A có thông báo | GET và kiểm tra tập key của item | Chỉ id/type/title/message/link/isRead/createdAt; không trả userId/passwordHash | Vitest `TC-F05-04-01-01-1` | Pass |
-| **TC-17.1.1-8** | `AC-17.1.1` | Happy Path | Người dùng ACTIVE có thông báo; biết số chưa đọc qua API | Mở chuông, đối chiếu tiêu đề/nội dung/thời gian, chọn một tin rồi GET lại | Chỉ thông báo của mình, badge khớp quy tắc hiển thị TV4; PATCH thành công thì DB đã đọc; link điều hướng đúng. Không yêu cầu điều khiển group chưa có | UI thủ công, Light/Dark | Chưa chạy |
+| **TC-17.1.1-8** | `AC-17.1.1` | Happy Path | Người dùng ACTIVE có thông báo; biết số chưa đọc qua API | Mở chuông, đối chiếu tiêu đề/nội dung/thời gian, chọn một tin rồi GET lại | Chỉ thông báo của mình, badge khớp quy tắc hiển thị TV4; PATCH thành công thì DB đã đọc; link điều hướng đúng. Không yêu cầu điều khiển group chưa có | Playwright `TC-17.1.1-8` ([light](evidence/TC-17.1.1-8-light.png), [dark](evidence/TC-17.1.1-8-dark.png)) | Pass |
 | **TC-17.1.2-1** | `AC-17.1.2` | Alternative | N1 thuộc A | PATCH read N1 hai lần tuần tự, đọc DB/badge | Cả hai 200 với id/isRead=true; DB đã đọc; unreadCount từ 2 còn 1 | Vitest `TC-F05-04-01-03-1` | Pass |
 | **TC-17.1.2-2** | `AC-17.1.2` | Alternative | A có hai chưa đọc; C có N4 chưa đọc | PATCH read-all bằng A | 200/updatedCount=2; A hết chưa đọc, N4 của C vẫn chưa đọc | Vitest `TC-F05-04-01-04-1` | Pass |
 | **TC-17.1.2-3** | `AC-17.1.2` | Alternative | Read-all trước đó đã thành công, chưa có tin mới | PATCH read-all lần hai | 200/updatedCount=0, không phải lỗi 404/409 | Vitest `TC-F05-04-01-04-1` | Pass |
@@ -40,11 +40,11 @@
 | **TC-17.1.3-8** | `AC-17.1.3` | Exception | A; group=invalid | GET thông báo | 400 VALIDATION_ERROR | Vitest `TC-17.1.1-1` | Pass |
 | **TC-17.1.3-9** | `AC-17.1.3` | Exception | A; unreadOnly=invalid | GET thông báo | 400 VALIDATION_ERROR | Vitest `TC-F05-04-01-02-1` | Pass |
 | **TC-17.1.3-10** | `AC-17.1.3` | Exception | A; page=1e30 | GET thông báo | 400 VALIDATION_ERROR vì page/skip không an toàn | Vitest `TC-F05-04-01-01-1` | Pass |
-| **TC-17.1.4-1** | `AC-17.1.4` | Timeout | Chuông đang dùng tài khoản ACTIVE, chặn GET bằng Offline | Mở chuông, chờ fetch lỗi, bật mạng và chọn thử lại | Hiện lỗi tải/thử lại, kết thúc loading; khi thử lại thành công mới đồng bộ badge | UI thủ công | Chưa chạy |
-| **TC-17.1.4-2** | `AC-17.1.4` | Timeout | Có chưa đọc trên chuông; chặn PATCH read-all | Chọn đánh dấu tất cả, chờ lỗi | Hiện lỗi kết nối, mở lại nút; không coi lỗi mạng là bằng chứng DB chưa cập nhật | UI thủ công | Chưa chạy |
-| **TC-17.1.4-3** | `AC-17.1.4` | Timeout | Chuông đã tải N1 chưa đọc; PATCH một tin bị lỗi | Chọn N1, quan sát điều hướng rồi GET lại số đếm | UI hiện tại vẫn điều hướng và cập nhật lạc quan; GET xác nhận DB thật. Ghi nhận giới hạn phối hợp TV4, không giả định API đã ghi | UI + Network thủ công | Chưa chạy |
-| **TC-17.1.5-1** | `AC-17.1.5` | Conflict | N1 thuộc A, chưa đọc | Gửi hai PATCH read cùng N1 bằng Promise.all, đọc DB | Kết quả idempotent, không đảo ngược isRead hay ảnh hưởng C; mục tiêu hai 200 nếu không có lỗi DB, cần ghi lại mã thực nhận | Vitest concurrency bổ sung | Chưa chạy |
-| **TC-17.1.5-2** | `AC-17.1.5` | Conflict | A vừa read-all thành công; sau câu cập nhật có một thông báo mới cho A | Tạo tin mới sau read-all, GET unreadOnly=true | Tin mới vẫn isRead=false; unreadCount=1, không được suy rằng read-all làm mọi tin tương lai đã đọc | Vitest service/API bổ sung | Chưa chạy |
+| **TC-17.1.4-1** | `AC-17.1.4` | Timeout | Chuông đang dùng tài khoản ACTIVE, chặn GET bằng Offline | Mở chuông, chờ fetch lỗi, bật mạng và chọn thử lại | Hiện lỗi tải/thử lại, kết thúc loading; khi thử lại thành công mới đồng bộ badge | Playwright `TC-17.1.4-1` ([light](evidence/TC-17.1.4-1-light.png)) | Pass |
+| **TC-17.1.4-2** | `AC-17.1.4` | Timeout | Có chưa đọc trên chuông; chặn PATCH read-all | Chọn đánh dấu tất cả, chờ lỗi | Hiện lỗi kết nối, mở lại nút; không coi lỗi mạng là bằng chứng DB chưa cập nhật | Playwright `TC-17.1.4-2` ([light](evidence/TC-17.1.4-2-light.png)) | Pass |
+| **TC-17.1.4-3** | `AC-17.1.4` | Timeout | Chuông đã tải N1 chưa đọc; PATCH một tin bị lỗi | Chọn N1, quan sát điều hướng rồi GET lại số đếm | UI hiện tại vẫn điều hướng và cập nhật lạc quan; GET xác nhận DB thật. Ghi nhận giới hạn phối hợp TV4, không giả định API đã ghi | Playwright `TC-17.1.4-3` ([light](evidence/TC-17.1.4-3-light.png)) | Pass |
+| **TC-17.1.5-1** | `AC-17.1.5` | Conflict | N1 thuộc A, chưa đọc | Gửi hai PATCH read cùng N1 bằng Promise.all, đọc DB | Kết quả idempotent, không đảo ngược isRead hay ảnh hưởng C; mục tiêu hai 200 nếu không có lỗi DB, cần ghi lại mã thực nhận | Vitest `TC-17.1.5-1` | Pass |
+| **TC-17.1.5-2** | `AC-17.1.5` | Conflict | A vừa read-all thành công; sau câu cập nhật có một thông báo mới cho A | Tạo tin mới sau read-all, GET unreadOnly=true | Tin mới vẫn isRead=false; unreadCount=1, không được suy rằng read-all làm mọi tin tương lai đã đọc | Vitest `TC-17.1.5-2` | Pass |
 
 ## 2. Phân vùng dữ liệu và biên
 
@@ -53,16 +53,16 @@
 | Không truyền page/limit | page=1, limit=10 | TC-17.1.1-2 |
 | page=0.5, limit=0.5 | page=1, limit=10 sau chuẩn hóa của module | Có assertion trong TC-F05-04-01-01-1 |
 | Trang 3 với limit=2 trong tổng ba thông báo | items rỗng, không 404 | Có assertion trong TC-F05-04-01-01-1 |
-| limit=100 / 101 | Cả hai tối đa 100 sau helper, không kéo quá giới hạn | Chưa chạy riêng các biên này; không suy Pass chỉ từ code |
+| limit=100 / 101 | Cả hai tối đa 100 sau helper, không kéo quá giới hạn | Pass: TC-17.1.1-9 gọi GET với từng giá trị và kiểm tra limit trả về bằng 100 |
 | unreadOnly=true/false | Lọc chưa đọc / tất cả, vẫn trong phiên | TC-F05-04-01-02-1 |
 | group=__proto__ | 400, không dùng thuộc tính kế thừa làm nhóm | Có assertion trong TC-17.1.1-1 |
 | Link https ngoài, backslash, mã hóa slash/control, legacy /seller/shop | Về / | Các giá trị có assertion riêng trong TC-17.1.3-1 |
-| Đã đọc một tin gọi lại | 200/isRead=true | TC-17.1.2-1 là tuần tự, không thay cho concurrency |
+| Đã đọc một tin gọi lại | 200/isRead=true | TC-17.1.2-1 là tuần tự; TC-17.1.5-1 nay đã kiểm tra hai PATCH đồng thời, cùng 200 |
 
 ## 3. Chính sách và kết quả thực thi
 
-Tổng 27 dòng TC truy vết đủ 5/5 AC: 21 Pass theo bằng chứng Vitest, 6 Chưa chạy.
-Những ca concurrency hoặc UI chưa thực thi không được tính vào số Pass.
+Tổng 27 dòng TC truy vết đủ 5/5 AC: 27 Pass, không còn ca Chưa chạy trong bảng chính.
+TC-17.1.4-3 Pass theo hành vi giới hạn đã đặc tả: PATCH bị abort, UI vẫn điều hướng, GET xác nhận DB chưa đọc; không có nghĩa lỗi cập nhật lạc quan của TV4 đã được sửa.
 
 Chạy `npm.cmd run check` với DATABASE_URL trỏ CSDL kiểm thử riêng đã đồng bộ schema/seed.
 Ngày chạy đối chiếu: 13/12/2026. Pass chỉ áp dụng các assertion đã có và phạm vi từng dòng;
@@ -71,4 +71,5 @@ không có test UI tự động trong file Vitest này.
 Không có TC xóa thông báo như chức năng đã triển khai: chính sách hiện tại giữ thông báo đã đọc,
 chưa có DELETE hay nút dọn. API đã hỗ trợ group/unreadOnly nhưng chuông TV4 chưa có điều khiển chọn bộ lọc.
 Ca lỗi PATCH một tin trên UI phản ánh giới hạn đã ghi trong đặc tả, không xác nhận trải nghiệm chịu lỗi đã hoàn thiện.
-Các ca Chưa chạy cần kết quả thực thi và bằng chứng trước khi chuyển Pass; không dùng việc đọc code để thay thế.
+UI được chạy bằng Chrome headless và fixture riêng. Ca GET mất mạng đợi Navbar khởi tạo phiên xong mới ngắt mạng, tránh nhầm lỗi tiền điều kiện với lỗi chuông.
+[Báo cáo thực thi chung](../UC-15-gui-yeu-cau-mua/evidence/test-execution.md) và [JSON trình duyệt](../UC-15-gui-yeu-cau-mua/evidence/browser-results.json).

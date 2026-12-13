@@ -1,0 +1,377 @@
+{
+  "executedAt": "2026-12-13T13:12:55.469Z",
+  "baseURL": "http://localhost:3016",
+  "browser": "Chrome headless",
+  "results": [
+    {
+      "id": "TC-15.1.2-4",
+      "theme": "light",
+      "status": "Fail",
+      "error": "locator.waitFor: Timeout 12000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByText('Giá đề nghị dưới 10%').first() to be visible\u001b[22m\n",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-15-gui-yeu-cau-mua/evidence/TC-15.1.2-4-light.png"
+    },
+    {
+      "id": "TC-15.1.2-4",
+      "theme": "dark",
+      "status": "Fail",
+      "error": "locator.waitFor: Timeout 12000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByText('Giá đề nghị dưới 10%').first() to be visible\u001b[22m\n",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-15-gui-yeu-cau-mua/evidence/TC-15.1.2-4-dark.png"
+    },
+    {
+      "id": "TC-15.1.2-5",
+      "theme": "light",
+      "status": "Pass",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-15-gui-yeu-cau-mua/evidence/TC-15.1.2-5-light.png"
+    },
+    {
+      "id": "TC-15.1.4-2",
+      "theme": "light",
+      "status": "Pass",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        },
+        {
+          "method": "POST",
+          "path": "/api/purchase-requests",
+          "status": 401
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-15-gui-yeu-cau-mua/evidence/TC-15.1.4-2-light.png"
+    },
+    {
+      "id": "TC-15.1.4-3",
+      "theme": "light",
+      "status": "Pass",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-15-gui-yeu-cau-mua/evidence/TC-15.1.4-3-light.png"
+    },
+    {
+      "id": "TC-16.1.2-2",
+      "theme": "light",
+      "status": "Pass",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-16-xem-va-huy-yeu-cau-mua/evidence/TC-16.1.2-2-light.png"
+    },
+    {
+      "id": "TC-16.1.2-3",
+      "theme": "light",
+      "status": "Pass",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/purchase-requests/cmxlv087h000tvq2oz6whg1oh/cancel",
+          "status": 200
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-16-xem-va-huy-yeu-cau-mua/evidence/TC-16.1.2-3-light.png"
+    },
+    {
+      "id": "TC-16.1.4-1",
+      "theme": "light",
+      "status": "Pass",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-16-xem-va-huy-yeu-cau-mua/evidence/TC-16.1.4-1-light.png"
+    },
+    {
+      "id": "TC-16.1.4-2",
+      "theme": "light",
+      "status": "Pass",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/purchase-requests/cmxlv0cbi001nvq2ok2bgwqvz/cancel",
+          "status": 401
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-16-xem-va-huy-yeu-cau-mua/evidence/TC-16.1.4-2-light.png"
+    },
+    {
+      "id": "TC-17.1.4-2",
+      "theme": "light",
+      "status": "Pass",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-17-quan-ly-thong-bao/evidence/TC-17.1.4-2-light.png"
+    },
+    {
+      "id": "TC-15.1.2-4-component",
+      "theme": "light",
+      "status": "Pass",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-15-gui-yeu-cau-mua/evidence/TC-15.1.2-4-component-light.png"
+    },
+    {
+      "id": "TC-15.1.2-4-component",
+      "theme": "dark",
+      "status": "Pass",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-15-gui-yeu-cau-mua/evidence/TC-15.1.2-4-component-dark.png"
+    },
+    {
+      "id": "TC-17.1.4-1",
+      "theme": "light",
+      "status": "Pass",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-17-quan-ly-thong-bao/evidence/TC-17.1.4-1-light.png"
+    },
+    {
+      "id": "TC-17.1.4-3",
+      "theme": "light",
+      "status": "Pass",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-17-quan-ly-thong-bao/evidence/TC-17.1.4-3-light.png"
+    },
+    {
+      "id": "TC-15.1.1-5",
+      "theme": "light",
+      "status": "Pass",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        },
+        {
+          "method": "POST",
+          "path": "/api/purchase-requests",
+          "status": 201
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-15-gui-yeu-cau-mua/evidence/TC-15.1.1-5-light.png"
+    },
+    {
+      "id": "TC-16.1.1-6",
+      "theme": "light",
+      "status": "Pass",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/purchase-requests/cmxlv5u9i002jvq2orkv22nco/cancel",
+          "status": 200
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-16-xem-va-huy-yeu-cau-mua/evidence/TC-16.1.1-6-light.png"
+    },
+    {
+      "id": "TC-17.1.1-8",
+      "theme": "light",
+      "status": "Pass",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/notifications/tv5-browser-notification/read",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-17-quan-ly-thong-bao/evidence/TC-17.1.1-8-light.png"
+    },
+    {
+      "id": "TC-15.1.1-5",
+      "theme": "dark",
+      "status": "Pass",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        },
+        {
+          "method": "POST",
+          "path": "/api/purchase-requests",
+          "status": 201
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-15-gui-yeu-cau-mua/evidence/TC-15.1.1-5-dark.png"
+    },
+    {
+      "id": "TC-16.1.1-6",
+      "theme": "dark",
+      "status": "Pass",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/purchase-requests/cmxlv61nd002tvq2ou3l5wm86/cancel",
+          "status": 200
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-16-xem-va-huy-yeu-cau-mua/evidence/TC-16.1.1-6-dark.png"
+    },
+    {
+      "id": "TC-17.1.1-8",
+      "theme": "dark",
+      "status": "Pass",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/notifications/tv5-browser-notification/read",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-17-quan-ly-thong-bao/evidence/TC-17.1.1-8-dark.png"
+    },
+    {
+      "id": "TC-15.1.4-1",
+      "theme": "light",
+      "status": "Pass",
+      "responseCodes": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 200
+        }
+      ],
+      "screenshot": "docs/03-kiemthu/use-cases/UC-15-gui-yeu-cau-mua/evidence/TC-15.1.4-1-light.png"
+    }
+  ]
+}

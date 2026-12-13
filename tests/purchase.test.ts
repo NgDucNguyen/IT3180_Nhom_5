@@ -328,6 +328,53 @@ describe.sequential("F05 — API yêu cầu mua Sprint 2", () => {
 });
 
 describe.sequential("TV5 — củng cố nghiệp vụ UC-15/16", () => {
+  async function expectFinalRequestUnchanged(status: PurchaseRequestStatus) {
+    const item = await fixture(status, buyerId, new Date(Date.now() - PURCHASE_REQUEST_TTL_MS - 1000));
+    const data = await getBuyerPurchaseRequests(buyerId, { page: 1, limit: 20, skip: 0 });
+    expect(data.items.find((request) => request.id === item.id)?.status).toBe(status);
+    expect(await prisma.purchaseRequest.findUnique({ where: { id: item.id }, select: { status: true } })).toEqual({ status });
+    expect(await prisma.notification.count({ where: { userId: { in: userIds } } })).toBe(0);
+  }
+
+  it("TC-16.2.2-3 [AC-16.2.2]: ACCEPTED quá bảy ngày giữ nguyên sau đối soát thành công", async () => {
+    await expectFinalRequestUnchanged(PURCHASE_REQUEST_STATUS.ACCEPTED);
+  });
+  it("TC-16.2.2-4 [AC-16.2.2]: REJECTED quá bảy ngày giữ nguyên sau đối soát thành công", async () => {
+    await expectFinalRequestUnchanged(PURCHASE_REQUEST_STATUS.REJECTED);
+  });
+  it("TC-16.2.2-5 [AC-16.2.2]: CANCELLED quá bảy ngày không thông báo hết hạn lại", async () => {
+    await expectFinalRequestUnchanged(PURCHASE_REQUEST_STATUS.CANCELLED);
+  });
+
+  it("TC-16.2.1-2 [AC-16.2.1]: biên bảy ngày chính xác từng mili giây với đồng hồ cố định", async () => {
+    const now = new Date("2026-12-13T12:00:00.000Z");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
+    try {
+      const fresh = await fixture(PURCHASE_REQUEST_STATUS.PENDING, buyerId, new Date(now.getTime() - PURCHASE_REQUEST_TTL_MS + 1));
+      const exact = await fixture(PURCHASE_REQUEST_STATUS.PENDING, buyerId, new Date(now.getTime() - PURCHASE_REQUEST_TTL_MS));
+      const old = await fixture(PURCHASE_REQUEST_STATUS.PENDING, buyerId, new Date(now.getTime() - PURCHASE_REQUEST_TTL_MS - 1));
+      const data = await getBuyerPurchaseRequests(buyerId, { page: 1, limit: 20, skip: 0, status: PURCHASE_REQUEST_STATUS.PENDING });
+      expect(data.items.map((request) => request.id)).toEqual([fresh.id]);
+      const expired = await prisma.purchaseRequest.count({ where: { id: { in: [exact.id, old.id] }, status: PURCHASE_REQUEST_STATUS.CANCELLED } });
+      expect(expired).toBe(2);
+      expect(await prisma.notification.count({ where: { userId: { in: [buyerId, sellerId] } } })).toBe(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("TC-16.1.3-7 [AC-16.1.3]: page tràn số an toàn trả 400 trước truy vấn", async () => {
+    await expectError(await GET(request("GET", "?page=1e30")), 400, "VALIDATION_ERROR");
+  });
+
+  it("TC-15.1.2-6 [AC-15.1.2]: API nhận giá 1 VND, cảnh báo không tự thành sàn giá", async () => {
+    const response = await POST(request("POST", "", { listingId, offeredPrice: 1 }));
+    expect(response.status).toBe(201);
+    expect((await response.json()).data.offeredPrice).toBe(1);
+    expect(isLowPurchaseOffer(1, listedPrice)).toBe(true);
+  });
+
   it("TC-15.1.3-1 [AC-15.1.3]: ADMIN bị chặn ở cả API và service, không tạo thông báo", async () => {
     await prisma.user.update({ where: { id: otherBuyerId }, data: { role: ROLES.ADMIN }, select: { id: true } });
     try {

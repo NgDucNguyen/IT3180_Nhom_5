@@ -75,6 +75,36 @@ beforeEach(async () => {
 });
 
 describe.sequential("TV5 — củng cố UC-17", () => {
+  it("TC-17.1.5-1 [AC-17.1.5]: hai PATCH đọc đồng thời cùng thành công và không làm sai chủ", async () => {
+    const responses = await Promise.all([markOne(firstId), markOne(firstId)]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect(await prisma.notification.findUnique({ where: { id: firstId }, select: { isRead: true } })).toEqual({ isRead: true });
+    expect(await prisma.notification.findUnique({ where: { id: foreignId }, select: { isRead: true } })).toEqual({ isRead: false });
+    expect((await (await GET(request("GET"))).json()).data.unreadCount).toBe(1);
+  }, 20_000);
+
+  it("TC-17.1.5-2 [AC-17.1.5]: thông báo đến sau read-all vẫn chưa đọc", async () => {
+    expect((await readAll(request("PATCH", "/read-all"))).status).toBe(200);
+    const fresh = await prisma.notification.create({ data: {
+      userId: ownerId, type: NOTIFICATION_TYPE.NEW_CHAT_MESSAGE, title: "Tin mới", message: "Sau read-all", link: "/chat",
+    }, select: { id: true } });
+    const { data } = await (await GET(request("GET", "?unreadOnly=true"))).json();
+    expect(data.unreadCount).toBe(1);
+    expect(data.items.map((item: { id: string }) => item.id)).toEqual([fresh.id]);
+    expect(data.items[0].isRead).toBe(false);
+  });
+
+  it("TC-17.1.1-9 [AC-17.1.1]: limit 100 và 101 cùng được giới hạn tối đa 100", async () => {
+    for (const limit of [100, 101]) {
+      const response = await GET(request("GET", `?limit=${limit}`));
+      expect(response.status).toBe(200);
+      const { data } = await response.json();
+      expect(data.limit).toBe(100);
+      expect(data.total).toBe(3);
+      expect(data.items).toHaveLength(3);
+    }
+  });
+
   it("TC-17.1.1-1 [AC-17.1.1]: nhóm loại bao phủ đủ 18 type; lọc không làm sai badge hay lộ người khác", async () => {
     expect(Object.values(NOTIFICATION_GROUPS).flat().sort()).toEqual([...NOTIFICATION_TYPE_VALUES].sort());
     await prisma.notification.create({ data: {
