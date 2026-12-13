@@ -181,17 +181,27 @@ export function assertExchangeOfferTransition(
 /* ===========================================================================
  * TRANSACTION
  * ===========================================================================
- * IN_PROGRESS --cả 2 bên xác nhận--> COMPLETED
- * IN_PROGRESS --một bên hủy--------> CANCELLED
+ * IN_PROGRESS --cả 2 bên xác nhận hoặc tự hoàn tất 72h--> COMPLETED
+ * IN_PROGRESS --một bên hủy / tự hủy 7 ngày / Admin hủy---> CANCELLED
+ * IN_PROGRESS --một bên báo tranh chấp (đóng băng timer)---> DISPUTED
+ * DISPUTED    --Admin phân xử hoàn tất-------------------> COMPLETED
+ * DISPUTED    --Admin phân xử hủy------------------------> CANCELLED
  * COMPLETED / CANCELLED là trạng thái cuối.
  *
- * LUẬT: chỉ COMPLETED khi buyerConfirmed && sellerConfirmed.
+ * LUẬT:
+ *  - Chỉ COMPLETED khi đủ 2 cờ xác nhận, quá hạn 72h (IN_PROGRESS), hoặc Admin phân xử (DISPUTED).
+ *  - Thành viên mua/bán chỉ được thao tác xác nhận/hủy/nhắc khi isTransactionOpenForParticipants(status) === true (IN_PROGRESS).
  */
 export const TRANSACTION_TRANSITIONS: Record<
   TransactionStatus,
   TransactionStatus[]
 > = {
-  IN_PROGRESS: [TRANSACTION_STATUS.COMPLETED, TRANSACTION_STATUS.CANCELLED],
+  IN_PROGRESS: [
+    TRANSACTION_STATUS.COMPLETED,
+    TRANSACTION_STATUS.CANCELLED,
+    TRANSACTION_STATUS.DISPUTED,
+  ],
+  DISPUTED: [TRANSACTION_STATUS.COMPLETED, TRANSACTION_STATUS.CANCELLED],
   COMPLETED: [],
   CANCELLED: [],
 };
@@ -212,6 +222,21 @@ export function assertTransactionTransition(
       `Chuyển trạng thái Transaction không hợp lệ: ${from} -> ${to}`,
     );
   }
+}
+
+/** Thành viên mua/bán có được thực hiện thao tác xác nhận/hủy/nhắc/báo tranh chấp không? */
+export function isTransactionOpenForParticipants(
+  status: TransactionStatus,
+): boolean {
+  return status === TRANSACTION_STATUS.IN_PROGRESS;
+}
+
+/** Giao dịch đã đi đến trạng thái kết thúc cuối cùng chưa? */
+export function isTransactionTerminal(status: TransactionStatus): boolean {
+  return (
+    status === TRANSACTION_STATUS.COMPLETED ||
+    status === TRANSACTION_STATUS.CANCELLED
+  );
 }
 
 /** Giao dịch đã đủ điều kiện hoàn tất chưa? */

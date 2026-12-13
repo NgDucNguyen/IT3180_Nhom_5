@@ -101,9 +101,11 @@ erDiagram
         string secondaryListingId FK
         string buyerId FK
         string sellerId FK
+        string disputedById FK
         string purchaseRequestId FK
         string exchangeOfferId FK
         string status
+        string resolutionType
     }
     reports {
         string id PK
@@ -287,11 +289,16 @@ erDiagram
 | 10 | `sellerConfirmed` | `BOOLEAN` | `NOT NULL, DEFAULT false` | Cờ xác nhận phía người bán |
 | 11 | `firstConfirmedAt` | `DATETIME` | `NULLABLE` | Mốc bắt đầu đếm ngược 72 giờ |
 | 12 | `lastRemindedAt` | `DATETIME` | `NULLABLE` | Mốc nhắc đối tác (giãn cách 12 giờ) |
-| 13 | `status` | `TEXT` | `NOT NULL, DEFAULT 'IN_PROGRESS'` | `IN_PROGRESS`, `COMPLETED`, `CANCELLED` |
-| 14 | `completedAt` | `DATETIME` | `NULLABLE` | Thời điểm hoàn tất |
-| 15 | `createdAt` | `DATETIME` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | Thời điểm phát sinh giao dịch |
+| 13 | `status` | `TEXT` | `NOT NULL, DEFAULT 'IN_PROGRESS'` | `IN_PROGRESS`, `DISPUTED`, `COMPLETED`, `CANCELLED` |
+| 14 | `disputedAt` | `DATETIME` | `NULLABLE` | Mốc đóng băng bộ đếm 7 ngày / 72 giờ khi có tranh chấp |
+| 15 | `disputedById` | `TEXT` | `NULLABLE, FK -> users(id)` | Thành viên gửi báo tranh chấp (`buyerId` hoặc `sellerId`) |
+| 16 | `disputeReason` | `TEXT` | `NULLABLE` | Lý do tranh chấp do thành viên gửi |
+| 17 | `resolutionType` | `TEXT` | `NULLABLE` | `MUTUAL_CONFIRMED`, `AUTO_COMPLETED`, `USER_CANCELLED`, `AUTO_CANCELLED`, `ADMIN_CANCELLED`, `ADMIN_COMPLETED` |
+| 18 | `resolutionReason` | `TEXT` | `NULLABLE` | Lý do hủy hoặc kết luận phân xử của Admin |
+| 19 | `completedAt` | `DATETIME` | `NULLABLE` | Thời điểm hoàn tất |
+| 20 | `createdAt` | `DATETIME` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | Thời điểm phát sinh giao dịch |
 | **Khóa chính** | `id` | | | |
-| **Khóa ngoại** | `listingId -> listings(id)`, `secondaryListingId -> listings(id)`, `buyerId -> users(id)`, `sellerId -> users(id)`, `purchaseRequestId -> purchase_requests(id)`, `exchangeOfferId -> exchange_offers(id)` | | | |
+| **Khóa ngoại** | `listingId -> listings(id)`, `secondaryListingId -> listings(id)`, `buyerId -> users(id)`, `sellerId -> users(id)`, `disputedById -> users(id)`, `purchaseRequestId -> purchase_requests(id)`, `exchangeOfferId -> exchange_offers(id)` | | | |
 
 ### 3.8. Bảng `reports` (Báo cáo vi phạm)
 
@@ -432,7 +439,7 @@ erDiagram
 | `listings` | `(sellerId)`, `(categoryId)`, `(brandId)`, `(categoryId, status)`, `(brandId, status)`, `(status, createdAt)` | Lọc khám phá, đếm `activeListingCount`, phân trang mới nhất |
 | `purchase_requests` | `(listingId, status)`, `(buyerId)` | Lấy đơn chờ theo tin, từ chối cạnh tranh khi chốt đơn |
 | `exchange_offers` | `(targetListingId, status)`, `(offeredListingId, status)`, `(proposerId)`, `(receiverId)` | Danh sách đề nghị gửi/nhận, khóa và từ chối chéo cả 2 máy |
-| `transactions` | `UNIQUE(purchaseRequestId)`, `UNIQUE(exchangeOfferId)`, `(status)`, `(buyerId)`, `(sellerId)`, `(listingId)` | Đảm bảo 1 đơn -> tối đa 1 giao dịch, đối soát giao dịch treo |
+| `transactions` | `UNIQUE(purchaseRequestId)`, `UNIQUE(exchangeOfferId)`, `(status)`, `(status, createdAt)`, `(buyerId)`, `(sellerId)`, `(disputedById)`, `(listingId)` | Đảm bảo 1 đơn -> tối đa 1 giao dịch, đối soát giao dịch treo và lọc tranh chấp `DISPUTED` |
 | `reports` | `(status)`, `(listingId)`, `(reporterId)` | Kiểm tra ngưỡng 3 báo cáo Lớp 2, lọc hàng chờ Admin |
 | `cart_items` | `UNIQUE(userId, listingId)`, `(userId, createdAt)`, `(listingId)` | Chống lưu trùng, tải danh sách Tin đã lưu |
 | `shops` | `UNIQUE(ownerId)`, `UNIQUE(slug)` | Legacy storefront lookup |

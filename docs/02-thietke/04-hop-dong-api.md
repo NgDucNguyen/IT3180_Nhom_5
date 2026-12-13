@@ -90,6 +90,7 @@ Tài liệu quy định hợp đồng giao tiếp HTTP/REST giữa Frontend và 
 | `transaction` (TV6) | `PATCH /api/transactions/[id]/confirm` | `UC-19` | Bên mua hoặc Bên bán | Xác nhận hoàn tất giao dịch 2 chiều |
 | `transaction` (TV6) | `PATCH /api/transactions/[id]/cancel` | `UC-20` | Bên mua hoặc Bên bán | Hủy giao dịch đang xử lý và mở khóa thiết bị |
 | `transaction` (TV6) | `POST /api/transactions/[id]/remind` | `UC-19` | Bên đã xác nhận | Nhắc đối tác xác nhận (giãn cách 12 giờ) |
+| `transaction` (TV6) | `POST /api/transactions/[id]/dispute` *(quy hoạch)* | `UC-20` | Bên mua hoặc Bên bán | Báo tranh chấp giao dịch `IN_PROGRESS` sang `DISPUTED` để đóng băng timer |
 | `exchange` (TV7) | `GET /api/exchange-offers` | `UC-21`, `UC-22` | Thành viên (`ACTIVE`) | Liệt kê đề nghị trao đổi gửi đi và nhận về |
 | `exchange` (TV7) | `POST /api/exchange-offers` | `UC-21` | Thành viên (`ACTIVE`) | Gửi đề nghị trao đổi kèm thiết bị đem đổi và tiền bù |
 | `exchange` (TV7) | `PATCH /api/exchange-offers/[id]/cancel` | `UC-21` | Người đề nghị (`ACTIVE`) | Hủy đề nghị trao đổi đang `PENDING` |
@@ -103,7 +104,8 @@ Tài liệu quy định hợp đồng giao tiếp HTTP/REST giữa Frontend và 
 | `report` & `admin` (TV8) | `PATCH /api/admin/listings/[id]/reject` | `UC-24` | `ADMIN` (`ACTIVE`) | Từ chối hoặc gỡ tin vi phạm sang `REJECTED` |
 | `report` & `admin` (TV8) | `GET /api/admin/users` | `UC-25` | `ADMIN` (`ACTIVE`) | Liệt kê tài khoản thành viên |
 | `report` & `admin` (TV8) | `PATCH /api/admin/users/[id]/status` | `UC-25` | `ADMIN` (`ACTIVE`) | Khóa hoặc mở khóa tài khoản (tự ẩn tin & đóng đơn chờ khi khóa) |
-| `report` & `admin` (TV8) | `PATCH /api/admin/transactions/[id]/cancel` | `UC-25` | `ADMIN` (`ACTIVE`) | Hủy cưỡng chế giao dịch treo đang `IN_PROGRESS` |
+| `report` & `admin` (TV8) | `PATCH /api/admin/transactions/[id]/cancel` | `UC-25` | `ADMIN` (`ACTIVE`) | Hủy cưỡng chế giao dịch treo (`IN_PROGRESS`) hoặc phân xử hủy tranh chấp (`DISPUTED`) |
+| `report` & `admin` (TV8) | `PATCH /api/admin/transactions/[id]/complete` *(quy hoạch)* | `UC-25` | `ADMIN` (`ACTIVE`) | Phân xử chốt hoàn tất giao dịch tranh chấp (`DISPUTED -> COMPLETED`) |
 | `report` & `admin` (TV8) | `GET /api/admin/stats` | `UC-26` | `ADMIN` (`ACTIVE`) | Thống kê số lượng tổng quan toàn sàn |
 | `report` & `admin` (TV8) | `GET /api/admin/audit-logs` | `UC-26` | `ADMIN` (`ACTIVE`) | Truy vấn nhật ký thao tác kiểm duyệt Admin |
 | `shop` *(Legacy)* | `GET /api/shops`, `GET /api/shops/[slug]`, `GET/PATCH /api/shop/me`, `POST /api/shop/upgrade`, `PATCH /api/admin/shops/[id]/verify` | *Legacy* | Tương thích ngược | API giữ tương thích ngược trước khi bỏ luồng nâng cấp Shop |
@@ -263,6 +265,7 @@ Tài liệu quy định hợp đồng giao tiếp HTTP/REST giữa Frontend và 
 ## 8. Nhóm Xử lý đơn mua & Giao dịch 2 chiều (`UC-18` .. `UC-20` - TV6)
 
 - Endpoint chính: `POST /api/purchase-requests/[id]/accept`, `POST /api/purchase-requests/[id]/reject`, `GET /api/transactions`, `PATCH /api/transactions/[id]/confirm`, `PATCH /api/transactions/[id]/cancel`, `POST /api/transactions/[id]/remind`.
+- **Nền tảng Tranh chấp & Kết thúc giao dịch đã chuẩn hóa ở tầng Schema/Core (`TV2`):** hỗ trợ trạng thái `DISPUTED` (kèm `disputedAt`, `disputedById`, `disputeReason`), `resolutionType` (`MUTUAL_CONFIRMED`, `AUTO_COMPLETED`, `USER_CANCELLED`, `AUTO_CANCELLED`, `ADMIN_CANCELLED`, `ADMIN_COMPLETED`), `resolutionReason`, và endpoint quy hoạch `POST /api/transactions/[id]/dispute` (TV6) / `PATCH /api/admin/transactions/[id]/complete` (TV8).
 - *(Chờ gộp đặc tả JSON chi tiết từ `_api-tv6-transaction.md`.)*
 
 ---
