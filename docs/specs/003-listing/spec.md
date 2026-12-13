@@ -83,6 +83,7 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 - **AC-F03-02-01-02**: **Given** Guest, phiên hỏng, tài khoản LOCKED hoặc user truyền `sellerId` của người khác, **When** gọi `GET /api/listings?mine=true`, **Then** trả `401` (thiếu/hỏng phiên) hoặc `403` (LOCKED/sai chủ sở hữu).
 - **AC-F03-02-01-03**: **Given** các tham số query cần chuẩn hóa hoặc không hợp lệ, **When** lấy tin cá nhân, **Then** page/limit bắt đầu từ 1, limit tối đa 100; thiếu `mine=true`, status sai hoặc page vượt giới hạn số an toàn trả `400 VALIDATION_ERROR`.
 - **AC-F03-02-01-04**: Given lỗi hoặc timeout truy vấn, When GET tin riêng, Then trả 500 INTERNAL_ERROR theo khuôn chuẩn, không trả dữ liệu người khác hoặc stack trace cho client.
+- **AC-F03-02-01-05**: Given trang quản lý có bộ lọc và trang hiện tại vượt trang cuối sau sửa/ẩn/bỏ ẩn hoặc dữ liệu thay đổi, When trang SSR tải lại, Then chuyển về trang cuối hợp lệ và giữ bộ lọc; trang đầu rỗng và trang còn hợp lệ không bị chuyển hướng. API GET giữ nguyên hợp đồng phân trang.
 
 **Test Cases (TC) từ AC:**
 
@@ -97,6 +98,8 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 | `TC-F03-02-01-03-1` | `AC-F03-02-01-03` | Edge | Page âm, limit quá lớn hoặc số dương nhỏ hơn 1 | Page/limit chuẩn hóa từ 1, limit không vượt 100 | `tests/listing.test.ts` | Pass |
 | `TC-F03-02-01-03-2` | `AC-F03-02-01-03` | Negative | Mine/status/page không hợp lệ | Trả 400 VALIDATION_ERROR | `tests/listing.test.ts` | Pass |
 | `TC-F03-02-01-04-1` | `AC-F03-02-01-04` | Exception/Timeout | truy vấn lỗi trả 500 an toàn, không lộ dữ liệu | 500 INTERNAL_ERROR; không lộ stack/data riêng | `tests/listing.test.ts` | Pass |
+| `TC-F03-02-01-05-1` | `AC-F03-02-01-05` | Regression | Sửa/ẩn/bỏ ẩn tin cuối trang hai trong bộ lọc 21 tin | SSR về trang một, giữ bộ lọc và hiển thị 20 tin còn lại | `tests/listing.test.ts` | Pass |
+| `TC-F03-02-01-05-2` | `AC-F03-02-01-05` | Boundary | Trang đầu rỗng hoặc trang hai còn tin hợp lệ | Không redirect, giữ kết quả và EmptyState đúng ngữ cảnh | `tests/listing.test.ts` | Pass |
 
 ---
 
@@ -114,7 +117,7 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 
 - **AC-F03-03-01-01**: **Given** chủ tin thay đổi nội dung tin `ACTIVE`/`HIDDEN` hoặc lưu lại tin `REJECTED`, **When** gửi `PATCH /api/listings/[id]`, **Then** cập nhật thành công (`200`) và chuyển về `PENDING` bằng helper TV2. Không được bỏ ẩn tin PENDING để lách duyệt; UI thông báo rõ "Chờ duyệt lại" khi sửa HIDDEN.
 - **AC-F03-03-01-02**: **Given** tin đang `IN_TRANSACTION`/`SOLD`/`EXCHANGED` hoặc người gọi không phải chủ tin, **When** gửi `PATCH /api/listings/[id]`, **Then** trả `409 CONFLICT` (trạng thái khóa/cuối) hoặc `403 FORBIDDEN` (sai chủ sở hữu).
-- **AC-F03-03-01-03**: **Given** PATCH hợp lệ chỉ chứa một phần nội dung hoặc lưu không đổi nội dung, **When** chủ tin lưu, **Then** giữ các trường không gửi, bỏ qua sellerId/status giả mạo, xóa exchangePreference nếu tắt nhận trao đổi; tin PENDING giữ PENDING, ACTIVE/HIDDEN không đổi nội dung giữ nguyên trạng thái.
+- **AC-F03-03-01-03**: **Given** PATCH hợp lệ chỉ chứa một phần nội dung hoặc lưu không đổi nội dung, **When** chủ tin lưu, **Then** giữ các trường không gửi, bỏ qua sellerId/status giả mạo, xóa exchangePreference nếu tắt nhận trao đổi; tin PENDING giữ PENDING, ACTIVE/HIDDEN không đổi nội dung giữ nguyên trạng thái/updatedAt/yêu cầu chờ. specsJson được so sánh theo giá trị và kiểu dữ liệu sau parse: khác thứ tự khóa hoặc khoảng trắng JSON không phải đổi nội dung; khác giá trị/kiểu hoặc thêm/xóa trường phải duyệt lại. REJECTED lưu gửi lại vẫn về PENDING; thứ tự imagesJson vẫn quyết định ảnh bìa.
 - **AC-F03-03-01-04**: **Given** PATCH rỗng/sai dữ liệu/tham chiếu catalog sai hoặc id không tồn tại, **When** gửi cập nhật, **Then** trả 400 VALIDATION_ERROR hoặc 404 NOT_FOUND và không ghi nội dung hay trạng thái mới.
 - **AC-F03-03-01-05**: Given tin đã duyệt có yêu cầu mua/đổi PENDING, When sửa nội dung thực sự, Then chuyển tin về PENDING, tự từ chối yêu cầu/offer liên quan ở cả hai vai trò và ghi thông báo cùng transaction; lỗi thông báo rollback tất cả, no-op giữ nguyên yêu cầu.
 - **AC-F03-03-01-06**: Given gallery thay đổi, When sửa tin commit, Then dọn file upload không dùng chung theo quy tắc AC-F03-03-02-05; lỗi I/O trả imageCleanupPending cùng dữ liệu đã lưu.
@@ -133,6 +136,9 @@ Cho phép người dùng đăng bán thiết bị điện tử (kèm giá VND, t
 | `TC-F03-03-01-03-1` | `AC-F03-03-01-03` | Happy | Sửa giá và bỏ thương hiệu trên tin PENDING | Chỉ cập nhật trường gửi, giữ PENDING và tiêu đề cũ | `tests/listing.test.ts` | Pass |
 | `TC-F03-03-01-03-2` | `AC-F03-03-01-03` | Security | Tắt trao đổi kèm sellerId/status giả mạo | Xóa ghi chú, giữ owner và trạng thái hợp lệ | `tests/listing.test.ts` | Pass |
 | `TC-F03-03-01-03-3` | `AC-F03-03-01-03` | Edge | Lưu không đổi nội dung ACTIVE/HIDDEN | Giữ trạng thái/updatedAt; HIDDEN vẫn có thể bỏ ẩn | `tests/listing.test.ts` | Pass |
+| `TC-F03-03-01-03-4` | `AC-F03-03-01-03` | Regression | specsJson cùng nội dung nhưng đảo khóa, đổi khoảng trắng hoặc định dạng legacy | Giữ nguyên status/updatedAt/JSON gốc, PR/EO chờ và số thông báo | `tests/listing.test.ts` | Pass |
+| `TC-F03-03-01-03-5` | `AC-F03-03-01-03` | Rule | specsJson thay đổi giá trị, kiểu dữ liệu hoặc xóa trường | ACTIVE/HIDDEN về PENDING, từ chối yêu cầu chờ và thông báo đúng luật | `tests/listing.test.ts` | Pass |
+| `TC-F03-03-01-03-6` | `AC-F03-03-01-03` | Rule | Lưu specsJson tương đương trên tin REJECTED | Vẫn gửi lại PENDING, không dùng no-op để bỏ qua kiểm duyệt | `tests/listing.test.ts` | Pass |
 | `TC-F03-03-01-04-1` | `AC-F03-03-01-04` | Negative | PATCH rỗng hoặc sai dữ liệu trên ACTIVE/HIDDEN | Trả 400, nội dung và trạng thái không đổi | `tests/listing.test.ts` | Pass |
 | `TC-F03-03-01-04-2` | `AC-F03-03-01-04` | Negative | Sửa hoặc ẩn id không tồn tại | Trả 404 NOT_FOUND | `tests/listing.test.ts` | Pass |
 | `TC-F03-03-01-04-3` | `AC-F03-03-01-04` | Conflict | form cũ nhận 409, phiên bản đúng được sửa | 409 stale, 400 phiên bản sai định dạng; phiên bản mới trả 200 | `tests/listing.test.ts` | Pass |

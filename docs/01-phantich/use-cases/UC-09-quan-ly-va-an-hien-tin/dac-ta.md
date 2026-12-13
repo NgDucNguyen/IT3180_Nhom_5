@@ -1,6 +1,6 @@
 # Use Case: Quản lý và ẩn/hiện tin
 
-> TV3 - BA Lead & Listing Owner. Nguồn thực thi: main a3de171 và nhánh feat/tv3-docs-and-business-fixes.
+> TV3 - BA Lead & Listing Owner. Nguồn thực thi: main b812c98 và nhánh feat/tv3-docs-and-business-fixes.
 
 ## 1. Thông tin chung
 
@@ -37,6 +37,7 @@ Quản lý toàn bộ tin cá nhân bằng danh sách, bộ lọc và phân tran
   1. Trang SSR dùng requireListingPageUser, USER/SELLER được truy cập, guest chuyển login và ADMIN chuyển admin.
   2. getSellerListings chỉ where sellerId từ phiên, đọc items/count trong transaction. GET API riêng yêu cầu mine=true; sellerId nếu có phải bằng phiên.
   3. Hỗ trợ đủ bảy trạng thái, page/limit và thứ tự createdAt DESC, id DESC. limit tối đa 100; UI 20 tin/trang, rỗng có hướng dẫn phù hợp.
+  4. Khi trang SSR vượt trang cuối sau sửa/ẩn/bỏ ẩn hoặc thay đổi dữ liệu, redirect về trang cuối hợp lệ, giữ status filter. Trang đầu rỗng và trang còn hợp lệ không redirect. GET API vẫn trả đúng page được yêu cầu, không đổi hợp đồng cho client khác.
 - **S-2: Ẩn/bỏ ẩn**
   1. API ghi dùng requireSeller, kiểm tra origin/ownership/expectedUpdatedAt; assertListingTransition của TV2 kiểm tra cạnh ACTIVE <-> HIDDEN.
   2. CAS updateMany trước khi đóng các PR/EO PENDING. Ẩn ghi REJECTED/Notification cùng transaction; lỗi bất kỳ rollback tất cả.
@@ -52,6 +53,7 @@ Quản lý toàn bộ tin cá nhân bằng danh sách, bộ lọc và phân tran
 | 2a | S-1 | Guest/ADMIN mở trang quản lý | Redirect /login hoặc /admin; GET API thiếu phiên 401. | Trang đích |
 | 2b | S-1 | mine/status/page quá lớn/sellerId sai | 400 hoặc 403; trang SSR bỏ status không hợp lệ trước query. | Bộ lọc |
 | 2c | S-1 | Chưa có tin hoặc bộ lọc rỗng | EmptyState theo ngữ cảnh, không coi là lỗi. | Đăng tin/đổi bộ lọc |
+| 2d | S-1 | Trang hiện tại vượt trang cuối, kể cả sau mutation | SSR redirect về trang cuối hợp lệ và giữ bộ lọc; không báo rỗng khi trang khác vẫn có tin. | Trang hợp lệ |
 | 4a | Xác nhận | Hủy hộp thoại | Không gọi PATCH; giữ trạng thái/yêu cầu. | Danh sách |
 | 5a | S-2 | Chọn Bỏ ẩn trên HIDDEN | 200/ACTIVE, không phát lại/hồi sinh PR/EO. | Bước 6 |
 | 5b | S-2 | PENDING/REJECTED/IN_TRANSACTION/SOLD/EXCHANGED hoặc version stale | 409; không đảo trạng thái, không đóng sai yêu cầu. | Tải lại danh sách |
@@ -102,6 +104,7 @@ Quản lý toàn bộ tin cá nhân bằng danh sách, bộ lọc và phân tran
 | AC-09.1.2 | Security | Guest, phiên hỏng, tài khoản LOCKED hoặc user truyền `sellerId` của người khác | gọi `GET /api/listings?mine=true` | trả `401` (thiếu/hỏng phiên) hoặc `403` (LOCKED/sai chủ sở hữu). |
 | AC-09.1.3 | Edge, Negative | các tham số query cần chuẩn hóa hoặc không hợp lệ | lấy tin cá nhân | page/limit bắt đầu từ 1, limit tối đa 100; thiếu `mine=true`, status sai hoặc page vượt giới hạn số an toàn trả `400 VALIDATION_ERROR`. |
 | AC-09.1.4 | Exception/Timeout | lỗi hoặc timeout truy vấn | GET tin riêng | trả 500 INTERNAL_ERROR theo khuôn chuẩn, không trả dữ liệu người khác hoặc stack trace cho client. |
+| AC-09.1.5 | Regression, Boundary | Trang quản lý có bộ lọc và page vượt trang cuối sau sửa/ẩn/bỏ ẩn hoặc dữ liệu thay đổi | SSR tải lại | Chuyển về trang cuối hợp lệ và giữ status; trang đầu rỗng/trang còn hợp lệ không redirect. GET API giữ nguyên hợp đồng page/limit/total. |
 
 #### User Story ID: `US-09.2`
 
