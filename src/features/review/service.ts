@@ -1,5 +1,9 @@
 import { prisma } from "@/lib/prisma";
-import { NOTIFICATION_TYPE, TRANSACTION_STATUS } from "@/lib/constants";
+import {
+  NOTIFICATION_TYPE,
+  TRANSACTION_STATUS,
+  TRANSACTION_TYPE,
+} from "@/lib/constants";
 import { createNotification } from "@/lib/notifications";
 import { ReviewError } from "@/features/review/errors";
 import type { CreateReviewInput } from "@/features/review/validation";
@@ -7,6 +11,7 @@ import type { CreateReviewInput } from "@/features/review/validation";
 export interface ReviewItem {
   id: string;
   transactionId: string;
+  transactionType: "PURCHASE" | "EXCHANGE";
   rating: number;
   tags: string[];
   comment: string | null;
@@ -114,6 +119,7 @@ export async function createReview(reviewerId: string, input: CreateReviewInput)
         transaction: {
           select: {
             buyerId: true,
+            type: true,
             listing: { select: { id: true, title: true } },
           },
         },
@@ -137,6 +143,10 @@ export async function createReview(reviewerId: string, input: CreateReviewInput)
   return {
     id: created.id,
     transactionId: created.transactionId,
+    transactionType:
+      created.transaction.type === TRANSACTION_TYPE.EXCHANGE
+        ? "EXCHANGE"
+        : "PURCHASE",
     rating: created.rating,
     tags: parseTagsJson(created.tagsJson),
     comment: created.comment,
@@ -147,55 +157,71 @@ export async function createReview(reviewerId: string, input: CreateReviewInput)
   };
 }
 
-/** Tổng hợp điểm sao, thống kê thẻ nhận xét nhanh và danh sách đánh giá của 1 người dùng. */
+/** Tổng hợp điểm sao chính xác trên toàn bộ dữ liệu (aggregate), thống kê thẻ nhận xét nhanh và tối đa 50 đánh giá mới nhất. */
 export async function getUserReviewSummary(userId: string): Promise<UserReviewSummary> {
-  const rows = await prisma.review.findMany({
-    where: { revieweeId: userId },
-    orderBy: { createdAt: "desc" },
-    take: 50,
-    select: {
-      id: true,
-      transactionId: true,
-      rating: true,
-      tagsJson: true,
-      comment: true,
-      createdAt: true,
-      reviewer: {
-        select: { id: true, fullName: true, avatarUrl: true },
-      },
-      transaction: {
-        select: {
-          buyerId: true,
-          listing: { select: { id: true, title: true } },
+  const [aggregate, allTagRows, rows] = await Promise.all([
+    prisma.review.aggregate({
+      where: { revieweeId: userId },
+      _avg: { rating: true },
+      _count: { id: true },
+    }),
+    prisma.review.findMany({
+      where: { revieweeId: userId, tagsJson: { not: null } },
+      select: { tagsJson: true },
+    }),
+    prisma.review.findMany({
+      where: { revieweeId: userId },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      select: {
+        id: true,
+        transactionId: true,
+        rating: true,
+        tagsJson: true,
+        comment: true,
+        createdAt: true,
+        reviewer: {
+          select: { id: true, fullName: true, avatarUrl: true },
+        },
+        transaction: {
+          select: {
+            buyerId: true,
+            type: true,
+            listing: { select: { id: true, title: true } },
+          },
         },
       },
-    },
-  });
+    }),
+  ]);
 
-  const totalCount = rows.length;
+  const totalCount = aggregate._count.id;
   const averageRating =
-    totalCount > 0
-      ? Math.round((rows.reduce((sum, r) => sum + r.rating, 0) / totalCount) * 10) / 10
+    totalCount > 0 && aggregate._avg.rating !== null
+      ? Math.round(aggregate._avg.rating * 10) / 10
       : 0;
 
   const tagMap = new Map<string, number>();
-  const items: ReviewItem[] = rows.map((row) => {
-    const tags = parseTagsJson(row.tagsJson);
-    for (const tag of tags) {
+  for (const tagRow of allTagRows) {
+    for (const tag of parseTagsJson(tagRow.tagsJson)) {
       tagMap.set(tag, (tagMap.get(tag) ?? 0) + 1);
     }
-    return {
-      id: row.id,
-      transactionId: row.transactionId,
-      rating: row.rating,
-      tags,
-      comment: row.comment,
-      createdAt: row.createdAt.toISOString(),
-      reviewerRole: row.transaction.buyerId === row.reviewer.id ? "BUYER" : "SELLER",
-      reviewer: row.reviewer,
-      listing: row.transaction.listing,
-    };
-  });
+  }
+
+  const items: ReviewItem[] = rows.map((row) => ({
+    id: row.id,
+    transactionId: row.transactionId,
+    transactionType:
+      row.transaction.type === TRANSACTION_TYPE.EXCHANGE
+        ? "EXCHANGE"
+        : "PURCHASE",
+    rating: row.rating,
+    tags: parseTagsJson(row.tagsJson),
+    comment: row.comment,
+    createdAt: row.createdAt.toISOString(),
+    reviewerRole: row.transaction.buyerId === row.reviewer.id ? "BUYER" : "SELLER",
+    reviewer: row.reviewer,
+    listing: row.transaction.listing,
+  }));
 
   const tagCounts = [...tagMap.entries()]
     .map(([tag, count]) => ({ tag, count }))

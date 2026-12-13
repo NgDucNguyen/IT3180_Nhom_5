@@ -20,9 +20,13 @@ const userIds: string[] = [];
 let buyerId: string;
 let sellerId: string;
 let outsiderId: string;
+let adminId: string;
+let lockedSellerId: string;
 let categoryId: string;
 let listingId: string;
 let secondListingId: string;
+let pendingListingId: string;
+let lockedSellerListingId: string;
 let conversationId: string;
 
 function sessionCookie(userId: string) {
@@ -65,6 +69,34 @@ beforeAll(async () => {
   }
   [buyerId, sellerId, outsiderId] = userIds;
 
+  adminId = (
+    await prisma.user.create({
+      data: {
+        email: `chat-admin-${suffix}@example.test`,
+        fullName: "Chat Admin",
+        passwordHash: "fixture-hash",
+        role: ROLES.ADMIN,
+        status: USER_STATUS.ACTIVE,
+      },
+      select: { id: true },
+    })
+  ).id;
+  userIds.push(adminId);
+
+  lockedSellerId = (
+    await prisma.user.create({
+      data: {
+        email: `chat-locked-${suffix}@example.test`,
+        fullName: "Chat Locked Seller",
+        passwordHash: "fixture-hash",
+        role: ROLES.USER,
+        status: USER_STATUS.LOCKED,
+      },
+      select: { id: true },
+    })
+  ).id;
+  userIds.push(lockedSellerId);
+
   categoryId = (
     await prisma.category.create({
       data: {
@@ -104,6 +136,36 @@ beforeAll(async () => {
       select: { id: true },
     })
   ).id;
+
+  pendingListingId = (
+    await prisma.listing.create({
+      data: {
+        sellerId,
+        categoryId,
+        title: "Tin chờ duyệt kiểm thử Chat",
+        description: "Tin chưa mở bán.",
+        price: 9_000_000,
+        condition: CONDITION.GOOD,
+        status: LISTING_STATUS.PENDING,
+      },
+      select: { id: true },
+    })
+  ).id;
+
+  lockedSellerListingId = (
+    await prisma.listing.create({
+      data: {
+        sellerId: lockedSellerId,
+        categoryId,
+        title: "Tin của tài khoản bị khóa",
+        description: "Kiểm thử chặn nhắn tin tới tài khoản bị khóa.",
+        price: 8_000_000,
+        condition: CONDITION.GOOD,
+        status: LISTING_STATUS.ACTIVE,
+      },
+      select: { id: true },
+    })
+  ).id;
 });
 
 afterAll(async () => {
@@ -111,7 +173,9 @@ afterAll(async () => {
   await prisma.conversation.deleteMany({
     where: { OR: [{ buyerId: { in: userIds } }, { sellerId: { in: userIds } }] },
   });
-  await prisma.listing.deleteMany({ where: { id: { in: [listingId, secondListingId] } } });
+  await prisma.listing.deleteMany({
+    where: { id: { in: [listingId, secondListingId, pendingListingId, lockedSellerListingId] } },
+  });
   await prisma.category.deleteMany({ where: { id: categoryId } });
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
   process.env.JWT_SECRET = previousSecret;
@@ -258,5 +322,76 @@ describe("Chat 1-1 API (/api/conversations)", () => {
     expect(summaryRes.status).toBe(200);
     const summaryBody = (await summaryRes.json()) as { data: { totalUnread: number } };
     expect(summaryBody.data.totalUnread).toBe(0);
+
+    // Thông báo NEW_CHAT_MESSAGE của hội thoại cũng được đồng bộ đã đọc
+    const unreadChatNotifs = await prisma.notification.count({
+      where: {
+        userId: buyerId,
+        link: `/chat?id=${conversationId}`,
+        isRead: false,
+      },
+    });
+    expect(unreadChatNotifs).toBe(0);
+  });
+
+  it("chặn ADMIN mở chat, chặn tin chưa ACTIVE (409) và chặn chủ tin bị LOCKED (403)", async () => {
+    const adminRes = await createConversationRoute(
+      makeRequest(
+        "/api/conversations",
+        "POST",
+        { listingId, initialMessage: "Admin hỏi mua" },
+        sessionCookie(adminId),
+      ),
+    );
+    expect(adminRes.status).toBe(403);
+
+    const pendingRes = await createConversationRoute(
+      makeRequest(
+        "/api/conversations",
+        "POST",
+        { listingId: pendingListingId },
+        sessionCookie(buyerId),
+      ),
+    );
+    expect(pendingRes.status).toBe(409);
+
+    const lockedRes = await createConversationRoute(
+      makeRequest(
+        "/api/conversations",
+        "POST",
+        { listingId: lockedSellerListingId },
+        sessionCookie(buyerId),
+      ),
+    );
+    expect(lockedRes.status).toBe(403);
+  });
+
+  it("trả đúng 150 tin nhắn MỚI NHẤT theo thứ tự thời gian tăng dần khi hội thoại dài hơn 150 tin", async () => {
+    const baseTime = Date.now() + 60_000;
+    await prisma.message.createMany({
+      data: Array.from({ length: 155 }, (_, i) => ({
+        conversationId,
+        senderId: i % 2 === 0 ? buyerId : sellerId,
+        content: `Tin dài số ${i + 1}`,
+        createdAt: new Date(baseTime + i * 1000),
+      })),
+    });
+
+    const getRes = await getMessagesRoute(
+      makeRequest(
+        `/api/conversations/${conversationId}/messages`,
+        "GET",
+        undefined,
+        sessionCookie(buyerId),
+      ),
+      { params: Promise.resolve({ id: conversationId }) },
+    );
+    expect(getRes.status).toBe(200);
+    const body = (await getRes.json()) as {
+      data: { messages: Array<{ content: string }> };
+    };
+    expect(body.data.messages).toHaveLength(150);
+    expect(body.data.messages[0].content).toBe("Tin dài số 6");
+    expect(body.data.messages[149].content).toBe("Tin dài số 155");
   });
 });

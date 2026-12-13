@@ -259,9 +259,13 @@ export function UserProfileTabs({
                             {rev.reviewer.fullName}
                           </Link>
                           <span className="rounded-full bg-[#faf7f4] px-2 py-0.5 text-[10px] font-semibold text-[#6b5e55]">
-                            {rev.reviewerRole === "BUYER"
-                              ? "Người mua"
-                              : "Người bán"}
+                            {rev.transactionType === "EXCHANGE"
+                              ? rev.reviewerRole === "BUYER"
+                                ? "Trao đổi · Người đề nghị"
+                                : "Trao đổi · Người nhận"
+                              : rev.reviewerRole === "BUYER"
+                                ? "Người mua"
+                                : "Người bán"}
                           </span>
                         </div>
                         <div className="mt-0.5 flex items-center gap-2 text-xs">

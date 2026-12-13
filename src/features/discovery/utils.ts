@@ -191,3 +191,33 @@ export function getNextGalleryIndex(
     : 0;
   return (((safeCurrent + delta) % safeTotal) + safeTotal) % safeTotal;
 }
+
+/**
+ * Chuẩn hóa chuỗi tiếng Việt để tìm kiếm không phân biệt hoa/thường và dấu thanh.
+ * Ví dụ: "Điện thoại Đà Nẵng" -> "dien thoai da nang".
+ */
+export function normalizeVietnameseSearchText(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "d")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Kiểm tra chuỗi đích có khớp toàn bộ các từ khóa tìm kiếm sau khi bỏ dấu tiếng Việt hay không.
+ */
+export function matchesVietnameseKeyword(
+  haystack: string,
+  keyword: string,
+): boolean {
+  const normalizedQuery = normalizeVietnameseSearchText(keyword);
+  if (!normalizedQuery) return true;
+  const normalizedTarget = normalizeVietnameseSearchText(haystack);
+  if (normalizedTarget.includes(normalizedQuery)) return true;
+  const tokens = normalizedQuery.split(" ").filter(Boolean);
+  return tokens.every((token) => normalizedTarget.includes(token));
+}

@@ -26,6 +26,10 @@ import {
   serializeDiscoverySearchParams,
 } from "@/features/discovery";
 import {
+  matchesVietnameseKeyword,
+  normalizeVietnameseSearchText,
+} from "@/features/discovery/utils";
+import {
   CONDITION,
   EXCHANGE_OFFER_STATUS,
   LISTING_STATUS,
@@ -344,5 +348,21 @@ describe("Sprint 3 — So sánh cấu hình specsJson, NotificationBell & Lightb
     expect(getNextGalleryIndex(0, 1, 1)).toBe(0);
     expect(getNextGalleryIndex(0, 1, -1)).toBe(0);
     expect(getNextGalleryIndex(0, 0, 1)).toBe(0);
+  });
+
+  it("tìm kiếm từ khóa tiếng Việt không dấu khớp chính xác tin đăng có dấu", async () => {
+    expect(normalizeVietnameseSearchText("Điện thoại Đà Nẵng")).toBe(
+      "dien thoai da nang",
+    );
+    expect(
+      matchesVietnameseKeyword("Tai nghe Sony WH-1000XM5 Đà Nẵng", "tai nghe da nang"),
+    ).toBe(true);
+    expect(
+      matchesVietnameseKeyword("MacBook Air M3", "dien thoai"),
+    ).toBe(false);
+
+    const res = await searchActiveListings({ q: "dien thoai" });
+    expect(res.items.length).toBeGreaterThan(0);
+    expect(res.total).toBeGreaterThan(0);
   });
 });

@@ -17,6 +17,7 @@ const previousSecret = process.env.JWT_SECRET;
 const userIds: string[] = [];
 let buyerId: string;
 let sellerId: string;
+let adminId: string;
 let categoryId: string;
 let activeListingId: string;
 let secondActiveListingId: string;
@@ -72,6 +73,20 @@ beforeAll(async () => {
     userIds.push(user.id);
   }
   [buyerId, sellerId] = userIds;
+
+  adminId = (
+    await prisma.user.create({
+      data: {
+        email: `cart-admin-${suffix}@example.test`,
+        fullName: "Cart Admin",
+        passwordHash: "fixture-not-used-for-login",
+        role: ROLES.ADMIN,
+        status: USER_STATUS.ACTIVE,
+      },
+      select: { id: true },
+    })
+  ).id;
+  userIds.push(adminId);
 
   categoryId = (
     await prisma.category.create({
@@ -282,5 +297,15 @@ describe("API Giỏ hàng (/api/cart)", () => {
     };
     expect(clearBody.data.deletedCount).toBe(1);
     expect(clearBody.data.totalCount).toBe(0);
+  });
+
+  it("chặn Quản trị viên (ADMIN) lưu tin vào Tin đã lưu (403 FORBIDDEN)", async () => {
+    await expectError(
+      await addToCartRoute(
+        makeRequest("", "POST", { listingId: activeListingId }, sessionCookie(adminId)),
+      ),
+      403,
+      "FORBIDDEN",
+    );
   });
 });
