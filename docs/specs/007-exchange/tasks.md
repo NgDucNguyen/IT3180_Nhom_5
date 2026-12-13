@@ -2,7 +2,7 @@
 
 - **Feature**: `F07` · **Owner**: TV7 · **Nhánh hiện thực Sprint 2**: `feat/tv7-sprint2-exchange-api` · **Nhánh hồ sơ Sprint 3**: `feat/tv7-final-deliverables`
 - **Spec**: [spec.md](spec.md)
-- **Vùng được phép sửa (AGENTS.md)**: `src/features/exchange/**`, `src/app/api/exchange-offers/**`, `src/app/exchanges/**`, `src/app/exchange/**`, `docs/srs/module-tv7-exchange.md`, `tests/exchange.test.ts`, `specs/007-exchange/**`.
+- **Vùng được phép sửa (AGENTS.md)**: `src/features/exchange/**`, `src/app/api/exchange-offers/**`, `src/app/exchanges/**`, `src/app/exchange/**`, `docs/srs/module-tv7-exchange.md`, `tests/exchange.test.ts`, `docs/specs/007-exchange/**`.
 
 ## Checklist Sprint 2 đã merge vào main qua PR #10
 
@@ -24,15 +24,15 @@
 
 ### Phase 4 — Kiểm thử & Truy vết (`AC` → `TC`)
 - [X] **T006** `[TC-F07-02-01-01-1]` `[TC-F07-02-01-01-2]` `[TC-F07-02-01-02-1]` Viết test tích hợp cho `accept` (khóa 2 tin, auto-reject đề nghị/yêu cầu `PENDING` khác, rollback khi Y đã bị khóa), `reject`, `cancel` trong `tests/exchange.test.ts`.
-- [X] **T007** `[F07]` Gắn mã `TC-F07-... [AC-F07-...]` vào toàn bộ `it(...)` trong `tests/exchange.test.ts` khớp 100% với `specs/007-exchange/spec.md`.
-- [X] **T008** `[F07]` Đổi trạng thái các TC trong `specs/007-exchange/spec.md` sang `Pass`, chạy `npm run check`, `npm run build` và `node scripts/trace-specs.mjs`.
+- [X] **T007** `[F07]` Gắn mã `TC-F07-... [AC-F07-...]` vào toàn bộ `it(...)` trong `tests/exchange.test.ts` khớp 100% với `docs/specs/007-exchange/spec.md`.
+- [X] **T008** `[F07]` Đổi trạng thái các TC trong `docs/specs/007-exchange/spec.md` sang `Pass`, chạy `npm run check`, `npm run build` và `node scripts/trace-specs.mjs`.
 
 ## Checklist rà soát Sprint 3
 
-- [x] Đồng bộ [SRS F07](../../docs/srs/module-tv7-exchange.md) theo mã nguồn.
-- [x] Tài liệu [Sequence Diagram](../../docs/diagrams/sequence-diagram.md) có SD-07 cho thao tác chấp nhận trao đổi.
-- [x] Hoàn tất [CFG, phân lớp tương đương và giá trị biên](../../docs/testing/whitebox-blackbox-exchange.md).
-- [x] Viết [10 ca kiểm thử UI](../../docs/testing/ui-exchange.md) và liên kết hai ảnh sẵn có.
+- [x] Đồng bộ [SRS F07](../../srs/module-tv7-exchange.md) theo mã nguồn.
+- [x] Tài liệu [Sequence Diagram](../../diagrams/sequence-diagram.md) có SD-07 cho thao tác chấp nhận trao đổi.
+- [x] Hoàn tất [CFG, phân lớp tương đương và giá trị biên](../../testing/whitebox-blackbox-exchange.md).
+- [x] Viết [10 ca kiểm thử UI](../../testing/ui-exchange.md) và liên kết hai ảnh sẵn có.
 - [x] Đối chiếu `spec.md` và `plan.md`. Xác nhận 14/14 mã TC F07 liên kết với Vitest, 39/39 lượt test F07 và 277/277 lượt test toàn repo đạt trên bản sao SQLite cục bộ.
 
 ## Sprint 3 Wave 1 — UC-F07-04

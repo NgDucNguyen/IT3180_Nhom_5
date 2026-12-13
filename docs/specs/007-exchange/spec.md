@@ -195,7 +195,7 @@ Thông báo dùng `NOTIFICATION_TYPE` từ `src/lib/constants.ts`, `createNotifi
 - `npm.cmd run check` với bản sao SQLite cục bộ. TypeScript đạt, 12/12 file test và 277/277 lượt test đạt.
 - `npm.cmd run test -- tests/exchange.test.ts`. 39/39 lượt test F07 đạt, bao gồm 29 lượt validation và 10 lượt kiểm thử API hoặc render dùng SQLite.
 - `node scripts/trace-specs.mjs --feature F07`. Đủ 14/14 mã TC có liên kết tới Vitest. Các ca tham số hóa dùng chung mã TC nên số lượt chạy lớn hơn số mã TC.
-- [Kiểm thử hộp trắng và hộp đen](../../docs/testing/whitebox-blackbox-exchange.md) và [10 ca kiểm thử UI](../../docs/testing/ui-exchange.md) là hồ sơ bổ sung. Các ca UI thủ công trong hồ sơ chưa được chạy lại trong đợt xác minh này.
+- [Kiểm thử hộp trắng và hộp đen](../../testing/whitebox-blackbox-exchange.md) và [10 ca kiểm thử UI](../../testing/ui-exchange.md) là hồ sơ bổ sung. Các ca UI thủ công trong hồ sơ chưa được chạy lại trong đợt xác minh này.
 
 
 ## 7. Sprint 3 Wave 1 — Kết quả xác minh UC-F07-04
