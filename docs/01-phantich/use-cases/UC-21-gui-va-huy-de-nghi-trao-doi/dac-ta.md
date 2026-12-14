@@ -21,9 +21,10 @@ B đề xuất dùng máy Y đổi máy X của A, có thể kèm tiền bù t�
 - Có phiên JWT hợp lệ trong cookie httpOnly, tài khoản ACTIVE và vai trò USER/SELLER. Thiếu phiên 401; ADMIN hoặc tài khoản khóa 403. Endpoint ghi kiểm tra Same-Origin.
 - Có tin hoặc đề nghị cần thao tác; dữ liệu, quyền và trạng thái phải được kiểm tra lại ở backend, không tin ID hoặc danh tính do client tự gửi.
 
-- X và Y khác nhau, đều `ACTIVE`; X thuộc A và bật `allowExchange=true`; Y thuộc B, **không bắt buộc** bật `allowExchange`.
+- **Khi gửi:** X và Y khác nhau, đều `ACTIVE`; X thuộc A và bật `allowExchange=true`; Y thuộc B, **không bắt buộc** bật `allowExchange`.
+- **Khi hủy:** B là proposer của đề nghị `PENDING` chưa hết hạn. Không yêu cầu X/Y còn `ACTIVE` hoặc X còn bật `allowExchange`; thao tác hủy không thay đổi tin đăng.
 - `cashTopUp` là số nguyên VND từ `0` đến `2.147.483.647`, luôn do **B trả A**. Không cho nhập số âm để đảo chiều. Nếu B muốn nhận tiền bù: hủy đề nghị cũ nếu còn `PENDING`, bật Nhận trao đổi cho Y, nhờ A gửi đề nghị ngược lại và nhập khoản A bù. Giá niêm yết không tự quyết định tiền bù; ứng dụng không thu hoặc thanh toán tiền.
-- Mỗi cặp X/Y có tối đa một đề nghị `PENDING`, kiểm tra **cả hai chiều**. Mỗi `offeredListingId` có tối đa **5** đề nghị `PENDING`; đếm và tạo trong cùng DB transaction.
+- **Giới hạn khi gửi:** Mỗi cặp X/Y có tối đa một đề nghị `PENDING`, kiểm tra **cả hai chiều**. Mỗi `offeredListingId` có tối đa **5** đề nghị `PENDING`; đếm và tạo trong cùng DB transaction. Giới hạn này không ngăn người gửi hủy đề nghị còn hiệu lực.
 - Đề nghị có thời hạn **7 × 24 giờ từ `createdAt`**. Đủ hạn (`now >= createdAt + 7 ngày`) chuyển `PENDING -> CANCELLED`, thông báo hai bên. Chỉ đối soát đề nghị có người truy cập là proposer hoặc receiver, trước đọc danh sách/tạo/chấp nhận/từ chối/hủy. Đây là **đối soát khi truy cập**, không phải cron hay timer nền; khi không có truy cập, DB có thể tạm còn `PENDING` quá hạn nhưng không được chấp nhận thành giao dịch.
 - Không thêm `EXPIRED`, không sửa Prisma schema hay helper chung của TV2. Thông báo hết hạn dùng `EXCHANGE_OFFER_CANCELLED`, phân biệt bằng tiêu đề/nội dung. Hai lần đọc lại không phát thông báo lặp.
 - Mỗi thao tác ghi nghiệp vụ và thông báo của thao tác đó cùng transaction. Riêng đối soát hết hạn có transaction độc lập chạy trước: kết quả tự hủy đã commit vẫn giữ nếu thao tác tiếp theo trả `409`. Lỗi helper thông báo trong transaction nào rollback transaction đó.
@@ -73,8 +74,8 @@ B đề xuất dùng máy Y đổi máy X của A, có thể kèm tiền bù t�
 
 | STT | Trường dữ liệu | Mô tả | Định dạng hiển thị | Ví dụ |
 | --- | --- | --- | --- | --- |
-| 1 | data ExchangeOfferDTO | Gửi/hủy/từ chối thành công | JSON có X/Y, hai bên, cashTopUp, status, thời gian và transaction nếu có | `status: PENDING/CANCELLED/REJECTED` |
-| 2 | data Transaction DTO | Chấp nhận thành công, chỉ UC-22 | JSON có id,status,type,listingId,secondaryListingId,exchangeOfferId,buyerId,sellerId | `type: EXCHANGE, status: IN_PROGRESS` |
+| 1 | data ExchangeOfferDTO | Gửi hoặc hủy thành công | JSON có X/Y, hai bên, cashTopUp, status, thời gian và transaction=null | `status: PENDING` khi gửi; `CANCELLED` khi hủy |
+| 2 | data Page | Đọc danh sách đề nghị | items, page, limit, total; thêm offers và ownListings khi includeOwn=true | Danh sách sent/received/all theo phiên |
 | 3 | error.code / error.message | Lỗi chuẩn | Thông điệp tiếng Việt trên UI; không lộ passwordHash | `409 CONFLICT` |
 | 4 | Notification | Gửi đúng người và liên kết | Nội dung tên thiết bị, isRead=false; /exchanges hoặc /transactions hoặc /buyer/requests | `Đề nghị đổi Laptop lấy Điện thoại...` |
 
@@ -446,6 +447,7 @@ stateDiagram-v2
     PENDING --> ACCEPTED : acceptExchangeOffer [receiver và hai máy ACTIVE, chưa hết hạn] / khóa hai máy và tạo giao dịch
     PENDING --> REJECTED : updateExchangeOfferStatus [receiver, reject, chưa hết hạn] / báo proposer
     PENDING --> REJECTED : acceptExchangeOffer khác [cạnh tranh X hoặc Y] / từ chối chéo và báo proposer
+    PENDING --> REJECTED : acceptPurchaseRequest [tin mua trùng X hoặc Y, đề nghị PENDING] / từ chối chéo và báo proposer
     PENDING --> CANCELLED : updateExchangeOfferStatus [proposer, cancel, chưa hết hạn] / báo receiver
     PENDING --> CANCELLED : reconcileExpiredExchangeOffers [đủ 7 ngày và có truy cập] / báo hai bên
     ACCEPTED --> [*]
@@ -453,6 +455,6 @@ stateDiagram-v2
     CANCELLED --> [*]
 ```
 
-Toàn bộ vòng đời ExchangeOffer dùng đúng bốn trạng thái hiện có; UC-21 phụ trách tạo/hủy/hết hạn, UC-22 phụ trách chấp nhận/từ chối và từ chối cạnh tranh. Các sự kiện của UC còn lại được tham chiếu sang đặc tả liên quan; trạng thái cuối không có đường quay về PENDING.
+Toàn bộ vòng đời ExchangeOffer dùng đúng bốn trạng thái hiện có; UC-21 phụ trách tạo/hủy/hết hạn, UC-22 phụ trách chấp nhận/từ chối và từ chối cạnh tranh. Khi một yêu cầu mua được chấp nhận tại [UC-18](../UC-18-chap-nhan-tu-choi-yeu-cau-mua/dac-ta.md), `acceptPurchaseRequest` của TV6 cũng từ chối các đề nghị `PENDING` có X hoặc Y trùng tin mua và báo từng proposer trong cùng transaction mua. Các trạng thái cuối không có đường quay về PENDING; giao dịch mua cạnh tranh không tạo Transaction EXCHANGE cho đề nghị bị từ chối.
 
 Đối chiếu mã nguồn: `src/features/exchange/validation.ts`, `service.ts`, `components/ExchangeOfferModal.tsx`, `components/ExchangesWorkspace.tsx`, `src/app/api/exchange-offers/**`, `prisma/schema.prisma` và `src/lib/listing-state.ts`. `ExchangeActionRouteHandler` đại diện ba file accept/reject/cancel, không phải một endpoint mới. Chi tiết API và test dùng đúng file đóng góp TV7, không sửa hợp đồng tổng hợp của TV2.

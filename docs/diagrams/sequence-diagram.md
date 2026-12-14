@@ -568,9 +568,9 @@ sequenceDiagram
     end
 ```
 
-TV7 hiện thực phần phát thông báo trao đổi, bao gồm auto-reject ở SD-07. Phần chuông, đọc và đánh dấu đã đọc trong hình là thiết kế theo hợp đồng mục 4.3, chờ TV4/TV5 tích hợp. API đọc gọi Prisma theo userId hiện tại; helper tạo thông báo chỉ dùng ở bước ghi.
+TV7 hiện thực phần phát thông báo trao đổi, bao gồm auto-reject ở SD-07. Chuông thông báo thuộc TV4; API đọc và đánh dấu đã đọc thuộc TV5, đã được mô tả trong hợp đồng API tích hợp. API đọc lọc theo userId hiện tại; helper tạo thông báo chỉ dùng ở bước ghi. Chi tiết giới hạn và đối soát của trao đổi nằm tại UC-21/UC-22.
 
-Nguồn đối chiếu là [phân công Sprint 3](../../SPRINT-3-ASSIGNMENT.md), [Exchange Service](../../src/features/exchange/service.ts) và [helper thông báo](../../src/lib/notifications.ts).
+Nguồn đối chiếu là [hợp đồng API tích hợp](../02-thietke/04-hop-dong-api.md), [Exchange Service](../../src/features/exchange/service.ts) và [helper thông báo](../../src/lib/notifications.ts).
 
 ## Hình 10 — SD-10 · Upload ảnh trực tiếp và lưu gallery tin đăng [TV7]
 
@@ -631,6 +631,6 @@ sequenceDiagram
     end
 ```
 
-Hình mô tả hợp đồng mục 4.4 và phần giao tiếp TV3–TV4, chờ hiện thực upload/gallery/lightbox của hai thành viên. Ảnh upload chỉ tạo URL; người bán lưu tin sau đó mới ghi imagesJson. Trạng thái tin phải được duyệt trước khi xem công khai.
+Hình mô tả giao tiếp upload/gallery của TV3 và Lightbox của TV4 theo hợp đồng API tích hợp. Ảnh upload tạo URL; người bán lưu tin sau đó mới ghi imagesJson. Tin cần ở trạng thái ACTIVE để hiển thị công khai; việc đạt ACTIVE theo cơ chế kiểm duyệt của phân hệ Đăng tin.
 
-Nguồn đối chiếu là [phân công Sprint 3](../../SPRINT-3-ASSIGNMENT.md), [ListingForm hiện có](../../src/features/listing/components/ListingForm.tsx), [Listing Service](../../src/features/listing/service.ts) và [Discovery Queries](../../src/features/discovery/queries.ts).
+Nguồn đối chiếu là [hợp đồng API tích hợp](../02-thietke/04-hop-dong-api.md), [ListingForm hiện có](../../src/features/listing/components/ListingForm.tsx), [Listing Service](../../src/features/listing/service.ts) và [Discovery Queries](../../src/features/discovery/queries.ts).

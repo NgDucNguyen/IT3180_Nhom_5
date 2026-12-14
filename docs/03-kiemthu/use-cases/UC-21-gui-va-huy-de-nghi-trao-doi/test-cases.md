@@ -4,9 +4,10 @@
 - **Endpoint liên quan:** `GET /api/exchange-offers`, `POST /api/exchange-offers`, `POST /api/exchange-offers/[id]/cancel`.
 - **Quy tắc thiết kế kiểm chứng:** Template 9; mỗi dòng là một kịch bản hoặc giá trị biên độc lập, có AC nguồn. BVA tiền bù [0,2147483647], cặp hai chiều, tối đa 5 PENDING trên Y, hạn 7 ngày, quyền actor và transaction nguyên tử.
 - **Dữ liệu:** fixture Vitest tạo user/tin riêng có UUID, không dùng hoặc xóa dữ liệu seed. Kiểm thử tay dùng `an@nhom5.vn`, `binh@nhom5.vn`, `mua@nhom5.vn`, `admin@nhom5.vn`, mật khẩu `123456` theo AGENTS; cần tự chuẩn bị X/Y ACTIVE phù hợp, không giả định seed lúc nào cũng có tin ở đúng trạng thái.
-- **Bằng chứng:** [tests/exchange.test.ts](../../../../tests/exchange.test.ts). Tên `TC-F07-*` là mã test tự động kế thừa được ánh xạ sang AC-21/22 trong bảng; không phải test mới bị bỏ quên. `Pass` chỉ dành cho phạm vi có assertion tự động hoặc đã kiểm chứng bằng Edge/CDP. Static render không thay thế thao tác UI; ca UI/timeout chỉ ghi Pass sau khi thực sự chạy trên trình duyệt.
-- **Trạng thái kiểm chứng:** `npm run check` đạt **427/427** lượt test thuộc **16/16** suite; riêng TV7 **91/91**. `npm run build` thành công; có 2 cảnh báo tracing filesystem trong `src/features/listing/upload.ts` thuộc TV3, không sửa ngoài vùng TV7. Số lượt Vitest khác số dòng TC được ánh xạ ở đây.
-- **Kiểm chứng sơ đồ:** **10/10** sơ đồ Mermaid của UC-21/22 đã parse và render bằng Edge, không thẻ HTML trong nhãn, không lỗi chữ tiếng Việt; **25/25 AC** có TC truy vết. Kiểm chứng Edge/CDP trên bản production local gồm Light/Dark, mobile 390px, gửi/hủy/từ chối/chấp nhận, đóng xác nhận, mất mạng và timeout thật 15 giây; fixture riêng đã dọn sau chạy. Cột Chưa chạy (nếu còn) thể hiện thiếu bằng chứng thực thi, không đồng nghĩa tính năng đã hỏng.
+- **Bằng chứng:** [tests/exchange.test.ts](../../../../tests/exchange.test.ts) và [biên bản kiểm chứng TV7](../../../specs/007-exchange/verification.md). Mã TC-F07-* là định danh test kế thừa; các ca bổ sung dùng TC-21/TC-22. Mỗi mã ở cột Cách test được đối chiếu với mã nguồn test; một test tham số hóa có thể chứng minh nhiều dòng TC tài liệu.
+- **Trạng thái kiểm chứng ngày 14/12/2026:** snapshot `b49baa1`; code nghiệp vụ cùng nền main `e75cda5`. `npm run check` đạt TypeScript, **16/16** tệp và **546/546** lượt test; riêng `tests/exchange.test.ts` **91/91**. Production build thành công; có **3 cảnh báo tracing filesystem** tại `listing/image-cleanup.ts` và `listing/upload.ts`. Kiểm thử chạy trên bản sao code cùng CSDL riêng, không tác động dữ liệu demo.
+- **Kiểm chứng tài liệu:** **25/25 AC** của UC-21/UC-22 có TC truy vết; tổng **96 dòng TC** (UC-21: 67, UC-22: 29). Đã kiểm tra lại cú pháp **10/10** sơ đồ Mermaid trong hai đặc tả, liên kết và UTF-8. Kiểm tra cú pháp sơ đồ không thay thế nghiệm thu hình hiển thị trên trình duyệt.
+- **Phạm vi kết quả UI:** Các dòng Edge/CDP giữ kết quả Pass đã ghi trong hồ sơ nghiệm thu trước đợt chỉnh docs, được lưu tại commit `d1722d4`. Đợt này chưa chạy lại tương tác UI/timeout hoặc render sơ đồ trên Edge. Test render server chỉ chứng minh nội dung tĩnh; không dùng kết quả 546 test tự động để suy ra toàn bộ ca UI đã chạy lại.
 
 ---
 
@@ -46,8 +47,8 @@
 | **TC-21.1.3-20** | `AC-21.1.3` | Exception | Y thuộc người khác | POST tạo dưới phiên B | 403 FORBIDDEN | Vitest: TC-F07-01-02-02-1 | Pass |
 | **TC-21.1.3-21** | `AC-21.1.3` | Exception | X/Y không tồn tại | POST ID thiếu trong DB | 404 NOT_FOUND | Vitest: TC-F07-01-02-02-1 | Pass |
 | **TC-21.1.3-22** | `AC-21.1.3` | Exception | Request có Origin khác nguồn | POST tạo | 403 FORBIDDEN, không ghi nghiệp vụ | Vitest: TC-22.1.3-2 | Pass |
-| **TC-21.1.4-1** | `AC-21.1.4` | Timeout | Modal đã nhập Y/tiền/lời nhắn, DevTools offline | Gửi; sau đó khôi phục mạng và kiểm tra danh sách | Form giữ dữ liệu khi còn mở, nút nhả, thông báo yêu cầu kiểm tra trạng thái trước gửi lại | Edge/CDP trên production local: mất mạng, timeout 15s hoặc thao tác xác nhận tương ứng | Pass |
-| **TC-21.1.4-2** | `AC-21.1.4` | Timeout | Giữ request POST không phản hồi >15 giây | Gửi và chờ | Abort tại client, nhả nút; không kết luận DB chưa commit | Edge/CDP trên production local: mất mạng, timeout 15s hoặc thao tác xác nhận tương ứng | Pass |
+| **TC-21.1.4-1** | `AC-21.1.4` | Timeout | Modal đã nhập Y/tiền/lời nhắn, DevTools offline | Gửi; sau đó khôi phục mạng và kiểm tra danh sách | Form giữ dữ liệu khi còn mở, nút nhả, thông báo yêu cầu kiểm tra trạng thái trước gửi lại | Edge/CDP: offline khi submit; bằng chứng nghiệm thu trước đợt chỉnh docs | Pass |
+| **TC-21.1.4-2** | `AC-21.1.4` | Timeout | Giữ request POST không phản hồi >15 giây | Gửi và chờ | Abort tại client, nhả nút; không kết luận DB chưa commit | Edge/CDP: giữ POST quá 15 giây; bằng chứng nghiệm thu trước đợt chỉnh docs | Pass |
 | **TC-21.1.5-1** | `AC-21.1.5` | Conflict | Đã tồn tại PENDING B gửi Y lấy X | A gửi X lấy Y | 409, không thêm offer/notification | Vitest: TC-21.1.5-1 | Pass |
 | **TC-21.1.5-2** | `AC-21.1.5` | Conflict | Chưa có offer cho cặp; hai request cùng chiều | Promise.all hai POST | Đúng 201+409, chỉ một cặp PENDING | Vitest: TC-21.1.5-2 với same | Pass |
 | **TC-21.1.5-3** | `AC-21.1.5` | Conflict | Chưa có offer cho cặp; hai request ngược chiều | Promise.all hai POST | Đúng 201+409, chỉ một cặp PENDING | Vitest: TC-21.1.5-2 với reverse | Pass |
@@ -62,7 +63,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **TC-21.2.1-1** | `AC-21.2.1` | Happy Path | B là proposer, offer PENDING | POST cancel; đọc DB và thông báo | 200, CANCELLED; không sửa X/Y, không Transaction, báo A | Vitest: TC-F07-02-02-01-1; TC-F07-04-01-04-1 | Pass |
 | **TC-21.2.1-2** | `AC-21.2.1` | Happy Path | Tên X/Y phân biệt, offer mới | Hủy rồi đọc message | Message có đúng tên X/Y, không chứa offerId/listingId | Vitest: TC-21.2.1-2 với cancel | Pass |
-| **TC-21.2.2-1** | `AC-21.2.2` | Alternative | Đang mở hộp xác nhận hủy | Bấm đóng và kiểm tra Network | Không POST, trạng thái giữ nguyên | Edge/CDP trên production local: mất mạng, timeout 15s hoặc thao tác xác nhận tương ứng | Pass |
+| **TC-21.2.2-1** | `AC-21.2.2` | Alternative | Đang mở hộp xác nhận hủy | Bấm đóng và kiểm tra Network | Không POST, trạng thái giữ nguyên | Edge/CDP: đóng xác nhận hủy và kiểm tra Network; bằng chứng nghiệm thu trước đợt chỉnh docs | Pass |
 | **TC-21.2.2-2** | `AC-21.2.2` | Alternative | B có nhiều đề nghị gửi | GET box=sent,page=1,limit=1 | Chỉ proposer B; đúng items/page/limit/total | Vitest: TC-F07-01-02-01-2 | Pass |
 | **TC-21.2.2-3** | `AC-21.2.2` | Alternative | A có nhiều đề nghị nhận | GET box=received,page=1,limit=1 | Chỉ receiver A; đúng items/page/limit/total | Vitest: TC-F07-01-02-01-2 | Pass |
 | **TC-21.2.2-4** | `AC-21.2.2` | Alternative | Người lạ chưa có đề nghị | GET theo phiên người lạ | 200 items=[],total=0 | Vitest: TC-F07-01-02-01-2 | Pass |
@@ -70,7 +71,7 @@
 | **TC-21.2.3-1** | `AC-21.2.3` | Exception | Thiếu phiên | POST cancel | 401 UNAUTHENTICATED | Vitest: TC-F07-02-02-01-1 | Pass |
 | **TC-21.2.3-2** | `AC-21.2.3` | Exception | Người ngoài không phải proposer | POST cancel | 403 FORBIDDEN | Vitest: TC-F07-02-02-01-1 | Pass |
 | **TC-21.2.3-3** | `AC-21.2.3` | Exception | ID không tồn tại | POST cancel | 404 NOT_FOUND | Vitest: TC-F07-02-02-01-1 | Pass |
-| **TC-21.2.4-1** | `AC-21.2.4` | Timeout | Đang hủy, chặn mạng hoặc giữ request >15 giây | Xác nhận hủy | Nhả nút và giữ hộp, báo kiểm tra danh sách | Edge/CDP trên production local: mất mạng, timeout 15s hoặc thao tác xác nhận tương ứng | Pass |
+| **TC-21.2.4-1** | `AC-21.2.4` | Timeout | Đang hủy, chặn mạng hoặc giữ request >15 giây | Xác nhận hủy | Nhả nút và giữ hộp, báo kiểm tra danh sách | Edge/CDP: lỗi mạng/timeout khi hủy; bằng chứng nghiệm thu trước đợt chỉnh docs | Pass |
 | **TC-21.2.5-1** | `AC-21.2.5` | Conflict | Offer đã CANCELLED | Cancel lại | 409, không thông báo lặp | Vitest: TC-F07-04-02-05-1 với cancel | Pass |
 | **TC-21.2.5-2** | `AC-21.2.5` | Conflict | Offer PENDING còn hạn | Promise.all cancel và accept | 200+409; hai tin và Transaction nhất quán với thao tác thắng | Vitest: TC-22.2.5-1 | Pass |
 | **TC-21.2.5-3** | `AC-21.2.5` | Conflict | Offer PENDING đủ 7 ngày | POST cancel | 409 cho thao tác thủ công; đối soát đã giữ CANCELLED, không Transaction | Vitest: TC-22.1.5-3 với cancel | Pass |

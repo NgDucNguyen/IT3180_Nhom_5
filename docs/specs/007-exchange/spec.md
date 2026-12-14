@@ -1,11 +1,12 @@
 # Feature Specification: F07 — Đề nghị Trao đổi thiết bị
 
 - **Feature ID**: `F07`
-- **Feature Folder**: `specs/007-exchange/`
+- **Feature Folder**: `docs/specs/007-exchange/`
 - **Owner**: TV7 (BA/Designer — Exchange Owner)
-- **Status**: Implemented — API, giao diện và test Sprint 2 đã merge vào main qua PR #10. Hồ sơ rà soát Sprint 3 nằm trong PR #18.
+- **Status**: Implemented — nghiệp vụ trao đổi, thông báo và kiểm thử đã tích hợp; hồ sơ Sprint 3 dùng UC-21/UC-22. Kết quả kiểm chứng hiện hành nằm trong [verification.md](verification.md).
 - **Created**: 2026-11-30
-- **Legacy SRS**: `docs/srs/module-tv7-exchange.md`
+- **SRS phân hệ**: [module-tv7-exchange.md](../../srs/module-tv7-exchange.md)
+- **Đặc tả chuẩn**: [UC-21](../../01-phantich/use-cases/UC-21-gui-va-huy-de-nghi-trao-doi/dac-ta.md), [UC-22](../../01-phantich/use-cases/UC-22-chap-nhan-tu-choi-de-nghi-trao-doi/dac-ta.md). Các mã F07 bên dưới giữ liên kết với test kế thừa; các quy tắc mở rộng được đặc tả và truy vết trong bộ UC-21/UC-22.
 
 ---
 
@@ -176,35 +177,23 @@ Thông báo dùng `NOTIFICATION_TYPE` từ `src/lib/constants.ts`, `createNotifi
 | `F07` | `UC-F07-03` | `US-F07-03-01` | `AC-F07-03-01-01` | `TC-F07-03-01-01-1` | `src/features/exchange/components/ExchangesWorkspace.tsx` | `tests/exchange.test.ts` |
 | `F07` | `UC-F07-03` | `US-F07-03-01` | `AC-F07-03-01-02` | `TC-F07-03-01-02-1` | `src/features/exchange/components/ExchangeOfferModal.tsx` | `tests/exchange.test.ts` |
 
-## 5. Bằng chứng kiểm tra Sprint 2
+## 5. Kết quả kiểm chứng hiện hành
 
-- `npm.cmd run check`: 9 file test, 205/205 test Pass; TV7 39/39 test Pass.
-- `npm.cmd run build`: Pass, có đủ route trao đổi.
-- `node scripts/trace-specs.mjs`: không có AC thiếu TC.
-- Đã thử trên Edge headless bằng fixture riêng TV7: không có Y, mở modal,
-  gửi đề nghị, tab gửi/nhận, hủy, từ chối, xác nhận chấp nhận qua /exchange;
-  kiểm tra DB cả X/Y IN_TRANSACTION và đúng một Transaction. Fixture đã dọn.
-- Đã kiểm tra ảnh desktop và mobile 390px; ảnh minh họa trong `screenshots/`.
-- Unit test UI dùng render server; các thao tác bấm/submit được kiểm tra riêng
-  trên trình duyệt, không mô tả test render là kiểm thử tương tác.
-- Modal nhận targetListing qua props, sẵn sàng để TV4 import vào Action Slot;
-  giữ nguyên slot đang hoạt động của TV4, không sửa file sở hữu TV4.
+- Ngày 14/12/2026, snapshot `b49baa1`: `npm run check` đạt TypeScript, 16/16 tệp và 546/546 lượt test; trong đó F07 đạt 91/91. `npm run build` thành công, có 3 cảnh báo tracing filesystem thuộc phân hệ Đăng tin.
+- Bộ hồ sơ TV7 có 5 User Story, 25 AC và 96 dòng TC; 87 dòng ánh xạ tới Vitest, 9 dòng dùng kết quả UI đã nghiệm thu trước đợt chỉnh docs. Số lượt Vitest và số dòng TC là hai đơn vị riêng.
+- Chi tiết môi trường, phạm vi UI, mã test và ma trận 25 AC nằm trong [biên bản kiểm chứng](verification.md).
 
-## 6. Xác minh hồ sơ trước Wave 0
+## 6. Hồ sơ kiểm thử và truy vết
 
-- `npm.cmd run check` với bản sao SQLite cục bộ. TypeScript đạt, 12/12 file test và 277/277 lượt test đạt.
-- `npm.cmd run test -- tests/exchange.test.ts`. 39/39 lượt test F07 đạt, bao gồm 29 lượt validation và 10 lượt kiểm thử API hoặc render dùng SQLite.
-- `node scripts/trace-specs.mjs --feature F07`. Đủ 14/14 mã TC có liên kết tới Vitest. Các ca tham số hóa dùng chung mã TC nên số lượt chạy lớn hơn số mã TC.
-- [Kiểm thử hộp trắng và hộp đen](../../docs/testing/whitebox-blackbox-exchange.md) và [10 ca kiểm thử UI](../../docs/testing/ui-exchange.md) là hồ sơ bổ sung. Các ca UI thủ công trong hồ sơ chưa được chạy lại trong đợt xác minh này.
+- [Test Cases UC-21](../../03-kiemthu/use-cases/UC-21-gui-va-huy-de-nghi-trao-doi/test-cases.md): gửi/xem/hủy, cặp hai chiều, giới hạn 5 và đối soát 7 ngày.
+- [Test Cases UC-22](../../03-kiemthu/use-cases/UC-22-chap-nhan-tu-choi-de-nghi-trao-doi/test-cases.md): chấp nhận/từ chối, giữ chỗ hai tin, cạnh tranh và rollback.
+- [tests/exchange.test.ts](../../../tests/exchange.test.ts) chứa 24 mã TC-F07 kế thừa và các mã TC-21/TC-22 bổ sung; cột Cách test trong hai bảng dẫn đúng tên test hiện có.
+- [Kiểm thử hộp trắng/hộp đen](../../testing/whitebox-blackbox-exchange.md) và [bộ ca UI ban đầu](../../testing/ui-exchange.md) là tài liệu bổ trợ. Kết quả hiện hành được thống kê từ hai bảng UC-21/UC-22 và biên bản kiểm chứng.
+- Truy vết được đối chiếu trực tiếp `UC ↔ US ↔ AC ↔ TC ↔ mã test`; repository hiện không còn script `scripts/trace-specs.mjs`, nên không ghi nhận đã chạy lại lệnh đó.
 
+## 7. Phạm vi tích hợp và tiêu chí đọc kết quả
 
-## 7. Sprint 3 Wave 1 — Kết quả xác minh UC-F07-04
-
-- **Nhánh**: `feat/tv7-sprint3-exchange-notify`, tách từ main Wave 0 `1ea2207`.
-- **Môi trường**: SQLite local đã db push, generate và seed theo Wave 0; JWT_SECRET local dài tối thiểu 32 byte.
-- `npm.cmd run check` đạt TypeScript và 309/309 lượt test trong 12 file.
-- `npm.cmd run test -- tests/exchange.test.ts` đạt 54/54 lượt, trong đó 15 lượt mới bao phủ 10 mã TC thông báo của UC-F07-04.
-- `npm.cmd run build` đạt production build mặc định bằng Turbopack.
-- Đã kết xuất đủ 10 sơ đồ Mermaid, kiểm tra UTF-8 và liên kết nội bộ.
-- Test rollback cố tình gây lỗi helper ở bốn hành động; các thông báo đã tạo trong transaction cũng rollback cùng trạng thái/giao dịch. Log lỗi 500 của các ca này là lỗi được test chủ động tạo ra.
-- Phần API đọc thông báo/chuông và upload/Lightbox trên SD-09/SD-10 là hợp đồng liên phân hệ đang chờ TV3/TV4/TV5 tích hợp. Đợt này xác minh thông báo qua API trao đổi và SQLite, chưa nghiệm thu chuông trên trình duyệt.
+- TV7 phát thông báo khi gửi, chấp nhận, từ chối, hủy, hết hạn và auto-reject. Mỗi thao tác ghi thông báo trong transaction tương ứng; đối soát hết hạn có transaction riêng trước nghiệp vụ.
+- API đọc/đánh dấu thông báo thuộc TV5, chuông thuộc TV4; upload thuộc TV3, gallery/Lightbox thuộc TV4. Hợp đồng đã được tổng hợp trong [tài liệu API](../../02-thietke/04-hop-dong-api.md).
+- Các ca rollback chủ động gây lỗi helper có thể trả HTTP 500 như mong đợi. Kết quả Pass đòi hỏi assertion rollback đạt; không đánh giá cả suite chỉ dựa vào dòng log lỗi.
+- Kết quả Edge/CDP trước đợt chỉnh docs được giữ với nguồn gốc riêng; đợt kiểm chứng này chưa chạy lại tương tác trình duyệt. Static render không thay thế kiểm thử bấm/submit, responsive hay timeout.

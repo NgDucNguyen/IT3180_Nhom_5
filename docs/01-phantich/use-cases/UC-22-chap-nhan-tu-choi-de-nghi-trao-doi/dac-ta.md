@@ -21,9 +21,11 @@ A quyết định chấp nhận hoặc từ chối đề nghị của B. Chấp 
 - Có phiên JWT hợp lệ trong cookie httpOnly, tài khoản ACTIVE và vai trò USER/SELLER. Thiếu phiên 401; ADMIN hoặc tài khoản khóa 403. Endpoint ghi kiểm tra Same-Origin.
 - Có tin hoặc đề nghị cần thao tác; dữ liệu, quyền và trạng thái phải được kiểm tra lại ở backend, không tin ID hoặc danh tính do client tự gửi.
 
-- X và Y khác nhau, đều `ACTIVE`; X thuộc A và bật `allowExchange=true`; Y thuộc B, **không bắt buộc** bật `allowExchange`.
+- **Điều kiện chung:** A là receiver; đề nghị tồn tại, còn `PENDING` và chưa hết hạn. Quyền được xác định từ phiên và dữ liệu trên server.
+- **Khi chấp nhận:** A vẫn là chủ X; B vẫn sở hữu Y; X/Y và A/B khác nhau, cả hai tin `ACTIVE`, X bật `allowExchange=true`. Y không bắt buộc bật `allowExchange`. Đề nghị chưa có Transaction nguồn.
+- **Khi từ chối:** Chỉ kiểm tra receiver, thời hạn và trạng thái đề nghị. Không yêu cầu X/Y còn `ACTIVE`, không kiểm tra lại chủ X/Y hoặc cờ nhận trao đổi; không khóa hay mở khóa tin.
 - `cashTopUp` là số nguyên VND từ `0` đến `2.147.483.647`, luôn do **B trả A**. Không cho nhập số âm để đảo chiều. Nếu B muốn nhận tiền bù: hủy đề nghị cũ nếu còn `PENDING`, bật Nhận trao đổi cho Y, nhờ A gửi đề nghị ngược lại và nhập khoản A bù. Giá niêm yết không tự quyết định tiền bù; ứng dụng không thu hoặc thanh toán tiền.
-- Mỗi cặp X/Y có tối đa một đề nghị `PENDING`, kiểm tra **cả hai chiều**. Mỗi `offeredListingId` có tối đa **5** đề nghị `PENDING`; đếm và tạo trong cùng DB transaction.
+- Kiểm tra cặp trùng hai chiều và giới hạn 5 đề nghị trên mỗi `offeredListingId` được thực hiện khi **tạo đề nghị ở UC-21**; accept/reject không đếm lại hạn mức và không tạo đề nghị mới.
 - Đề nghị có thời hạn **7 × 24 giờ từ `createdAt`**. Đủ hạn (`now >= createdAt + 7 ngày`) chuyển `PENDING -> CANCELLED`, thông báo hai bên. Chỉ đối soát đề nghị có người truy cập là proposer hoặc receiver, trước đọc danh sách/tạo/chấp nhận/từ chối/hủy. Đây là **đối soát khi truy cập**, không phải cron hay timer nền; khi không có truy cập, DB có thể tạm còn `PENDING` quá hạn nhưng không được chấp nhận thành giao dịch.
 - Không thêm `EXPIRED`, không sửa Prisma schema hay helper chung của TV2. Thông báo hết hạn dùng `EXCHANGE_OFFER_CANCELLED`, phân biệt bằng tiêu đề/nội dung. Hai lần đọc lại không phát thông báo lặp.
 - Mỗi thao tác ghi nghiệp vụ và thông báo của thao tác đó cùng transaction. Riêng đối soát hết hạn có transaction độc lập chạy trước: kết quả tự hủy đã commit vẫn giữ nếu thao tác tiếp theo trả `409`. Lỗi helper thông báo trong transaction nào rollback transaction đó.
@@ -36,13 +38,13 @@ A quyết định chấp nhận hoặc từ chối đề nghị của B. Chấp 
 | 1 | Thành viên A | Mở hộp đề nghị đã nhận. |
 | 2 | Hệ thống | Kiểm tra phiên/role, đối soát quá hạn của A và tải danh sách; không trả dữ liệu của người ngoài. |
 | 3 | Thành viên A | Chọn chấp nhận hoặc từ chối và đồng ý trong hộp xác nhận. |
-| 4 | Hệ thống | Thực hiện S-1: kiểm tra receiver, chủ X, PENDING, thời hạn và điều kiện X/Y khi chấp nhận. |
+| 4 | Hệ thống | Thực hiện S-1: kiểm tra receiver, PENDING và thời hạn; riêng khi chấp nhận kiểm tra thêm chủ X/Y, trạng thái và cờ nhận trao đổi. |
 | 5 | Hệ thống | Thực hiện S-2: chấp nhận khóa X/Y, từ chối cả hai loại đơn cạnh tranh, tạo Transaction và thông báo; hoặc từ chối offer và báo B. Mỗi thao tác là một transaction nguyên tử. |
 | 6 | Hệ thống / Thành viên A | Trả 200 và cập nhật danh sách; A mở /transactions nếu chấp nhận, hoặc kiểm tra lại trạng thái khi có lỗi. |
 
 ## 5. Các luồng con
 
-- **S-1: Kiểm tra:** Đối soát hạn của A trước; tải offer, X/Y và Transaction nguồn. Receiver và chủ X phải là A; proposer vẫn sở hữu Y, hai tin khác nhau, hai actor khác nhau, X còn nhận đổi. Offer PENDING chưa hết hạn, chưa có Transaction; chấp nhận yêu cầu X/Y ACTIVE và chuyển trạng thái hợp lệ qua helper chung.
+- **S-1: Kiểm tra:** Đối soát hạn của A trước, sau đó tải đề nghị và kiểm tra receiver, `PENDING`, thời hạn. Khi **chấp nhận**, đọc thêm X/Y và Transaction nguồn: A phải còn là chủ X, B còn sở hữu Y, hai tin/hai actor khác nhau, X nhận đổi và X/Y `ACTIVE`; chưa có Transaction và các chuyển trạng thái phải hợp lệ. Khi **từ chối**, chỉ cần A là receiver của đề nghị `PENDING` chưa hết hạn; không áp dụng các điều kiện của thao tác chấp nhận lên X/Y.
 - **S-2a: Chấp nhận nguyên tử:** Trong `prisma.$transaction`, lần lượt `listing.updateMany` cho X/Y với điều kiện ACTIVE; yêu cầu mỗi count=1. Chuyển offer chính PENDING sang ACCEPTED bằng updateMany, count=1. Tìm PENDING cạnh tranh ở cả bốn vị trí `target=X`, `offered=X`, `target=Y`, `offered=Y`, loại offer chính. Tìm PurchaseRequest PENDING có listingId trong [X,Y]. Đổi các ID đọc được sang REJECTED và kiểm tra số dòng. Tạo Transaction EXCHANGE IN_PROGRESS, gắn exchangeOfferId duy nhất; ghi một thông báo ACCEPTED cho B và một thông báo cho mỗi đơn thực sự bị auto-reject. Commit tất cả hoặc rollback tất cả.
 - **S-2b: Từ chối nguyên tử:** `updateExchangeOfferStatus(A,id,"reject")` dùng updateMany id+PENDING, count=1, chuyển REJECTED và ghi một thông báo cho B trong cùng tx. Không thay đổi trạng thái X/Y, kể cả tin vừa HIDDEN do luồng khác.
 - **S-3: Ánh xạ cho TV6/TV4:** `buyerId=proposerId=B`, `sellerId=receiverId=A`, `listingId=X`, `secondaryListingId=Y`. Đây là vai trò kỹ thuật cho hai cờ xác nhận/review, không phải thay đổi chủ sở hữu. Việc xác nhận, hoàn tất hoặc hủy Transaction thuộc TV6; không dùng cancel đề nghị sau ACCEPTED để mở khóa máy. Đề nghị ACCEPTED vẫn là trạng thái cuối dù Transaction sau đó CANCELLED/COMPLETED.
@@ -52,10 +54,10 @@ A quyết định chấp nhận hoặc từ chối đề nghị của B. Chấp 
 | STT | Vị trí | Điều kiện | Hành động | Vị trí quay lại |
 | --- | --- | --- | --- | --- |
 | 3a | Bước 3 | Đóng form hoặc hộp xác nhận | Không gửi request ghi | Kết thúc UC |
-| 4a | Bước 4 / S-1 | Offer PENDING nhưng X/Y không còn đủ điều kiện | 409 CONFLICT, không khóa lẻ thiết bị | Bước 2 |
+| 4a | Bước 4 / S-1, khi chấp nhận | Offer PENDING nhưng X/Y không ACTIVE, Y đổi chủ hoặc X không còn nhận trao đổi | 409 CONFLICT, không khóa lẻ thiết bị; nếu A không còn là chủ X thì 403 FORBIDDEN | Bước 2 |
 | 4b | Bước 2 hoặc 4 | Thiếu phiên, ADMIN/khóa, sai nguồn hoặc sai chủ | 401 UNAUTHENTICATED hoặc 403 FORBIDDEN; không chạy nghiệp vụ | Kết thúc UC |
-| 4c | Bước 4 | Thiếu tin hoặc đề nghị | 404 NOT_FOUND | Kết thúc UC |
-| 5a | Bước 5 / S-2 | Tin bị khóa, offer đã xử lý/hết hạn, trùng hai chiều, đủ hạn mức hoặc tranh chấp | Rollback transaction nghiệp vụ, 409 CONFLICT; tự hủy quá hạn đã commit riêng vẫn giữ | Bước 2 để tải lại |
+| 4c | Bước 4 | ID đề nghị không tồn tại | 404 NOT_FOUND | Kết thúc UC |
+| 5a | Bước 5 / S-2 | Offer đã xử lý/hết hạn, cập nhật có điều kiện không đủ số dòng hoặc tranh chấp; riêng accept có thể gặp tin bị khóa hay Transaction nguồn đã tồn tại | Rollback transaction nghiệp vụ, 409 CONFLICT; tự hủy quá hạn đã commit riêng vẫn giữ | Bước 2 để tải lại |
 | 5b | Bước 5 | Helper thông báo lỗi | Rollback transaction chứa helper; 500 INTERNAL_ERROR, không cập nhật một phần | Bước 2 để kiểm tra |
 | 5c | Bước 3-6 | Mạng lỗi hoặc request ghi quá 15 giây | UI nhả nút, giữ nội dung khi hộp còn mở, báo kiểm tra danh sách; kết quả server có thể chưa rõ | Bước 2 trước khi thử lại |
 
@@ -63,15 +65,15 @@ A quyết định chấp nhận hoặc từ chối đề nghị của B. Chấp 
 
 | STT | Trường dữ liệu | Mô tả | Bắt buộc | Điều kiện hợp lệ | Ví dụ |
 | --- | --- | --- | --- | --- | --- |
-| 5 | `id` path | Đề nghị cần hủy/xử lý | Có khi xử lý | Đề nghị tồn tại; đúng actor và còn PENDING chưa hết hạn | ID từ DTO |
+| 1 | `id` path | Đề nghị cần chấp nhận hoặc từ chối | Có | Đề nghị tồn tại; người gọi là receiver, còn PENDING và chưa hết hạn | ID từ DTO |
 | 2 | Cookie JWT / Origin | Danh tính và nguồn request | Có phiên; kiểm tra Origin khi có | ACTIVE, USER/SELLER; same-origin theo helper chung | Cookie do đăng nhập cấp |
 
 ## 8. Dữ liệu đầu ra (Output)
 
 | STT | Trường dữ liệu | Mô tả | Định dạng hiển thị | Ví dụ |
 | --- | --- | --- | --- | --- |
-| 1 | data ExchangeOfferDTO | Gửi/hủy/từ chối thành công | JSON có X/Y, hai bên, cashTopUp, status, thời gian và transaction nếu có | `status: PENDING/CANCELLED/REJECTED` |
-| 2 | data Transaction DTO | Chấp nhận thành công, chỉ UC-22 | JSON có id,status,type,listingId,secondaryListingId,exchangeOfferId,buyerId,sellerId | `type: EXCHANGE, status: IN_PROGRESS` |
+| 1 | data ExchangeOfferDTO | Từ chối thành công | JSON có X/Y, hai bên, cashTopUp, status, thời gian; transaction=null, tin giữ nguyên | `status: REJECTED` |
+| 2 | data Transaction DTO | Chấp nhận thành công | JSON có id,status,type,listingId,secondaryListingId,exchangeOfferId,buyerId,sellerId | `type: EXCHANGE, status: IN_PROGRESS` |
 | 3 | error.code / error.message | Lỗi chuẩn | Thông điệp tiếng Việt trên UI; không lộ passwordHash | `409 CONFLICT` |
 | 4 | Notification | Gửi đúng người và liên kết | Nội dung tên thiết bị, isRead=false; /exchanges hoặc /transactions hoặc /buyer/requests | `Đề nghị đổi Laptop lấy Điện thoại...` |
 
@@ -132,12 +134,14 @@ flowchart TD
         AUTH -- "[Không]" --> AUTHERR["Trả 401 hoặc 403"]
         A3 --> CONF{"Xác nhận thao tác?"}
         CONF -- "[Không, đóng hộp]" --> NOOP["Không ghi dữ liệu"]
-        CONF -- "[Có]" --> S4["4. S-1 kiểm tra receiver, chủ X, trạng thái và hạn"]
+        CONF -- "[Có]" --> S4["4. S-1 kiểm tra receiver, trạng thái đề nghị và hạn"]
         S4 --> VALID{"Đúng quyền và đề nghị còn hiệu lực?"}
         VALID -- "[Không]" --> ERR["Trả 403, 404 hoặc 409"]
         VALID -- "[Có]" --> ACT{"Thao tác đã chọn?"}
         ACT -- "[Từ chối]" --> REJECT["5. S-2 đổi REJECTED có điều kiện và báo B cùng tx"]
-        ACT -- "[Chấp nhận]" --> LOCK["5. S-2 kiểm tra X/Y, cập nhật từng tin ACTIVE sang IN_TRANSACTION"]
+        ACT -- "[Chấp nhận]" --> ELIGIBLE{"A còn là chủ X, Y thuộc B, hai tin ACTIVE và X nhận đổi?"}
+        ELIGIBLE -- "[Không]" --> ERR
+        ELIGIBLE -- "[Có]" --> LOCK["5. S-2 cập nhật từng tin ACTIVE sang IN_TRANSACTION"]
         LOCK --> LOCKED{"Cả hai count đều bằng 1?"}
         LOCKED -- "[Không]" --> ROLLBACK["Rollback toàn bộ thao tác, trả 409 hoặc 500"]
         LOCKED -- "[Có]" --> ACCEPT["Đổi offer PENDING sang ACCEPTED có điều kiện"]
@@ -295,7 +299,7 @@ sequenceDiagram
         API->>+S: acceptExchangeOffer hoặc updateExchangeOfferStatus
         S->>S: reconcileExpiredExchangeOffers theo actor trước transaction nghiệp vụ
         S->>+P: $transaction và exchangeOffer.findUnique
-        P->>+DB: Đọc offer, hai Listing và Transaction nguồn nếu có
+        P->>+DB: Đọc offer, riêng accept đọc thêm hai Listing và Transaction nguồn
         DB-->>-P: Trạng thái và chủ sở hữu hiện hành
         P-->>S: Dữ liệu và createdAt
         alt [Không tồn tại, sai receiver hoặc đã hết hiệu lực]
@@ -305,42 +309,50 @@ sequenceDiagram
             API-->>UI: error.code và message
         else [Offer PENDING, chưa hết hạn, đúng receiver]
             alt [Chấp nhận]
-                S->>S: assertExchangeOfferTransition và assertListingTransition cho X/Y
-                S->>P: listing.updateMany X, where ACTIVE, set IN_TRANSACTION
-                P->>DB: Cập nhật có điều kiện máy X
-                DB-->>P: count X
-                P-->>S: lockTarget.count
-                S->>P: listing.updateMany Y, where ACTIVE, set IN_TRANSACTION
-                P->>DB: Cập nhật có điều kiện máy Y
-                DB-->>P: count Y
-                P-->>S: lockOffered.count
-                alt [Một count khác 1 hoặc trạng thái đã đổi]
-                    S->>S: Ném ExchangeError CONFLICT
-                    P->>DB: ROLLBACK cả khóa X và Y
-                    S-->>API: 409 CONFLICT
-                    API-->>UI: Tải lại dữ liệu trước khi thử lại
-                else [Khóa thành công cả hai máy]
-                    S->>P: exchangeOffer.updateMany id chính và PENDING sang ACCEPTED, kiểm tra count
-                    S->>P: exchangeOffer.findMany PENDING cạnh tranh ở bốn vị trí X/Y
-                    S->>P: purchaseRequest.findMany PENDING có listingId là X hoặc Y
-                    P->>DB: Đọc ID, người nhận thông báo và tên thiết bị cạnh tranh
-                    DB-->>P: Hai nhóm đơn cạnh tranh
-                    P-->>S: competingOffers và competingPurchases
-                    S->>P: exchangeOffer.updateMany ID cạnh tranh và PENDING sang REJECTED
-                    S->>P: purchaseRequest.updateMany ID cạnh tranh và PENDING sang REJECTED
-                    S->>S: So sánh số dòng cập nhật với hai nhóm đã đọc
-                    S->>P: transaction.create EXCHANGE, IN_PROGRESS, buyerId B, sellerId A
-                    S->>P: createNotification ACCEPTED và createNotifications auto-reject với tx
-                    P->>DB: Ghi giao dịch và toàn bộ thông báo
-                    alt [Count sai, unique hoặc tranh chấp ghi, helper thông báo lỗi]
-                        P->>DB: ROLLBACK offer, hai tin, cả hai nhóm cạnh tranh, Transaction và Notification
-                        S-->>API: 409 xung đột hoặc 500 helper lỗi
-                        API-->>UI: error.code và message
-                    else [Mọi phép ghi thành công]
-                        P->>DB: COMMIT nguyên tử
-                        DB-->>P: Commit thành công
-                        S-->>API: Transaction DTO
-                        API-->>UI: 200 data Transaction
+                S->>S: Kiểm tra A còn sở hữu X, Y thuộc B, hai tin khác nhau và X nhận đổi
+                alt [Sai chủ X hoặc điều kiện thiết bị không hợp lệ]
+                    S->>S: Ném ExchangeError, sai chủ X trả 403, điều kiện khác trả 409
+                    P->>DB: ROLLBACK thao tác chấp nhận
+                    S-->>API: 403 FORBIDDEN hoặc 409 CONFLICT
+                    API-->>UI: error.code và message
+                else [Quyền sở hữu và cờ nhận đổi hợp lệ]
+                    S->>S: assertExchangeOfferTransition và assertListingTransition cho X/Y
+                    S->>P: listing.updateMany X, where ACTIVE, set IN_TRANSACTION
+                    P->>DB: Cập nhật có điều kiện máy X
+                    DB-->>P: count X
+                    P-->>S: lockTarget.count
+                    S->>P: listing.updateMany Y, where ACTIVE, set IN_TRANSACTION
+                    P->>DB: Cập nhật có điều kiện máy Y
+                    DB-->>P: count Y
+                    P-->>S: lockOffered.count
+                    alt [Một count khác 1 hoặc trạng thái đã đổi]
+                        S->>S: Ném ExchangeError CONFLICT
+                        P->>DB: ROLLBACK cả khóa X và Y
+                        S-->>API: 409 CONFLICT
+                        API-->>UI: Tải lại dữ liệu trước khi thử lại
+                    else [Khóa thành công cả hai máy]
+                        S->>P: exchangeOffer.updateMany id chính và PENDING sang ACCEPTED, kiểm tra count
+                        S->>P: exchangeOffer.findMany PENDING cạnh tranh ở bốn vị trí X/Y
+                        S->>P: purchaseRequest.findMany PENDING có listingId là X hoặc Y
+                        P->>DB: Đọc ID, người nhận thông báo và tên thiết bị cạnh tranh
+                        DB-->>P: Hai nhóm đơn cạnh tranh
+                        P-->>S: competingOffers và competingPurchases
+                        S->>P: exchangeOffer.updateMany ID cạnh tranh và PENDING sang REJECTED
+                        S->>P: purchaseRequest.updateMany ID cạnh tranh và PENDING sang REJECTED
+                        S->>S: So sánh số dòng cập nhật với hai nhóm đã đọc
+                        S->>P: transaction.create EXCHANGE, IN_PROGRESS, buyerId B, sellerId A
+                        S->>P: createNotification ACCEPTED và createNotifications auto-reject với tx
+                        P->>DB: Ghi giao dịch và toàn bộ thông báo
+                        alt [Count sai, unique hoặc tranh chấp ghi, helper thông báo lỗi]
+                            P->>DB: ROLLBACK offer, hai tin, cả hai nhóm cạnh tranh, Transaction và Notification
+                            S-->>API: 409 xung đột hoặc 500 helper lỗi
+                            API-->>UI: error.code và message
+                        else [Mọi phép ghi thành công]
+                            P->>DB: COMMIT nguyên tử
+                            DB-->>P: Commit thành công
+                            S-->>API: Transaction DTO
+                            API-->>UI: 200 data Transaction
+                        end
                     end
                 end
             else [Từ chối]
@@ -376,6 +388,7 @@ stateDiagram-v2
     PENDING --> ACCEPTED : acceptExchangeOffer [receiver và hai máy ACTIVE, chưa hết hạn] / khóa hai máy và tạo giao dịch
     PENDING --> REJECTED : updateExchangeOfferStatus [receiver, reject, chưa hết hạn] / báo proposer
     PENDING --> REJECTED : acceptExchangeOffer khác [cạnh tranh X hoặc Y] / từ chối chéo và báo proposer
+    PENDING --> REJECTED : acceptPurchaseRequest [tin mua trùng X hoặc Y, đề nghị PENDING] / từ chối chéo và báo proposer
     PENDING --> CANCELLED : updateExchangeOfferStatus [proposer, cancel, chưa hết hạn] / báo receiver
     PENDING --> CANCELLED : reconcileExpiredExchangeOffers [đủ 7 ngày và có truy cập] / báo hai bên
     ACCEPTED --> [*]
@@ -383,6 +396,6 @@ stateDiagram-v2
     CANCELLED --> [*]
 ```
 
-Toàn bộ vòng đời ExchangeOffer dùng đúng bốn trạng thái hiện có; UC-21 phụ trách tạo/hủy/hết hạn, UC-22 phụ trách chấp nhận/từ chối và từ chối cạnh tranh. Các sự kiện của UC còn lại được tham chiếu sang đặc tả liên quan; trạng thái cuối không có đường quay về PENDING.
+Toàn bộ vòng đời ExchangeOffer dùng đúng bốn trạng thái hiện có; UC-21 phụ trách tạo/hủy/hết hạn, UC-22 phụ trách chấp nhận/từ chối và từ chối cạnh tranh. Khi một yêu cầu mua được chấp nhận tại [UC-18](../UC-18-chap-nhan-tu-choi-yeu-cau-mua/dac-ta.md), `acceptPurchaseRequest` của TV6 cũng từ chối các đề nghị `PENDING` có X hoặc Y trùng tin mua và báo từng proposer trong cùng transaction mua. Các trạng thái cuối không có đường quay về PENDING; giao dịch mua cạnh tranh không tạo Transaction EXCHANGE cho đề nghị bị từ chối.
 
 Đối chiếu mã nguồn: `src/features/exchange/validation.ts`, `service.ts`, `components/ExchangeOfferModal.tsx`, `components/ExchangesWorkspace.tsx`, `src/app/api/exchange-offers/**`, `prisma/schema.prisma` và `src/lib/listing-state.ts`. `ExchangeActionRouteHandler` đại diện ba file accept/reject/cancel, không phải một endpoint mới. Chi tiết API và test dùng đúng file đóng góp TV7, không sửa hợp đồng tổng hợp của TV2.
