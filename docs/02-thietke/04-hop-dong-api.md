@@ -1,6 +1,6 @@
 # 04. Hợp đồng API (REST API Contract)
 
-Tài liệu quy định hợp đồng giao tiếp HTTP/REST giữa Frontend và Backend cho toàn bộ 26 Use Case (`UC-01` .. `UC-26`) thuộc 8 phân hệ của hệ thống **Elade**, đối chiếu trực tiếp với toàn bộ 54 Route Handlers trong `src/app/api/**` trên nhánh `main` và tổng hợp đầy đủ từ đóng góp của cả 8 thành viên (TV1 - TV8). Các tệp `_api-tv*.md` trong cùng thư mục được giữ lại làm hồ sơ đóng góp gốc để bảo toàn liên kết truy vết.
+Tài liệu quy định hợp đồng giao tiếp HTTP/REST giữa Frontend và Backend cho toàn bộ 26 Use Case (`UC-01` .. `UC-26`) thuộc 8 phân hệ của hệ thống **Elade**, đối chiếu trực tiếp với toàn bộ 54 Route Handlers trong `src/app/api/**` trên nhánh `main` và tổng hợp đầy đủ từ đóng góp của cả 8 thành viên (TV1 - TV8). Các tệp nháp `_api-tv*.md` đã được gộp xong và lưu trữ tại `docs/_archive-sprint3/api-drafts/` để bảo toàn liên kết truy vết.
 
 ---
 

@@ -164,126 +164,152 @@ export function DiscoveryFilterBar({
     pushPatch({ q: searchInput.trim() || undefined });
   }
 
+  const hasNonBrandFilters = Boolean(
+    appliedFilters.q ||
+      appliedFilters.category ||
+      appliedFilters.city ||
+      appliedFilters.condition ||
+      appliedFilters.minPrice !== undefined ||
+      appliedFilters.maxPrice !== undefined ||
+      appliedFilters.allowExchange,
+  );
+
+  // Khi đã lọc theo tiêu chí khác (ví dụ danh mục Điện thoại), chỉ hiển thị các hãng có tin khớp
+  // (vẫn giữ hãng đang chọn để người dùng không bị mất trạng thái dropdown).
+  const visibleBrands = hasNonBrandFilters
+    ? brands.filter(
+        (b) =>
+          b.activeCount > 0 ||
+          b.slug === appliedFilters.brand ||
+          b.id === appliedFilters.brand,
+      )
+    : brands;
+
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       {/* 1. Khung tìm kiếm & bộ lọc ngang hợp nhất */}
       <div
         id="listings-search-filter-sentinel"
-        className="rounded-2xl border border-[#e7dfd8] bg-white p-3.5 shadow-2xs"
+        className="overflow-hidden rounded-2xl border border-[#e7dfd8] bg-white p-3 shadow-2xs sm:p-3.5"
       >
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Thanh tìm kiếm gộp trực tiếp vào khung lọc */}
-          <form
-            onSubmit={handleInlineSearchSubmit}
-            role="search"
-            className="flex min-w-[240px] flex-1 items-center gap-1.5 rounded-full border border-[#dfd5cc] bg-[#faf7f4] py-1 pl-3.5 pr-1 transition focus-within:border-[#7c4a2d] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#7c4a2d]/15"
-          >
-            <SearchIcon className="h-4 w-4 shrink-0 text-[#8c7a6b]" />
-            <input
-              type="search"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Tìm sản phẩm..."
-              aria-label="Tìm kiếm thiết bị điện tử"
-              className="w-full bg-transparent text-xs text-[#222222] placeholder:text-[#8c7a6b] focus:outline-none sm:text-sm"
-            />
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          {/* Hàng 1 trên mobile: Thanh tìm kiếm + Nút Lọc Nâng Cao */}
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:min-w-[220px]">
+            <form
+              onSubmit={handleInlineSearchSubmit}
+              role="search"
+              className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full border border-[#dfd5cc] bg-[#faf7f4] py-1 pl-3 pr-1 transition focus-within:border-[#7c4a2d] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#7c4a2d]/15 sm:pl-3.5"
+            >
+              <SearchIcon className="h-4 w-4 shrink-0 text-[#8c7a6b]" />
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Tìm sản phẩm..."
+                aria-label="Tìm kiếm thiết bị điện tử"
+                className="min-w-0 w-full bg-transparent text-xs text-[#222222] placeholder:text-[#8c7a6b] focus:outline-none sm:text-sm"
+              />
+              <button
+                type="submit"
+                aria-label="Tìm kiếm"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#7c4a2d] text-white transition hover:bg-[#633922]"
+              >
+                <SearchIcon className="h-3.5 w-3.5" />
+              </button>
+            </form>
+
+            {/* Nút Lọc Nâng Cao */}
             <button
-              type="submit"
-              aria-label="Tìm kiếm"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#7c4a2d] text-white transition hover:bg-[#633922]"
+              type="button"
+              onClick={openFilterModal}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-bold transition sm:px-3.5 ${
+                activeFilterCount > 0
+                  ? "border-[#7c4a2d] bg-[#f5ece4] text-[#7c4a2d]"
+                  : "border-[#dfd5cc] bg-white text-[#3e2723] hover:border-[#7c4a2d] hover:text-[#7c4a2d]"
+              }`}
             >
-              <SearchIcon className="h-3.5 w-3.5" />
+              <FilterSlidersIcon className="h-3.5 w-3.5" />
+              <span>Lọc</span>
+              {activeFilterCount > 0 && (
+                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#7c4a2d] px-1 text-[10px] font-bold text-white">
+                  {activeFilterCount}
+                </span>
+              )}
             </button>
-          </form>
+          </div>
 
-          {/* Nút Lọc Nâng Cao */}
-          <button
-            type="button"
-            onClick={openFilterModal}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition ${
-              activeFilterCount > 0
-                ? "border-[#7c4a2d] bg-[#f5ece4] text-[#7c4a2d]"
-                : "border-[#dfd5cc] bg-white text-[#3e2723] hover:border-[#7c4a2d] hover:text-[#7c4a2d]"
-            }`}
-          >
-            <FilterSlidersIcon className="h-3.5 w-3.5" />
-            <span>Lọc</span>
-            {activeFilterCount > 0 && (
-              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#7c4a2d] px-1 text-[10px] font-bold text-white">
-                {activeFilterCount}
-              </span>
-            )}
-          </button>
+          {/* Hàng 2 trên mobile: Lưới 2 cột gọn gàng, tự chuyển flex ngang trên sm+ */}
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+            {/* Dropdown nhanh Khu vực */}
+            <div className="relative flex min-w-0 items-center">
+              <LocationPinIcon className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 shrink-0 text-[#7c4a2d] sm:left-3" />
+              <select
+                aria-label="Lọc theo khu vực"
+                value={appliedFilters.city ?? ""}
+                onChange={(e) => pushPatch({ city: e.target.value || undefined })}
+                className="w-full min-w-0 truncate rounded-full border border-[#dfd5cc] bg-[#faf7f4] py-2 pl-7 pr-2.5 text-xs font-semibold text-[#3e2723] focus:border-[#7c4a2d] focus:outline-none sm:w-auto sm:pl-8 sm:pr-3"
+              >
+                <option value="">Toàn quốc</option>
+                {VIETNAM_CITIES.map((city) => (
+                  <option key={city} value={city}>
+                    {city}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          {/* Dropdown nhanh Khu vực */}
-          <div className="relative inline-flex items-center">
-            <LocationPinIcon className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#7c4a2d]" />
+            {/* Dropdown nhanh Thương hiệu (số lượng cập nhật theo bộ lọc hiện tại) */}
             <select
-              aria-label="Lọc theo khu vực"
-              value={appliedFilters.city ?? ""}
-              onChange={(e) => pushPatch({ city: e.target.value || undefined })}
-              className="rounded-full border border-[#dfd5cc] bg-[#faf7f4] py-2 pl-8 pr-3 text-xs font-semibold text-[#3e2723] focus:border-[#7c4a2d] focus:outline-none"
+              aria-label="Lọc theo thương hiệu"
+              value={appliedFilters.brand ?? ""}
+              onChange={(e) => pushPatch({ brand: e.target.value || undefined })}
+              className="w-full min-w-0 truncate rounded-full border border-[#dfd5cc] bg-[#faf7f4] px-2.5 py-2 text-xs font-semibold text-[#3e2723] focus:border-[#7c4a2d] focus:outline-none sm:w-auto sm:px-3"
             >
-              <option value="">Toàn quốc</option>
-              {VIETNAM_CITIES.map((city) => (
-                <option key={city} value={city}>
-                  {city}
+              <option value="">Tất cả hãng</option>
+              {visibleBrands.map((brand) => (
+                <option key={brand.id} value={brand.slug}>
+                  {brand.name} ({brand.activeCount})
                 </option>
               ))}
             </select>
+
+            {/* Dropdown nhanh Tình trạng */}
+            <select
+              aria-label="Lọc theo tình trạng"
+              value={appliedFilters.condition ?? ""}
+              onChange={(e) =>
+                pushPatch({
+                  condition: (e.target.value || undefined) as Condition | undefined,
+                })
+              }
+              className="w-full min-w-0 truncate rounded-full border border-[#dfd5cc] bg-[#faf7f4] px-2.5 py-2 text-xs font-semibold text-[#3e2723] focus:border-[#7c4a2d] focus:outline-none sm:w-auto sm:px-3"
+            >
+              <option value="">Tình trạng</option>
+              {CONDITION_VALUES.map((cond) => (
+                <option key={cond} value={cond}>
+                  {CONDITION_LABEL_VI[cond]}
+                </option>
+              ))}
+            </select>
+
+            {/* Pill bật/tắt nhanh Nhận trao đổi */}
+            <button
+              type="button"
+              onClick={() =>
+                pushPatch({
+                  allowExchange: appliedFilters.allowExchange ? undefined : true,
+                })
+              }
+              className={`inline-flex w-full min-w-0 items-center justify-center gap-1.5 rounded-full border px-3 py-2 text-xs font-bold transition sm:w-auto sm:px-3.5 ${
+                appliedFilters.allowExchange
+                  ? "border-violet-600 bg-violet-600 text-white"
+                  : "border-[#dfd5cc] bg-white text-[#57493f] hover:border-violet-400 hover:text-violet-700"
+              }`}
+            >
+              <ExchangeSwapIcon className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Nhận trao đổi</span>
+            </button>
           </div>
-
-          {/* Dropdown nhanh Thương hiệu */}
-          <select
-            aria-label="Lọc theo thương hiệu"
-            value={appliedFilters.brand ?? ""}
-            onChange={(e) => pushPatch({ brand: e.target.value || undefined })}
-            className="rounded-full border border-[#dfd5cc] bg-[#faf7f4] px-3 py-2 text-xs font-semibold text-[#3e2723] focus:border-[#7c4a2d] focus:outline-none"
-          >
-            <option value="">Tất cả hãng</option>
-            {brands.map((brand) => (
-              <option key={brand.id} value={brand.slug}>
-                {brand.name} ({brand.activeCount})
-              </option>
-            ))}
-          </select>
-
-          {/* Dropdown nhanh Tình trạng */}
-          <select
-            aria-label="Lọc theo tình trạng"
-            value={appliedFilters.condition ?? ""}
-            onChange={(e) =>
-              pushPatch({
-                condition: (e.target.value || undefined) as Condition | undefined,
-              })
-            }
-            className="rounded-full border border-[#dfd5cc] bg-[#faf7f4] px-3 py-2 text-xs font-semibold text-[#3e2723] focus:border-[#7c4a2d] focus:outline-none"
-          >
-            <option value="">Tình trạng</option>
-            {CONDITION_VALUES.map((cond) => (
-              <option key={cond} value={cond}>
-                {CONDITION_LABEL_VI[cond]}
-              </option>
-            ))}
-          </select>
-
-          {/* Pill bật/tắt nhanh Nhận trao đổi */}
-          <button
-            type="button"
-            onClick={() =>
-              pushPatch({
-                allowExchange: appliedFilters.allowExchange ? undefined : true,
-              })
-            }
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition ${
-              appliedFilters.allowExchange
-                ? "border-violet-600 bg-violet-600 text-white"
-                : "border-[#dfd5cc] bg-white text-[#57493f] hover:border-violet-400 hover:text-violet-700"
-            }`}
-          >
-            <ExchangeSwapIcon className="h-3.5 w-3.5" />
-            <span>Nhận trao đổi</span>
-          </button>
         </div>
 
         {/* Hàng biểu tượng danh mục tối giản */}
@@ -335,9 +361,9 @@ export function DiscoveryFilterBar({
       </div>
 
       {/* 2. Feed Toolbar: Số kết quả + Sắp xếp + Chuyển dạng Lưới/Danh sách */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e7dfd8] bg-white px-4 py-2.5">
-        <div className="flex items-center gap-4 text-xs sm:text-sm">
-          <span className="font-semibold text-[#57493f]">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#e7dfd8] bg-white px-3 py-2.5 sm:px-4">
+        <div className="flex min-w-0 items-center gap-4 text-xs sm:text-sm">
+          <span className="truncate font-semibold text-[#57493f]">
             Tìm thấy{" "}
             <strong className="font-extrabold text-[#222222]">
               {totalResults}
@@ -355,12 +381,12 @@ export function DiscoveryFilterBar({
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
           <select
             aria-label="Sắp xếp tin đăng"
             value={appliedFilters.sort}
             onChange={(e) => pushPatch({ sort: e.target.value as SortOption })}
-            className="rounded-xl border border-[#dfd5cc] bg-[#faf7f4] px-3 py-1.5 text-xs font-semibold text-[#3e2723] focus:border-[#7c4a2d] focus:outline-none"
+            className="min-w-0 flex-1 rounded-xl border border-[#dfd5cc] bg-[#faf7f4] px-2.5 py-1.5 text-xs font-semibold text-[#3e2723] focus:border-[#7c4a2d] focus:outline-none sm:flex-initial sm:px-3"
           >
             <option value="newest">Tin mới nhất</option>
             <option value="price_asc">Giá thấp đến cao</option>
@@ -368,7 +394,7 @@ export function DiscoveryFilterBar({
           </select>
 
           <div
-            className="inline-flex rounded-xl border border-[#dfd5cc] bg-[#faf7f4] p-0.5"
+            className="inline-flex shrink-0 rounded-xl border border-[#dfd5cc] bg-[#faf7f4] p-0.5"
             role="group"
             aria-label="Chế độ hiển thị"
           >
@@ -376,26 +402,26 @@ export function DiscoveryFilterBar({
               type="button"
               onClick={() => pushPatch({ view: "grid" })}
               title="Dạng lưới"
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition sm:px-2.5 ${
                 currentView === "grid"
                   ? "bg-white text-[#7c4a2d] shadow-2xs"
                   : "text-[#8c7a6b] hover:text-[#3e2723]"
               }`}
             >
-              <GridViewIcon className="h-3.5 w-3.5" />
+              <GridViewIcon className="h-3.5 w-3.5 shrink-0" />
               <span>Lưới</span>
             </button>
             <button
               type="button"
               onClick={() => pushPatch({ view: "list" })}
               title="Dạng danh sách"
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition sm:px-2.5 ${
                 currentView === "list"
                   ? "bg-white text-[#7c4a2d] shadow-2xs"
                   : "text-[#8c7a6b] hover:text-[#3e2723]"
               }`}
             >
-              <ListViewIcon className="h-3.5 w-3.5" />
+              <ListViewIcon className="h-3.5 w-3.5 shrink-0" />
               <span>Danh sách</span>
             </button>
           </div>
@@ -558,7 +584,7 @@ export function DiscoveryFilterBar({
                 value={draftMinPrice}
                 onChange={(e) => setDraftMinPrice(e.target.value)}
                 placeholder="Giá tối thiểu"
-                className="rounded-xl border border-[#dfd5cc] px-3 py-2 text-sm text-[#222222] focus:border-[#7c4a2d] focus:outline-none"
+                className="min-w-0 w-full rounded-xl border border-[#dfd5cc] px-3 py-2 text-sm text-[#222222] focus:border-[#7c4a2d] focus:outline-none"
               />
               <input
                 type="number"
@@ -567,7 +593,7 @@ export function DiscoveryFilterBar({
                 value={draftMaxPrice}
                 onChange={(e) => setDraftMaxPrice(e.target.value)}
                 placeholder="Giá tối đa"
-                className="rounded-xl border border-[#dfd5cc] px-3 py-2 text-sm text-[#222222] focus:border-[#7c4a2d] focus:outline-none"
+                className="min-w-0 w-full rounded-xl border border-[#dfd5cc] px-3 py-2 text-sm text-[#222222] focus:border-[#7c4a2d] focus:outline-none"
               />
             </div>
           </div>
@@ -605,7 +631,7 @@ export function DiscoveryFilterBar({
                 <option value="">Tất cả danh mục</option>
                 {categories.map((cat) => (
                   <option key={cat.id} value={cat.slug}>
-                    {cat.name}
+                    {cat.name} ({cat.activeCount})
                   </option>
                 ))}
               </select>
@@ -620,9 +646,9 @@ export function DiscoveryFilterBar({
                 className="mt-1.5 w-full rounded-xl border border-[#dfd5cc] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#7c4a2d] focus:outline-none"
               >
                 <option value="">Tất cả thương hiệu</option>
-                {brands.map((brand) => (
+                {visibleBrands.map((brand) => (
                   <option key={brand.id} value={brand.slug}>
-                    {brand.name}
+                    {brand.name} ({brand.activeCount})
                   </option>
                 ))}
               </select>

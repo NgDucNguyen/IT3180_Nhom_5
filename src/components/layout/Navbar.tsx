@@ -287,7 +287,7 @@ export function Navbar() {
         }`}
       >
         <Container>
-          <div className="flex h-16 items-center gap-2 sm:gap-2.5">
+          <div className="flex h-16 min-w-0 items-center gap-1.5 sm:gap-2.5">
             {/* Nút mở Drawer danh mục & điều hướng */}
             <button
               type="button"
@@ -330,7 +330,7 @@ export function Navbar() {
                       : "elade-header-search-hidden overflow-hidden"
                   }`}
                 >
-                  <div className="relative flex w-full min-w-[280px] items-center gap-1.5 rounded-full border border-[#dfd5cc] bg-[#f6f4f2] py-1 pl-1.5 pr-1.5 transition-all duration-500 ease-out focus-within:border-[#7c4a2d] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#7c4a2d]/15">
+                  <div className="relative flex w-full min-w-0 items-center gap-1.5 rounded-full border border-[#dfd5cc] bg-[#f6f4f2] py-1 pl-1.5 pr-1.5 transition-all duration-500 ease-out focus-within:border-[#7c4a2d] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#7c4a2d]/15">
                     {/* Tia sáng lướt qua riêng trong lớp clipped */}
                     {showHeaderSearch && (isHomePage || isListingsPage) && (
                       <span
@@ -427,13 +427,13 @@ export function Navbar() {
             <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
               {!isAuthPage && (
                 <>
-                  {/* 1. Tin đã lưu (Trái tim) */}
+                  {/* 1. Tin đã lưu (Trái tim) — ẩn trên màn hình < sm để tránh tràn (đã có trong Drawer & Profile menu) */}
                   {!isAdmin && (
                     <Link
                       href="/saved"
                       title="Tin đã lưu"
                       aria-label={`Tin đã lưu${cartCount > 0 ? ` (${cartCount})` : ""}`}
-                      className={`relative inline-flex h-9 w-9 items-center justify-center rounded-full transition ${
+                      className={`relative hidden h-9 w-9 items-center justify-center rounded-full transition sm:inline-flex ${
                         isHeroOverlay
                           ? isActive("/saved")
                             ? "bg-[#1c1512] text-amber-300 ring-1 ring-amber-300/30"
@@ -461,13 +461,13 @@ export function Navbar() {
                     <NotificationBell userId={user.id} overlay={isHeroOverlay} />
                   )}
 
-                  {/* 3. Liên hệ (Trò chuyện) */}
+                  {/* 3. Liên hệ (Trò chuyện) — ẩn trên màn hình < sm để tránh tràn (đã có trong Drawer & Profile menu) */}
                   {!isAdmin && (
                     <Link
                       href={user ? "/chat" : "/login"}
                       title="Liên hệ / Trò chuyện"
                       aria-label={`Liên hệ${unreadChatCount > 0 ? ` (${unreadChatCount} chưa đọc)` : ""}`}
-                      className={`relative inline-flex h-9 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-bold transition sm:px-3 ${
+                      className={`relative hidden h-9 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-bold transition sm:inline-flex sm:px-3 ${
                         isHeroOverlay
                           ? isActive("/chat")
                             ? "bg-[#1c1512] text-amber-300 ring-1 ring-amber-300/30"
@@ -513,7 +513,7 @@ export function Navbar() {
                   {isAdmin ? (
                     <Link
                       href="/admin"
-                      className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-extrabold shadow-xs transition ${
+                      className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-extrabold shadow-xs transition sm:px-4 ${
                         isHeroOverlay
                           ? "bg-[#1c1512]/90 text-amber-300 ring-1 ring-amber-300/30 hover:bg-[#1c1512]"
                           : "bg-[#3e2723] text-white hover:bg-[#2c1b18]"
@@ -524,7 +524,7 @@ export function Navbar() {
                   ) : (
                     <Link
                       href={user ? "/listings/create" : "/login"}
-                      className={`inline-flex h-9 shrink-0 items-center justify-center rounded-full px-4 text-xs font-extrabold shadow-xs transition ${
+                      className={`inline-flex h-9 shrink-0 items-center justify-center rounded-full px-3 text-xs font-extrabold shadow-xs transition sm:px-4 ${
                         isHeroOverlay
                           ? "bg-[#1c1512]/90 text-amber-300 ring-1 ring-amber-300/30 hover:bg-[#1c1512]"
                           : "bg-[#7c4a2d] text-white hover:bg-[#633922]"

@@ -22,7 +22,7 @@ export default function RootLayout({
       <body className="flex min-h-screen flex-col bg-background text-foreground antialiased">
         <AppSessionProvider>
           <Navbar />
-          <div className="flex-1">{children}</div>
+          <div className="min-w-0 flex-1">{children}</div>
           <Footer />
           <FloatingChatWidget />
           <CompareBar />

@@ -190,7 +190,7 @@ export function ListingCard({
           </div>
         </div>
 
-        <div className="flex flex-1 flex-col justify-between p-4">
+        <div className="flex min-w-0 flex-1 flex-col justify-between p-3.5 sm:p-4">
           <div>
             <div className="flex items-start justify-between gap-3">
               <h3 className="line-clamp-2 text-base font-bold leading-snug text-[#222222] transition-colors group-hover:text-[#7c4a2d]">
@@ -319,7 +319,7 @@ export function ListingCard({
       </div>
 
       {/* Nội dung thẻ gọn gàng, mật độ cao */}
-      <div className="flex flex-1 flex-col justify-between p-3">
+      <div className="flex min-w-0 flex-1 flex-col justify-between p-2.5 sm:p-3">
         <div>
           <h3 className="line-clamp-2 min-h-[2.4rem] text-[13px] font-bold leading-snug text-[#222222] transition-colors group-hover:text-[#7c4a2d]">
             <Link href={`/listings/${listing.id}`} className="focus:outline-none">

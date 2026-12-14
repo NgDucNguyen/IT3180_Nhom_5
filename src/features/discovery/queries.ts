@@ -113,7 +113,147 @@ function mapRowToDiscoveryItem(
   };
 }
 
-export async function getDiscoveryCatalog(): Promise<DiscoveryCatalogSummary> {
+function buildActiveListingWhere(
+  filters: DiscoveryFilterParams,
+  options?: { omitCategory?: boolean; omitBrand?: boolean },
+): Prisma.ListingWhereInput {
+  const andConditions: Prisma.ListingWhereInput[] = [
+    { status: LISTING_STATUS.ACTIVE },
+  ];
+
+  if (!options?.omitCategory && filters.category) {
+    andConditions.push({
+      OR: [
+        { category: { slug: filters.category } },
+        { categoryId: filters.category },
+      ],
+    });
+  }
+
+  if (!options?.omitBrand && filters.brand) {
+    andConditions.push({
+      OR: [{ brand: { slug: filters.brand } }, { brandId: filters.brand }],
+    });
+  }
+
+  if (filters.city) {
+    andConditions.push({
+      OR: [
+        { seller: { city: filters.city } },
+        { seller: { shop: { city: filters.city } } },
+      ],
+    });
+  }
+
+  if (filters.condition) {
+    andConditions.push({ condition: filters.condition });
+  }
+
+  if (filters.minPrice !== undefined) {
+    andConditions.push({ price: { gte: filters.minPrice } });
+  }
+  if (filters.maxPrice !== undefined) {
+    andConditions.push({ price: { lte: filters.maxPrice } });
+  }
+
+  if (filters.allowExchange === true) {
+    andConditions.push({ allowExchange: true });
+  }
+
+  return { AND: andConditions };
+}
+
+function hasFacetFilters(filters?: DiscoveryFilterParams): filters is DiscoveryFilterParams {
+  if (!filters) return false;
+  return Boolean(
+    filters.q ||
+      filters.category ||
+      filters.brand ||
+      filters.city ||
+      filters.condition ||
+      filters.minPrice !== undefined ||
+      filters.maxPrice !== undefined ||
+      filters.allowExchange,
+  );
+}
+
+export async function getDiscoveryCatalog(
+  filters?: DiscoveryFilterParams,
+): Promise<DiscoveryCatalogSummary> {
+  if (!hasFacetFilters(filters)) {
+    const [categories, brands, totalActiveListings, totalExchangeListings] =
+      await Promise.all([
+        prisma.category.findMany({
+          orderBy: { name: "asc" },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            description: true,
+            icon: true,
+            _count: {
+              select: {
+                listings: {
+                  where: { status: LISTING_STATUS.ACTIVE },
+                },
+              },
+            },
+          },
+        }),
+        prisma.brand.findMany({
+          orderBy: { name: "asc" },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            logoUrl: true,
+            _count: {
+              select: {
+                listings: {
+                  where: { status: LISTING_STATUS.ACTIVE },
+                },
+              },
+            },
+          },
+        }),
+        prisma.listing.count({
+          where: { status: LISTING_STATUS.ACTIVE },
+        }),
+        prisma.listing.count({
+          where: {
+            status: LISTING_STATUS.ACTIVE,
+            allowExchange: true,
+          },
+        }),
+      ]);
+
+    return {
+      categories: categories.map((c) => ({
+        id: c.id,
+        name: c.name,
+        slug: c.slug,
+        description: c.description,
+        icon: c.icon,
+        activeCount: c._count.listings,
+      })),
+      brands: brands.map((b) => ({
+        id: b.id,
+        name: b.name,
+        slug: b.slug,
+        logoUrl: b.logoUrl,
+        activeCount: b._count.listings,
+      })),
+      totalActiveListings,
+      totalExchangeListings,
+    };
+  }
+
+  // Đếm động theo bộ lọc đang áp dụng (faceted counts):
+  // - Số lượng từng danh mục áp dụng mọi bộ lọc trừ chính `category`.
+  // - Số lượng từng thương hiệu áp dụng mọi bộ lọc trừ chính `brand`.
+  const whereForCategories = buildActiveListingWhere(filters, { omitCategory: true });
+  const whereForBrands = buildActiveListingWhere(filters, { omitBrand: true });
+
   const [categories, brands, totalActiveListings, totalExchangeListings] =
     await Promise.all([
       prisma.category.findMany({
@@ -124,13 +264,6 @@ export async function getDiscoveryCatalog(): Promise<DiscoveryCatalogSummary> {
           slug: true,
           description: true,
           icon: true,
-          _count: {
-            select: {
-              listings: {
-                where: { status: LISTING_STATUS.ACTIVE },
-              },
-            },
-          },
         },
       }),
       prisma.brand.findMany({
@@ -140,13 +273,6 @@ export async function getDiscoveryCatalog(): Promise<DiscoveryCatalogSummary> {
           name: true,
           slug: true,
           logoUrl: true,
-          _count: {
-            select: {
-              listings: {
-                where: { status: LISTING_STATUS.ACTIVE },
-              },
-            },
-          },
         },
       }),
       prisma.listing.count({
@@ -160,6 +286,85 @@ export async function getDiscoveryCatalog(): Promise<DiscoveryCatalogSummary> {
       }),
     ]);
 
+  const categoryCountMap = new Map<string, number>();
+  const brandCountMap = new Map<string, number>();
+
+  if (filters.q) {
+    const keyword = filters.q;
+    const facetSelect = {
+      title: true,
+      description: true,
+      exchangePreference: true,
+      categoryId: true,
+      brandId: true,
+      category: { select: { name: true } },
+      brand: { select: { name: true } },
+      seller: { select: { city: true } },
+    } satisfies Prisma.ListingSelect;
+
+    const [catCandidates, brandCandidates] = await Promise.all([
+      prisma.listing.findMany({ where: whereForCategories, select: facetSelect }),
+      prisma.listing.findMany({ where: whereForBrands, select: facetSelect }),
+    ]);
+
+    for (const row of catCandidates) {
+      const searchable = [
+        row.title,
+        row.description,
+        row.exchangePreference ?? "",
+        row.brand?.name ?? "",
+        row.category.name,
+        row.seller.city ?? "",
+      ].join(" ");
+      if (matchesVietnameseKeyword(searchable, keyword)) {
+        categoryCountMap.set(
+          row.categoryId,
+          (categoryCountMap.get(row.categoryId) ?? 0) + 1,
+        );
+      }
+    }
+
+    for (const row of brandCandidates) {
+      if (!row.brandId) continue;
+      const searchable = [
+        row.title,
+        row.description,
+        row.exchangePreference ?? "",
+        row.brand?.name ?? "",
+        row.category.name,
+        row.seller.city ?? "",
+      ].join(" ");
+      if (matchesVietnameseKeyword(searchable, keyword)) {
+        brandCountMap.set(
+          row.brandId,
+          (brandCountMap.get(row.brandId) ?? 0) + 1,
+        );
+      }
+    }
+  } else {
+    const [catGroups, brandGroups] = await Promise.all([
+      prisma.listing.groupBy({
+        by: ["categoryId"],
+        where: whereForCategories,
+        _count: { _all: true },
+      }),
+      prisma.listing.groupBy({
+        by: ["brandId"],
+        where: whereForBrands,
+        _count: { _all: true },
+      }),
+    ]);
+
+    for (const group of catGroups) {
+      categoryCountMap.set(group.categoryId, group._count._all);
+    }
+    for (const group of brandGroups) {
+      if (group.brandId) {
+        brandCountMap.set(group.brandId, group._count._all);
+      }
+    }
+  }
+
   return {
     categories: categories.map((c) => ({
       id: c.id,
@@ -167,14 +372,14 @@ export async function getDiscoveryCatalog(): Promise<DiscoveryCatalogSummary> {
       slug: c.slug,
       description: c.description,
       icon: c.icon,
-      activeCount: c._count.listings,
+      activeCount: categoryCountMap.get(c.id) ?? 0,
     })),
     brands: brands.map((b) => ({
       id: b.id,
       name: b.name,
       slug: b.slug,
       logoUrl: b.logoUrl,
-      activeCount: b._count.listings,
+      activeCount: brandCountMap.get(b.id) ?? 0,
     })),
     totalActiveListings,
     totalExchangeListings,
@@ -235,50 +440,7 @@ export async function searchActiveListings(
           rawParams as Record<string, string | string[] | undefined>,
         );
 
-  const andConditions: Prisma.ListingWhereInput[] = [
-    { status: LISTING_STATUS.ACTIVE },
-  ];
-
-  if (filters.category) {
-    andConditions.push({
-      OR: [
-        { category: { slug: filters.category } },
-        { categoryId: filters.category },
-      ],
-    });
-  }
-
-  if (filters.brand) {
-    andConditions.push({
-      OR: [{ brand: { slug: filters.brand } }, { brandId: filters.brand }],
-    });
-  }
-
-  if (filters.city) {
-    andConditions.push({
-      OR: [
-        { seller: { city: filters.city } },
-        { seller: { shop: { city: filters.city } } },
-      ],
-    });
-  }
-
-  if (filters.condition) {
-    andConditions.push({ condition: filters.condition });
-  }
-
-  if (filters.minPrice !== undefined) {
-    andConditions.push({ price: { gte: filters.minPrice } });
-  }
-  if (filters.maxPrice !== undefined) {
-    andConditions.push({ price: { lte: filters.maxPrice } });
-  }
-
-  if (filters.allowExchange === true) {
-    andConditions.push({ allowExchange: true });
-  }
-
-  const where: Prisma.ListingWhereInput = { AND: andConditions };
+  const where = buildActiveListingWhere(filters);
 
   const orderBy: Prisma.ListingOrderByWithRelationInput =
     filters.sort === "price_asc"

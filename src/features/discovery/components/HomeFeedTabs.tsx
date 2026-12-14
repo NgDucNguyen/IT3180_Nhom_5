@@ -32,7 +32,7 @@ export function HomeFeedTabs({
   return (
     <section className="rounded-3xl border border-[#e7dfd8] bg-white p-4 shadow-2xs sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#efeae6] pb-3">
-        <div className="flex items-center gap-5" role="tablist">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-5" role="tablist">
           <button
             type="button"
             role="tab"

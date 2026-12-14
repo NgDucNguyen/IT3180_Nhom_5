@@ -365,4 +365,31 @@ describe("Sprint 3 — So sánh cấu hình specsJson, NotificationBell & Lightb
     expect(res.items.length).toBeGreaterThan(0);
     expect(res.total).toBeGreaterThan(0);
   });
+
+  it("getDiscoveryCatalog cập nhật số lượng động (faceted counts) theo bộ lọc danh mục và thương hiệu", async () => {
+    const filters = normalizeDiscoverySearchParams({
+      category: "dien-thoai",
+      brand: "apple",
+    });
+    const [globalCatalog, filteredCatalog, searchResult] = await Promise.all([
+      getDiscoveryCatalog(),
+      getDiscoveryCatalog(filters),
+      searchActiveListings(filters),
+    ]);
+
+    const appleGlobal = globalCatalog.brands.find((b) => b.slug === "apple");
+    const appleFiltered = filteredCatalog.brands.find((b) => b.slug === "apple");
+    const phoneFiltered = filteredCatalog.categories.find(
+      (c) => c.slug === "dien-thoai",
+    );
+
+    expect(appleGlobal).toBeDefined();
+    expect(appleFiltered).toBeDefined();
+    expect(phoneFiltered).toBeDefined();
+    expect(appleFiltered!.activeCount).toBe(searchResult.total);
+    expect(phoneFiltered!.activeCount).toBe(searchResult.total);
+    expect(appleFiltered!.activeCount).toBeLessThanOrEqual(
+      appleGlobal!.activeCount,
+    );
+  });
 });

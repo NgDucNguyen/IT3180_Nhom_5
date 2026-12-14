@@ -87,14 +87,14 @@ npm run db:reset       # xóa DB + tạo lại + seed
 
 | TV | Mũ 1 (CNPM) | Mũ 2 (Module code) | **Vùng được sửa (write)** |
 |---|---|---|---|
-| **TV1** | PM / Scrum Master | Auth & Hồ sơ | `src/features/auth/**`, `src/app/api/auth/**`, `src/app/(auth)/**`, `src/app/profile/**`, `src/lib/auth.ts`, `docs/srs/module-tv1-auth.md`, `docs/product-vision.md`, `docs/agile/**`, `docs/presentation-outline.md`, `docs/specs/001-auth/**`, `tests/auth.test.ts` |
-| **TV2** | System / DB Architect | Base Setup & Danh mục | `prisma/**`, `src/lib/prisma.ts`, `src/lib/constants.ts`, `src/lib/api-response.ts`, `src/lib/listing-state.ts`, `src/lib/notifications.ts`, `src/lib/audit-log.ts`, `src/features/catalog/**`, `src/app/api/categories/**`, `src/app/api/brands/**`, `docs/diagrams/**`, `docs/design-patterns.md`, `docs/deployment-guide.md`, `docs/srs/module-tv2-catalog.md`, `docs/specs/002-catalog/**`, `tests/listing-state.test.ts`, `tests/api-catalog.test.ts`, `AGENTS.md`, `README.md`, `.env.example`, `.gitignore`, `public/uploads/listings/.gitkeep` |
-| **TV3** | BA Lead | Đăng tin & Quản lý tin bán | `src/features/listing/**`, `src/app/api/listings/**`, `src/app/listings/create/**`, `src/app/seller/listings/**`, `src/app/my-listings/**`, `public/uploads/listings/**`, `docs/srs/README.md`, `docs/srs/overview.md`, `docs/srs/module-tv3-listing.md`, `docs/specs/003-listing/**`, `tests/listing.test.ts` |
-| **TV4** | UI/UX Lead | Khám phá, Tin đã lưu, Hồ sơ công khai, Chat & Đánh giá | `src/features/discovery/**`, `src/features/cart/**`, `src/features/chat/**`, `src/features/review/**`, `src/features/shop/**`, `src/components/layout/**`, `src/components/ui/**`, `src/app/page.tsx`, `src/app/listings/page.tsx`, `src/app/listings/loading.tsx`, `src/app/listings/error.tsx`, `src/app/listings/[id]/**`, `src/app/compare/**`, `src/app/saved/**`, `src/app/cart/**`, `src/app/chat/**`, `src/app/users/**`, `src/app/shops/**`, `src/app/seller/shop/**`, `src/app/seller/upgrade/**`, `src/app/api/cart/**`, `src/app/api/conversations/**`, `src/app/api/reviews/**`, `src/app/api/shop/**`, `src/app/api/shops/**`, `src/app/layout.tsx`, `src/app/globals.css`, `src/app/icon.svg`, `public/images/elade-*.svg`, `docs/srs/module-tv4-discovery.md`, `docs/ui/**`, `docs/screenshots/**`, `docs/specs/004-discovery/**`, `tests/discovery.test.ts`, `tests/cart.test.ts`, `tests/chat.test.ts`, `tests/review.test.ts`, `tests/shop.test.ts` |
-| **TV5** | Workflow Analyst (Mua) | Yêu cầu mua & Thông báo | `src/features/purchase/**`, `src/features/notification/**`, `src/app/api/purchase-requests/route.ts`, `src/app/api/purchase-requests/[id]/cancel/**`, `src/app/api/notifications/**`, `src/app/buyer/requests/**`, `src/app/my-requests/**`, `docs/srs/module-tv5-purchase.md`, `docs/specs/005-purchase/**`, `tests/purchase.test.ts`, `tests/notification.test.ts` |
-| **TV6** | Workflow Analyst (Giao dịch) | Xử lý đơn mua & Lịch sử giao dịch | `src/features/transaction/**`, `src/app/api/transactions/**`, `src/app/transactions/**`, `src/app/my-transactions/**`, `src/app/api/purchase-requests/[id]/accept/**`, `src/app/api/purchase-requests/[id]/reject/**`, `docs/srs/module-tv6-transaction.md`, `docs/diagrams/activity-diagram.md`, `docs/demo-script.md`, `docs/specs/006-transaction/**`, `tests/transaction.test.ts` |
-| **TV7** | BA/Designer (Trao đổi) | Đề nghị Trao đổi | `src/features/exchange/**`, `src/app/api/exchange-offers/**`, `src/app/exchanges/**`, `src/app/exchange/**`, `docs/srs/module-tv7-exchange.md`, `docs/diagrams/sequence-diagram.md`, `docs/specs/007-exchange/**`, `tests/exchange.test.ts` |
-| **TV8** | QA / Test Lead | Báo cáo vi phạm & Admin | `src/features/report/**`, `src/features/admin/**`, `src/app/api/reports/**`, `src/app/api/admin/**`, `src/app/admin/**`, `tests/README.md`, `tests/report-admin.test.ts`, `tests/three-actors.test.ts`, `tests/e2e-sprint3.mjs`, `docs/srs/module-tv8-admin-report.md`, `docs/testing/**`, `docs/specs/008-admin-report/**` |
+| **TV1** | PM / Scrum Master | Auth & Hồ sơ | `src/features/auth/**`, `src/app/api/auth/**`, `src/app/(auth)/**`, `src/app/profile/**`, `src/lib/auth.ts`, `docs/00-quan-ly/product-vision.md`, `docs/00-quan-ly/agile/**`, `docs/00-quan-ly/presentation-outline.md`, `docs/01-phantich/use-cases/UC-01..04/**`, `docs/03-kiemthu/use-cases/UC-01..04/**`, `docs/_archive-sprint3/srs/module-tv1-auth.md`, `docs/_archive-sprint3/specs/001-auth/**`, `tests/auth.test.ts` |
+| **TV2** | System / DB Architect | Base Setup & Danh mục | `prisma/**`, `src/lib/prisma.ts`, `src/lib/constants.ts`, `src/lib/api-response.ts`, `src/lib/listing-state.ts`, `src/lib/notifications.ts`, `src/lib/audit-log.ts`, `src/features/catalog/**`, `src/app/api/categories/**`, `src/app/api/brands/**`, `docs/00-quan-ly/deployment-guide.md`, `docs/01-phantich/use-cases/UC-05..06/**`, `docs/02-thietke/01..04-*.md`, `docs/02-thietke/design-patterns.md`, `docs/03-kiemthu/use-cases/UC-05..06/**`, `docs/_archive-sprint3/diagrams/**`, `docs/_archive-sprint3/srs/module-tv2-catalog.md`, `docs/_archive-sprint3/specs/002-catalog/**`, `tests/listing-state.test.ts`, `tests/api-catalog.test.ts`, `AGENTS.md`, `README.md`, `.env.example`, `.gitignore`, `public/uploads/listings/.gitkeep` |
+| **TV3** | BA Lead | Đăng tin & Quản lý tin bán | `src/features/listing/**`, `src/app/api/listings/**`, `src/app/listings/create/**`, `src/app/seller/listings/**`, `src/app/my-listings/**`, `public/uploads/listings/**`, `docs/01-phantich/use-cases/UC-07..09/**`, `docs/03-kiemthu/use-cases/UC-07..09/**`, `docs/_archive-sprint3/srs/README.md`, `docs/_archive-sprint3/srs/overview.md`, `docs/_archive-sprint3/srs/module-tv3-listing.md`, `docs/_archive-sprint3/specs/003-listing/**`, `tests/listing.test.ts` |
+| **TV4** | UI/UX Lead | Khám phá, Tin đã lưu, Hồ sơ công khai, Chat & Đánh giá | `src/features/discovery/**`, `src/features/cart/**`, `src/features/chat/**`, `src/features/review/**`, `src/features/shop/**`, `src/components/layout/**`, `src/components/ui/**`, `src/app/page.tsx`, `src/app/listings/page.tsx`, `src/app/listings/loading.tsx`, `src/app/listings/error.tsx`, `src/app/listings/[id]/**`, `src/app/compare/**`, `src/app/saved/**`, `src/app/cart/**`, `src/app/chat/**`, `src/app/users/**`, `src/app/shops/**`, `src/app/seller/shop/**`, `src/app/seller/upgrade/**`, `src/app/api/cart/**`, `src/app/api/conversations/**`, `src/app/api/reviews/**`, `src/app/api/shop/**`, `src/app/api/shops/**`, `src/app/layout.tsx`, `src/app/globals.css`, `src/app/icon.svg`, `public/images/elade-*.svg`, `docs/01-phantich/use-cases/UC-10..14/**`, `docs/02-thietke/05-thiet-ke-giao-dien.md`, `docs/03-kiemthu/use-cases/UC-10..14/**`, `docs/screenshots/**`, `docs/_archive-sprint3/srs/module-tv4-discovery.md`, `docs/_archive-sprint3/ui/**`, `docs/_archive-sprint3/specs/004-discovery/**`, `tests/discovery.test.ts`, `tests/cart.test.ts`, `tests/chat.test.ts`, `tests/review.test.ts`, `tests/shop.test.ts` |
+| **TV5** | Workflow Analyst (Mua) | Yêu cầu mua & Thông báo | `src/features/purchase/**`, `src/features/notification/**`, `src/app/api/purchase-requests/route.ts`, `src/app/api/purchase-requests/[id]/cancel/**`, `src/app/api/notifications/**`, `src/app/buyer/requests/**`, `src/app/my-requests/**`, `docs/01-phantich/use-cases/UC-15..17/**`, `docs/03-kiemthu/use-cases/UC-15..17/**`, `docs/_archive-sprint3/srs/module-tv5-purchase.md`, `docs/_archive-sprint3/specs/005-purchase/**`, `tests/purchase.test.ts`, `tests/notification.test.ts` |
+| **TV6** | Workflow Analyst (Giao dịch) | Xử lý đơn mua & Lịch sử giao dịch | `src/features/transaction/**`, `src/app/api/transactions/**`, `src/app/transactions/**`, `src/app/my-transactions/**`, `src/app/api/purchase-requests/[id]/accept/**`, `src/app/api/purchase-requests/[id]/reject/**`, `docs/00-quan-ly/demo-script.md`, `docs/01-phantich/use-cases/UC-18..20/**`, `docs/03-kiemthu/use-cases/UC-18..20/**`, `docs/_archive-sprint3/srs/module-tv6-transaction.md`, `docs/_archive-sprint3/diagrams/activity-diagram.md`, `docs/_archive-sprint3/specs/006-transaction/**`, `tests/transaction.test.ts` |
+| **TV7** | BA/Designer (Trao đổi) | Đề nghị Trao đổi | `src/features/exchange/**`, `src/app/api/exchange-offers/**`, `src/app/exchanges/**`, `src/app/exchange/**`, `docs/01-phantich/use-cases/UC-21..22/**`, `docs/03-kiemthu/use-cases/UC-21..22/**`, `docs/_archive-sprint3/srs/module-tv7-exchange.md`, `docs/_archive-sprint3/diagrams/sequence-diagram.md`, `docs/_archive-sprint3/specs/007-exchange/**`, `tests/exchange.test.ts` |
+| **TV8** | QA / Test Lead | Báo cáo vi phạm & Admin | `src/features/report/**`, `src/features/admin/**`, `src/app/api/reports/**`, `src/app/api/admin/**`, `src/app/admin/**`, `tests/README.md`, `tests/report-admin.test.ts`, `tests/three-actors.test.ts`, `tests/e2e-sprint3.mjs`, `docs/01-phantich/use-cases/UC-23..26/**`, `docs/03-kiemthu/00-ke-hoach-kiem-thu.md`, `docs/03-kiemthu/use-cases/UC-23..26/**`, `docs/_archive-sprint3/srs/module-tv8-admin-report.md`, `docs/_archive-sprint3/testing/**`, `docs/_archive-sprint3/specs/008-admin-report/**` |
 
 **Được ĐỌC (read-only) tất cả các vùng còn lại.** Muốn dùng hàm của người khác -> import, không copy-paste và không sửa.
 
@@ -113,7 +113,7 @@ npm run db:reset       # xóa DB + tạo lại + seed
 | `src/app/layout.tsx`, `globals.css` | **TV4** | Không sửa |
 | `src/app/page.tsx` | **TV4** | Không sửa |
 | `src/components/ui/**` | **TV4** | Không sửa, chỉ import (kể cả `Icons.tsx`) |
-| `docs/srs/module-tvX-*.md` | **TV1-TV8** | Mỗi TV chỉ sửa file SRS của module mình; `README.md` và `overview.md` do TV3 chủ trì |
+| `docs/_archive-sprint3/srs/module-tvX-*.md` | **TV1-TV8** | Mỗi TV chỉ sửa file SRS của module mình; `README.md` và `overview.md` do TV3 chủ trì |
 | `tests/<module>.test.ts` | Người tạo file | Không sửa test của người khác |
 
 ---
@@ -290,18 +290,28 @@ src/
 └─ lib/                    # TV2: prisma, constants, api-response, listing-state, notifications, audit-log | TV1: auth
 
 docs/
-├─ agile/                  # TV1: product-backlog.md, sprint-backlogs.md
-├─ diagrams/               # TV2, TV6, TV7: architecture, erd, class, sequence, activity, deployment
-├─ srs/                    # TV1-TV8: README.md, overview.md, module-tv1..tv8.md
-├─ ui/                     # TV4: wireframes-and-screens.md
-├─ testing/                # TV8: test-plan, test-execution-report, regression-checklist, bug-report, evidence, ui-*.md, whitebox-blackbox-*.md
+├─ README.md               # Mục lục điều hướng tài liệu Elade
+├─ 00-quan-ly/             # Quản lý dự án & bàn giao
+│  ├─ agile/               # TV1: product-backlog.md, sprint-backlogs.md
+│  ├─ product-vision.md    # TV1
+│  ├─ presentation-outline.md # TV1
+│  ├─ demo-script.md       # TV6
+│  └─ deployment-guide.md  # TV2
+├─ 01-phantich/            # Giai đoạn 1: Phân tích & Mô hình hóa yêu cầu
+│  └─ use-cases/           # TV1-TV8: đặc tả UC-01..UC-26 (dac-ta.md)
+├─ 02-thietke/             # Giai đoạn 2: Thiết kế kiến trúc, CSDL, API & UI
+│  ├─ 01-kien-truc-he-thong.md      # TV2
+│  ├─ 02-thiet-ke-csdl.md           # TV2
+│  ├─ 03-thiet-ke-lop-va-nghiep-vu.md # TV2
+│  ├─ 04-hop-dong-api.md            # TV2 (tổng hợp API TV1-TV8)
+│  ├─ 05-thiet-ke-giao-dien.md      # TV4
+│  └─ design-patterns.md            # TV2
+├─ 03-kiemthu/             # Giai đoạn 3: Kế hoạch & Kết quả kiểm thử
+│  ├─ 00-ke-hoach-kiem-thu.md       # TV8
+│  └─ use-cases/                    # TV1-TV8: test-cases.md & evidence/
 ├─ screenshots/            # Ảnh chụp màn hình giao diện Elade mới
-├─ specs/                  # Hồ sơ đặc tả Spec-Kit đã gộp từ gốc repo
-├─ product-vision.md       # TV1
-├─ presentation-outline.md # TV1
-├─ demo-script.md          # TV6
-├─ design-patterns.md      # TV2
-└─ deployment-guide.md     # TV2
+├─ _internal/              # Quy chuẩn nội bộ (DOCS-TEMPLATE.md, TEAM-AI-PROMPTS.md)
+└─ _archive-sprint3/       # Lưu trữ mốc v1 (srs/, specs/, testing/, diagrams/, ui/, api-drafts/)
 ```
 
 **Đặt tên:**

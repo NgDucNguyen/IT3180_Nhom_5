@@ -4,6 +4,7 @@ import { EmptyState, ListingCard, Pagination } from "@/components/ui";
 import { SearchIcon } from "@/components/ui/Icons";
 import {
   getDiscoveryCatalog,
+  normalizeDiscoverySearchParams,
   searchActiveListings,
   serializeDiscoverySearchParams,
 } from "@/features/discovery";
@@ -23,9 +24,10 @@ export default async function ListingsPage({
   searchParams,
 }: ListingsPageProps) {
   const resolvedParams = await searchParams;
+  const normalizedFilters = normalizeDiscoverySearchParams(resolvedParams);
   const [catalog, result] = await Promise.all([
-    getDiscoveryCatalog(),
-    searchActiveListings(resolvedParams),
+    getDiscoveryCatalog(normalizedFilters),
+    searchActiveListings(normalizedFilters),
   ]);
 
   const { appliedFilters } = result;
