@@ -16,150 +16,170 @@
 
 ---
 
-## 2. Sơ đồ bảng CSDL quan hệ (ERD)
+## 2. Sơ đồ CSDL quan hệ (ERD mức logic)
 
-### Hình 2.1 — Sơ đồ thực thể liên kết 15 bảng hệ thống Elade (`erDiagram`)
+Để dễ theo dõi và tránh chồng chéo đường nối, lược đồ 15 bảng của hệ thống Elade được tách thành **2 cụm nghiệp vụ** (đồng bộ phong cách tối giản, font `Times New Roman`, có đầy đủ `PK`, `FK`, `UK`, bội số và ràng buộc `{XOR}`):
+
+### Hình 2.1 — Sơ đồ CSDL quan hệ Cụm 1: Thương mại & Giao dịch (8 bảng cốt lõi)
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Times New Roman', 'primaryColor': '#ffffff', 'primaryBorderColor': '#1a1a1a', 'primaryTextColor': '#000000', 'lineColor': '#1a1a1a', 'secondaryColor': '#f2f2f2', 'tertiaryColor': '#ffffff'}}}%%
 erDiagram
-    users ||--o{ listings : "dang ban"
-    categories ||--o{ listings : "phan loai"
-    brands |o--o{ listings : "thuong hieu"
-    listings ||--o{ purchase_requests : "nhan yeu cau mua"
-    users ||--o{ purchase_requests : "gui yeu cau mua"
-    listings ||--o{ exchange_offers : "muc tieu hoac dem doi"
-    users ||--o{ exchange_offers : "de nghi hoac nhan doi"
-    listings ||--o{ transactions : "thiet bi chinh hoac phu"
-    purchase_requests ||--o| transactions : "phat sinh 0..1"
-    exchange_offers ||--o| transactions : "phat sinh 0..1"
-    transactions ||--o{ reviews : "co 0..2 danh gia"
-    users ||--o{ reviews : "viet hoac nhan danh gia"
-    users ||--o{ conversations : "tham gia chat 1-1"
-    conversations ||--o{ messages : "chua tin nhan"
-    listings |o--o{ messages : "dinh kem tu van"
-    listings ||--o{ conversations : "tin khoi tao"
-    users ||--o{ cart_items : "luu tin"
-    listings ||--o{ cart_items : "duoc luu"
-    listings ||--o{ reports : "bi bao cao"
-    users ||--o{ reports : "gui bao cao"
-    users ||--o{ notifications : "nhan thong bao"
-    users ||--o{ admin_audit_logs : "ghi nhat ky"
-    users ||--o| shops : "legacy 0..1"
+    categories ||--o{ listings : "phân loại"
+    brands |o--o{ listings : "thuộc hãng"
+    users ||--o{ listings : "đăng bán"
+    users ||--o{ purchase_requests : "gửi mua"
+    listings ||--o{ purchase_requests : "nhận mua"
+    listings ||--o{ exchange_offers : "đổi 2 thiết bị"
+    purchase_requests |o--o| transactions : "nguồn mua (XOR)"
+    exchange_offers |o--o| transactions : "nguồn đổi (XOR)"
+    users ||--o{ transactions : "tham gia mua/bán"
+    listings ||--o{ transactions : "thiết bị giao dịch"
+    transactions ||--o{ reviews : "được đánh giá (0..2)"
+    users ||--o{ reviews : "viết / nhận đánh giá"
 
     users {
-        string id PK
-        string email UK
-        string passwordHash
-        string fullName
-        string city
-        string role
-        string status
+        string id PK "Khóa chính"
+        string email UK "Email duy nhất"
+        string full_name "Họ tên"
+        string role "USER / ADMIN"
+        string status "ACTIVE / LOCKED"
     }
     categories {
-        string id PK
-        string name
-        string slug UK
-        string icon
+        string id PK "Khóa chính"
+        string slug UK "Mã định danh URL"
+        string name "Tên danh mục"
     }
     brands {
-        string id PK
-        string name
-        string slug UK
-        string logoUrl
+        string id PK "Khóa chính"
+        string slug UK "Mã định danh URL"
+        string name "Tên thương hiệu"
     }
     listings {
-        string id PK
-        string sellerId FK
-        string categoryId FK
-        string brandId FK
-        string title
-        int price
-        string condition
-        boolean allowExchange
-        string status
+        string id PK "Khóa chính"
+        string seller_id FK "Chủ tin đăng"
+        string category_id FK "Danh mục"
+        string brand_id FK "Thương hiệu (tùy chọn)"
+        string title "Tiêu đề thiết bị"
+        int price "Giá niêm yết (VNĐ)"
+        string status "Trạng thái tin đăng"
     }
     purchase_requests {
-        string id PK
-        string listingId FK
-        string buyerId FK
-        int offeredPrice
-        string status
+        string id PK "Khóa chính"
+        string listing_id FK "Tin muốn mua"
+        string buyer_id FK "Người gửi mua"
+        int offered_price "Giá đề nghị (VNĐ)"
+        string status "Trạng thái đơn"
     }
     exchange_offers {
-        string id PK
-        string targetListingId FK
-        string offeredListingId FK
-        string proposerId FK
-        string receiverId FK
-        int cashTopUp
-        string status
+        string id PK "Khóa chính"
+        string target_listing_id FK "Thiết bị muốn đổi"
+        string offered_listing_id FK "Thiết bị đem đổi"
+        string proposer_id FK "Người đề nghị"
+        int cash_top_up "Tiền bù thêm (VNĐ)"
+        string status "Trạng thái đề nghị"
     }
     transactions {
-        string id PK
-        string type
-        string listingId FK
-        string secondaryListingId FK
-        string buyerId FK
-        string sellerId FK
-        string disputedById FK
-        string purchaseRequestId FK
-        string exchangeOfferId FK
-        string status
-        string resolutionType
-    }
-    reports {
-        string id PK
-        string reporterId FK
-        string listingId FK
-        string reason
-        string status
-    }
-    cart_items {
-        string id PK
-        string userId FK
-        string listingId FK
-    }
-    shops {
-        string id PK
-        string ownerId FK
-        string slug UK
-        boolean isVerified
-    }
-    notifications {
-        string id PK
-        string userId FK
-        string type
-        boolean isRead
-    }
-    admin_audit_logs {
-        string id PK
-        string adminId FK
-        string action
-        string targetType
-        string targetId
-    }
-    conversations {
-        string id PK
-        string participantKey UK
-        string listingId FK
-        string buyerId FK
-        string sellerId FK
-    }
-    messages {
-        string id PK
-        string conversationId FK
-        string senderId FK
-        string listingId FK
-        boolean isRead
+        string id PK "Khóa chính"
+        string listing_id FK "Thiết bị chính"
+        string buyer_id FK "Người mua / đề nghị"
+        string seller_id FK "Người bán / nhận đổi"
+        string purchase_request_id FK "UK - Nguồn mua (XOR)"
+        string exchange_offer_id FK "UK - Nguồn đổi (XOR)"
+        string type "PURCHASE / EXCHANGE"
+        string status "Trạng thái giao dịch"
     }
     reviews {
-        string id PK
-        string transactionId FK
-        string reviewerId FK
-        string revieweeId FK
-        int rating
+        string id PK "Khóa chính"
+        string transaction_id FK "Giao dịch hoàn tất"
+        string reviewer_id FK "UK với transaction_id"
+        string reviewee_id FK "Người được đánh giá"
+        int rating "Số sao (1-5)"
+        string comment "Nhận xét"
     }
 ```
+
+### Hình 2.2 — Sơ đồ CSDL quan hệ Cụm 2: Tương tác & Quản trị (7 bảng còn lại + 2 bảng neo)
+
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Times New Roman', 'primaryColor': '#ffffff', 'primaryBorderColor': '#1a1a1a', 'primaryTextColor': '#000000', 'lineColor': '#1a1a1a', 'secondaryColor': '#f2f2f2', 'tertiaryColor': '#ffffff'}}}%%
+erDiagram
+    users ||--o{ notifications : "nhận thông báo"
+    users ||--o{ admin_audit_logs : "ghi nhật ký"
+    users ||--o{ conversations : "chat 1-1"
+    users ||--o{ cart_items : "lưu tin"
+    users ||--o{ reports : "gửi báo cáo"
+    users ||--o| shops : "tương thích cũ (0..1)"
+    conversations ||--o{ messages : "chứa tin nhắn"
+    listings ||--o{ conversations : "khởi tạo chat"
+    listings |o--o{ messages : "đính kèm tin"
+    listings ||--o{ cart_items : "được lưu"
+    listings ||--o{ reports : "bị báo cáo"
+
+    users {
+        string id PK "Bảng neo từ Cụm 1"
+        string email UK "Email duy nhất"
+        string role "USER / ADMIN"
+    }
+    listings {
+        string id PK "Bảng neo từ Cụm 1"
+        string seller_id FK "Chủ tin đăng"
+        string status "Trạng thái tin"
+    }
+    notifications {
+        string id PK "Khóa chính"
+        string user_id FK "Người nhận"
+        string type "Loại thông báo"
+        string title "Tiêu đề"
+        boolean is_read "Đã đọc"
+    }
+    conversations {
+        string id PK "Khóa chính"
+        string participant_key UK "Cặp chat duy nhất"
+        string listing_id FK "Tin khởi tạo"
+        string buyer_id FK "Thành viên 1"
+        string seller_id FK "Thành viên 2"
+        datetime last_message_at "Tin mới nhất"
+    }
+    messages {
+        string id PK "Khóa chính"
+        string conversation_id FK "Thuộc hội thoại"
+        string sender_id FK "Người gửi"
+        string listing_id FK "Tin đính kèm (tùy chọn)"
+        string content "Nội dung tin nhắn"
+        boolean is_read "Đã đọc"
+    }
+    cart_items {
+        string id PK "Khóa chính"
+        string user_id FK "UK với listing_id"
+        string listing_id FK "Tin đã lưu"
+    }
+    reports {
+        string id PK "Khóa chính"
+        string reporter_id FK "Người báo cáo"
+        string listing_id FK "Tin bị báo cáo"
+        string reason "Lý do báo cáo"
+        string status "Trạng thái xử lý"
+    }
+    admin_audit_logs {
+        string id PK "Khóa chính"
+        string admin_id FK "Admin thực hiện"
+        string action "Duyệt / khóa / gỡ"
+        string target_type "Loại đối tượng"
+        string target_id "Mã đối tượng"
+        string reason "Lý do xử lý"
+    }
+    shops {
+        string id PK "Khóa chính"
+        string owner_id FK "UK - Chủ sở hữu (cũ)"
+        string slug UK "Giữ tương thích cũ"
+    }
+```
+
+**Nguyên tắc Thiết kế & Toàn vẹn CSDL (tóm tắt):**
+- **Chuẩn hóa 3NF (15 bảng):** Không lưu trường đa trị hoặc cột lặp (`1NF`); tách riêng `categories`, `brands`, `users` khỏi `listings` và `transactions` để loại bỏ dư thừa và phụ thuộc bắc cầu (`2NF`, `3NF`).
+- **Khóa ngoại & Ràng buộc duy nhất (`FK` / `UK`):** Khóa ngoại ngăn dữ liệu mồ côi (`onDelete: Cascade` cho `cart_items`, `notifications`, `messages`, `reviews`; `onDelete: SetNull` cho `messages.listingId`); khóa duy nhất chặn trùng lặp nghiệp vụ (`conversations.participantKey`, `cart_items(userId, listingId)`, `reviews(transactionId, reviewerId)`, và `{XOR}` giữa `transactions.purchaseRequestId` với `transactions.exchangeOfferId`).
+- **Bảo vệ CSDL & Chống bán trùng trên SQLite:** Mọi thao tác chấp nhận mua hoặc trao đổi 2 thiết bị chạy trong **giao dịch nguyên tử (`$transaction`)** kết hợp khóa ghi loại trừ của SQLite và kiểm tra điều kiện `status = 'ACTIVE'`; mọi thao tác quản trị được ghi vào `admin_audit_logs` để truy vết.
 
 **Tóm tắt các mối quan hệ giữa 15 bảng:**
 - `users` (`1`) — `listings` (`0..*`): một thành viên có thể đăng nhiều tin; khóa ngoại `sellerId` mặc định hạn chế xóa cha khi còn tin.

@@ -11,6 +11,7 @@ Thư mục `docs/` được tổ chức theo 4 nhóm tài liệu chính phục v
 - [presentation-outline.md](./00-quan-ly/presentation-outline.md) — Dàn ý slide thuyết trình & danh mục bàn giao
 
 ## 2. Giai đoạn 1 — Phân tích & Mô hình hóa yêu cầu (`01-phantich/`)
+- [00-phan-tich-chung.md](./01-phantich/00-phan-tich-chung.md) — Tác nhân, Sơ đồ Use Case tổng quát, Danh mục FR/NFR, 6 Máy trạng thái & Quy tắc nghiệp vụ
 - `use-cases/UC-01` .. `UC-26` — Đặc tả chi tiết từng Use Case, quy tắc nghiệp vụ & sơ đồ luồng
 
 ## 3. Giai đoạn 2 — Thiết kế kiến trúc, Dữ liệu & Giao diện (`02-thietke/`)

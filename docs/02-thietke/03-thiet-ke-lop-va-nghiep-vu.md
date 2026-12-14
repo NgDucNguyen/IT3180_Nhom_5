@@ -32,78 +32,122 @@ Tài liệu đặc tả tầng **Business Logic (`src/features/**`)**, tầng **
 
 ## 3. Thiết kế lớp chi tiết & Bất biến (`<<invariant>>`)
 
-### Hình 3.1 — Sơ đồ Lớp thiết kế tầng Nghiệp vụ & Lõi dùng chung (`classDiagram`)
+### Hình 3.1 — Sơ đồ Lớp thiết kế theo mô hình BCE (`classDiagram`)
 
 ```mermaid
+%%{init: {'theme': 'neutral', 'themeVariables': {'fontFamily': 'Times New Roman'}}}%%
 classDiagram
-    class ListingStateMachine {
-        +canTransitionListing(from, to) boolean
-        +assertListingTransition(from, to) void
-        +canTransitionPurchaseRequest(from, to) boolean
-        +canTransitionExchangeOffer(from, to) boolean
-        +canTransitionTransaction(from, to) boolean
-        +isTransactionOpenForParticipants(status) boolean
-        +isTransactionTerminal(status) boolean
-        +canTransitionReport(from, to) boolean
-        +canTransitionUserStatus(from, to) boolean
-        +isTransactionReadyToComplete(params) boolean
+    class GiaoDienGiaoDich {
+        <<boundary>>
+        -xuLy: XuLyGiaoDich
+        +xacNhanHoanTat()
+        +huyGiaoDich()
+        +baoTranhChap()
     }
-    class AutoModerationEngine {
-        +evaluateListingContentRisk(input) ContentRiskResult
-        +evaluateListingAutoModeration(db, input) AutoModerationResult
+    class GiaoDienTraoDoi {
+        <<boundary>>
+        -xuLy: XuLyTraoDoi
+        +guiDeNghiDoi()
+        +chapNhanDeNghi()
+        +tuChoiHoacHuy()
     }
-    class CatalogService {
-        +createCatalogCategory(input, adminId) CatalogCategoryItem
-        +updateCatalogCategory(id, input, adminId) CatalogCategoryItem
-        +deleteCatalogCategory(id, adminId) DeleteResult
-        +mergeCatalogCategory(sourceId, targetId, adminId) CatalogCategoryItem
-        +findOrCreateCatalogCategory(tx, rawName) CategoryRef
-        +findOrCreateCatalogBrand(tx, rawName) BrandRef
-    }
-    class ListingService {
-        +createListing(sellerId, input) SellerListing
-        +editListing(sellerId, id, input, expectedUpdatedAt) SellerListing
-        +toggleListingVisibility(sellerId, id, expectedUpdatedAt) SellerListing
-        +deleteListing(sellerId, id, expectedUpdatedAt) DeleteListingResult
-    }
-    class TransactionService {
-        +acceptPurchaseRequest(sellerId, reqId) TransactionDTO
-        +rejectPurchaseRequest(sellerId, reqId) PurchaseRequestDTO
-        +confirmTransaction(actorId, txId) TransactionDTO
-        +cancelTransaction(actorId, txId, reason) TransactionDTO
-        +disputeTransaction(actorId, txId, reason) TransactionDTO
-        +reconcileExpiredTransactions(now) ReconcileSummary
-        +remindTransactionPartner(actorId, txId) TransactionDTO
-        +cancelTransactionByAdmin(adminId, txId, reason) TransactionDTO
-        +completeTransactionByAdmin(adminId, txId, reason) TransactionDTO
-    }
-    class ExchangeService {
-        +createExchangeOffer(proposerId, input) ExchangeOfferDTO
-        +acceptExchangeOffer(receiverId, offerId) Transaction
-        +updateExchangeOfferStatus(actorId, offerId, action) ExchangeOfferDTO
-    }
-    class AdminReportService {
-        +createListingReport(reporterId, input) ReportResult
-        +moderateListingByAdmin(listingId, action, adminId, reason) Listing
-        +resolveReportByAdmin(reportId, input, adminId) Report
-        +updateUserStatusByAdmin(adminId, targetId, status) User
+    class GiaoDienQuanTri {
+        <<boundary>>
+        -xuLy: XuLyKiemDuyet
+        +duyetHoacGoTin()
+        +xuLyBaoCaoViPham()
+        +phanXuTranhChap()
     }
 
-    class AuditLogHelper {
-        +recordAdminAudit(input, tx) void
+    class XuLyGiaoDich {
+        <<control>>
+        -boKiemTra: MayTrangThai
+        +chapNhanDonMua()
+        +xacNhanHaiChieu()
+        +huyVaMoKhoaTin()
+        +xuLyGiaoDichQuaHan()
+    }
+    class XuLyTraoDoi {
+        <<control>>
+        -boKiemTra: MayTrangThai
+        +taoDeNghiDoi()
+        +chapNhanVaKhoaHaiTin()
+        +tuChoiDonCanhTranh()
+    }
+    class XuLyKiemDuyet {
+        <<control>>
+        -boKiemTra: MayTrangThai
+        +duyetHoacGoTin()
+        +xuLyBaoCao()
+        +ghiNhatKyQuanTri()
+    }
+    class MayTrangThai {
+        <<control>>
+        -bangLuatChuyenTrangThai
+        +hopLeTinDang(tu, sang) Boolean
+        +hopLeGiaoDich(tu, sang) Boolean
     }
 
-    ListingService ..> AutoModerationEngine : cham diem Lop 1
-    ListingService ..> ListingStateMachine : kiem tra trang thai
-    TransactionService ..> ListingStateMachine : khoa hoan tat mo lai tin
-    ExchangeService ..> ListingStateMachine : khoa dong thoi 2 tin
-    AdminReportService ..> ListingStateMachine : duyet go tin bao cao khoa user
-    AdminReportService ..> TransactionService : doi soat giao dich qua han
-    AdminReportService ..> AuditLogHelper : ghi nhat ky kiem duyet
-    CatalogService ..> AuditLogHelper : ghi nhat ky danh muc
+    class GiaoDich {
+        <<entity>>
+        -maGiaoDich
+        -loaiGiaoDich
+        -nguoiMuaXacNhan
+        -nguoiBanXacNhan
+        -trangThai
+        +daDuHaiBenXacNhan() Boolean
+    }
+    class DeNghiTraoDoi {
+        <<entity>>
+        -maDeNghi
+        -tienBuThem
+        -trangThai
+        +dangChoDuyet() Boolean
+    }
+    class TinDang {
+        <<entity>>
+        -maTin
+        -tieuDe
+        -giaBan
+        -choPhepDoi
+        -trangThai
+        +dangCongKhai() Boolean
+    }
+    class BaoCao {
+        <<entity>>
+        -maBaoCao
+        -lyDo
+        -trangThai
+        +dangChoXuLy() Boolean
+    }
+    class BoTruyCapCSDL {
+        <<DAM>>
+        -ketNoiDuyNhat
+        +batDauGiaoTac()
+        +capNhatDuLieu()
+        +luuDuLieu()
+    }
+
+    GiaoDienGiaoDich ..> XuLyGiaoDich : use
+    GiaoDienTraoDoi ..> XuLyTraoDoi : use
+    GiaoDienQuanTri ..> XuLyKiemDuyet : use
+
+    XuLyGiaoDich ..> MayTrangThai : kiểm tra luật
+    XuLyTraoDoi ..> MayTrangThai : kiểm tra luật
+    XuLyKiemDuyet ..> MayTrangThai : kiểm tra luật
+
+    XuLyGiaoDich ..> GiaoDich : quản lý
+    XuLyTraoDoi ..> DeNghiTraoDoi : xử lý
+    XuLyKiemDuyet ..> BaoCao : xử lý
+    XuLyKiemDuyet ..> BoTruyCapCSDL : lưu trữ
+
+    GiaoDich "0..1" -- "0..1" DeNghiTraoDoi
+    DeNghiTraoDoi "0..*" -- "2" TinDang
+    TinDang "1" -- "0..*" BaoCao
+    GiaoDich "0..*" -- "1..2" TinDang : tham chiếu tin đăng
 ```
 
-Biểu đồ lớp thiết kế thể hiện các dịch vụ nghiệp vụ trọng tâm và mối liên kết phụ thuộc về hai thành phần lõi là `ListingStateMachine` và `AutoModerationEngine`.
+Biểu đồ lớp thiết kế theo mô hình **Boundary – Control – Entity (BCE)** kết hợp tầng truy cập dữ liệu **`<<DAM>>`** cho cụm nghiệp vụ cốt lõi (Giao dịch, Trao đổi & Kiểm duyệt), thể hiện rõ ranh giới giữa lớp giao diện, lớp điều khiển, các thực thể miền nghiệp vụ và lớp truy cập CSDL.
 
 ### 3.2. Đặc tả lớp tầng Business Logic & Shared Core
 
@@ -175,37 +219,40 @@ flowchart TD
 
 Biểu đồ mô tả sự phối hợp giữa tiền kiểm tự động Lớp 1 khi đăng tin và hậu kiểm cộng đồng Lớp 2 khi tin đang hiển thị công khai.
 
-### Hình 5.2 — Sơ đồ tuần tự Khóa đồng thời 2 thiết bị trao đổi (`sequenceDiagram`)
+### Hình 5.2 — Sơ đồ tuần tự BCE: Khóa đồng thời 2 thiết bị trao đổi (`sequenceDiagram`)
 
 ```mermaid
+%%{init: {'theme': 'neutral', 'themeVariables': {'fontFamily': 'Times New Roman'}}}%%
 sequenceDiagram
     autonumber
     actor Receiver as Người nhận đề nghị
-    participant API as "API: PATCH /api/exchange-offers/[id]/accept"
-    participant SVC as "ExchangeService"
-    participant DB as "Prisma / SQLite"
+    participant UI as «boundary»<br/>:GiaoDienTraoDoi
+    participant CTRL as «control»<br/>:XuLyTraoDoi
+    participant DAM as «DAM»<br/>:BoTruyCapCSDL
+    participant DB as :CSDL
 
-    Receiver->>+API: Bấm Chấp nhận đề nghị trao đổi
-    API->>+SVC: acceptExchangeOffer(receiverId, offerId)
-    SVC->>+DB: BEGIN $transaction
-    SVC->>DB: updateMany ExchangeOffer PENDING -> ACCEPTED
-    SVC->>DB: updateMany TargetListing ACTIVE -> IN_TRANSACTION
-    SVC->>DB: updateMany OfferedListing ACTIVE -> IN_TRANSACTION
+    Receiver->>+UI: Chọn chấp nhận đề nghị
+    UI->>+CTRL: chapNhanTraoDoi(maDeNghi)
+    CTRL->>+DAM: batDauGiaoTac()
+    CTRL->>DAM: khoaDongThoiHaiTin(tinDich, tinDoi)
+    DAM->>+DB: capNhatTrangThai(DangGiaoDich)
+    DB-->>DAM: ketQuaKhoa
 
-    alt [Bất kỳ máy nào không còn ACTIVE hoặc count != 1]
-        DB-->>SVC: Rollback toàn bộ giao dịch
-        SVC-->>API: ExchangeError(CONFLICT, 409)
-        API-->>Receiver: 409 CONFLICT
-    else [Khóa đồng thời cả 2 máy thành công]
-        SVC->>DB: Từ chối ExchangeOffer và PurchaseRequest cạnh tranh
-        SVC->>DB: Tạo Transaction type=EXCHANGE và Notification
-        DB-->>SVC: Commit thành công
-        SVC-->>API: Transaction mới
-        API-->>Receiver: 200 OK { data: transaction }
+    alt Một trong 2 thiết bị không còn khả dụng
+        DAM->>DB: huyBoGiaoTac()
+        DAM-->>CTRL: baoLoiXungDot()
+        CTRL-->>UI: khongTheTraoDoi()
+        UI-->>Receiver: Hiển thị thông báo xung đột
+    else Khóa đồng thời cả 2 thiết bị thành công
+        create participant TX as «entity»<br/>gd:GiaoDich
+        CTRL-->>TX: «create»()
+        CTRL->>DAM: tuChoiDonCanhTranhVaLuu(gd)
+        DAM->>DB: luuDuLieuVaHoanTat()
+        DB-->>-DAM: xacNhanLuu
+        DAM-->>-CTRL: gd
+        CTRL-->>-UI: gd
+        UI-->>-Receiver: Hiển thị giao dịch trao đổi mới
     end
-    deactivate DB
-    deactivate SVC
-    deactivate API
 ```
 
-Biểu đồ tuần tự minh họa cơ chế khóa nguyên tử đồng thời cả `targetListing` và `offeredListing`, bảo đảm không phát sinh giao dịch chồng chéo trên cùng một thiết bị.
+Biểu đồ tuần tự theo mô hình **BCE + DAM** minh họa cơ chế khóa nguyên tử đồng thời cả thiết bị đích và thiết bị đem đổi trong cùng một giao tác CSDL, bảo đảm không phát sinh giao dịch chồng chéo trên cùng một thiết bị.
