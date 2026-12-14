@@ -32,135 +32,81 @@ Visitor là người truy cập; Authenticated là người có phiên. Một ac
 
 ## 2. Sơ đồ Use Case chung & Danh mục Ca sử dụng
 
-#### Hình 1.2 - Use Case tổng thể, 26 UC thuộc tám phân hệ
+### 2.1. Sơ đồ Use Case tổng quát
+
+Hệ thống được chuẩn hóa với 3 tác nhân chính là **Guest**, **User** và **Admin**, xoay quanh 9 Use Case cốt lõi (mức mục tiêu người dùng). Tác nhân `User` kế thừa các quyền xem/tìm kiếm cơ bản từ `Guest`.
 
 ```mermaid
 flowchart LR
-    Guest["Khách vãng lai"]
-    Visitor["Người truy cập (abstract)"]
-    Auth["Người có phiên (abstract)"]
-    Member["Thành viên"]
-    Admin["Quản trị viên"]
-    subgraph ELADE["uc Elade - Toàn hệ thống"]
-        subgraph G1["TV1 - Auth"]
-            U01(["UC-01: Đăng ký tài khoản"])
-            U02(["UC-02: Đăng nhập / Đăng xuất"])
-            U03(["UC-03: Cập nhật hồ sơ và ảnh"])
-            U04(["UC-04: Đổi mật khẩu"])
-        end
-        subgraph G2["TV2 - Catalog"]
-            U05(["UC-05: Quản lý danh mục"])
-            U06(["UC-06: Quản lý thương hiệu"])
-        end
-        subgraph G3["TV3 - Listing"]
-            U07(["UC-07: Đăng tin thiết bị"])
-            U08(["UC-08: Sửa và xóa tin đăng"])
-            U09(["UC-09: Quản lý và ẩn/hiện tin"])
-        end
-        subgraph G4["TV4 - Discovery, Saved, Chat, Review"]
-            U10(["UC-10: Khám phá, tìm kiếm và lọc tin"])
-            U11(["UC-11: So sánh cấu hình"])
-            U12(["UC-12: Lưu tin yêu thích"])
-            U13(["UC-13: Trò chuyện trực tiếp"])
-            U14(["UC-14: Hồ sơ công khai và đánh giá"])
-        end
-        subgraph G5["TV5 - Purchase, Notification"]
-            U15(["UC-15: Gửi yêu cầu mua"])
-            U16(["UC-16: Xem và hủy yêu cầu mua"])
-            U17(["UC-17: Quản lý thông báo"])
-        end
-        subgraph G6["TV6 - Transaction"]
-            U18(["UC-18: Chấp nhận/từ chối yêu cầu mua"])
-            U19(["UC-19: Xác nhận giao dịch hai chiều"])
-            U20(["UC-20: Hủy giao dịch và xử lý treo"])
-        end
-        subgraph G7["TV7 - Exchange"]
-            U21(["UC-21: Gửi/hủy đề nghị trao đổi"])
-            U22(["UC-22: Chấp nhận/từ chối trao đổi"])
-        end
-        subgraph G8["TV8 - Admin, Report"]
-            U23(["UC-23: Báo cáo tin vi phạm"])
-            U24(["UC-24: Kiểm duyệt tin và báo cáo"])
-            U25(["UC-25: Tài khoản và giao dịch treo/tranh chấp"])
-            U26(["UC-26: Thống kê và audit log"])
-        end
-        Risk(["Chấm điểm Lớp 1 - nội bộ"])
-        Lock(["Khóa listing nguyên tử - nội bộ"])
-        Session(["Kiểm tra phiên và tài khoản - nội bộ"])
-        U07 -. "«include»" .-> Risk
-        U08 -. "«include»" .-> Session
-        AcceptBuy(["Chấp nhận mua - luồng con"])
-        AcceptBuy -. "«extend» [chọn chấp nhận tại xử lý]" .-> U18
-        AcceptBuy -. "«include»" .-> Lock
-        AcceptSwap(["Chấp nhận đổi - luồng con"])
-        AcceptSwap -. "«extend» [chọn chấp nhận tại xử lý]" .-> U22
-        AcceptSwap -. "«include»" .-> Lock
-        U11 -. "«extend» [chọn so sánh từ kết quả]" .-> U10
-        U12 -. "«extend» [chọn lưu tin]" .-> U10
-        U13 -. "«extend» [chọn nhắn người bán]" .-> U10
-        U15 -. "«extend» [chọn mua tại chi tiết]" .-> U10
-        U21 -. "«extend» [chọn đổi tại chi tiết]" .-> U10
+    Guest["Guest"]
+    User["User"]
+    Admin["Admin"]
+
+    %% Kế thừa tác nhân
+    User -.->|kế thừa| Guest
+
+    subgraph ELADE["uc Elade - Sơ đồ Use Case tổng quát"]
+        M1(["UC-M1: Quản lý tài khoản & Xác thực"])
+        M2(["UC-M2: Quản lý tin đăng thiết bị"])
+        M3(["UC-M3: Khám phá & Tìm kiếm thiết bị"])
+        M4(["UC-M4: Trò chuyện & Quản lý thông báo"])
+        M5(["UC-M5: Giao dịch mua bán"])
+        M6(["UC-M6: Giao dịch trao đổi (Swap)"])
+        M7(["UC-M7: Đánh giá uy tín & Báo cáo vi phạm"])
+        M8(["UC-M8: Quản trị danh mục & Kiểm duyệt"])
+        M9(["UC-M9: Thống kê & Giám sát hệ thống"])
     end
-    Guest --> U01
-    Visitor --> U02
-    Auth --> U03
-    Auth --> U04
-    Auth --> U17
-    Visitor --> U10
-    Visitor --> U11
-    Visitor --> U14
-    Admin --> U05
-    Admin --> U06
-    Admin --> U24
-    Admin --> U25
-    Admin --> U26
-    Member --> U07
-    Member --> U08
-    Member --> U09
-    Member --> U12
-    Member --> U13
-    Member --> U15
-    Member --> U16
-    Member --> U18
-    Member --> U19
-    Member --> U20
-    Member --> U21
-    Member --> U22
-    Member --> U23
+
+    %% Liên kết Tác nhân - Use Case chính
+    Guest --> M1
+    Guest --> M3
+    Guest --> M7
+
+    User --> M2
+    User --> M4
+    User --> M5
+    User --> M6
+
+    Admin --> M1
+    Admin --> M4
+    Admin --> M8
+    Admin --> M9
 ```
 
-Các elip nội bộ/luồng con không tạo UC thứ 27. Include chỉ áp dụng phần bắt buộc; extend có extension point. UC-02 dùng actor Visitor vì đăng nhập và đăng xuất có tiền điều kiện khác nhau; UC-14 tách quyền đọc công khai/ghi review trong đặc tả owner.
+---
 
-### Danh mục Ca sử dụng
+### 2.2. Danh mục Ca sử dụng chi tiết
 
-| Mã UC | Tên Ca sử dụng | Tác nhân | Quan hệ | Chi tiết đặc tả |
-|---|---|---|---|---|
-| UC-01 | Đăng ký tài khoản | Khách vãng lai | - | [dac-ta.md](use-cases/UC-01-dang-ky-tai-khoan/dac-ta.md) |
-| UC-02 | Đăng nhập / Đăng xuất | Người truy cập (abstract) | - | [dac-ta.md](use-cases/UC-02-dang-nhap-dang-xuat/dac-ta.md) |
-| UC-03 | Cập nhật hồ sơ và ảnh | Người có phiên (abstract) | - | [dac-ta.md](use-cases/UC-03-cap-nhat-ho-so-va-anh/dac-ta.md) |
-| UC-04 | Đổi mật khẩu | Người có phiên (abstract) | - | [dac-ta.md](use-cases/UC-04-doi-mat-khau/dac-ta.md) |
-| UC-05 | Quản lý danh mục | Quản trị viên | - | [dac-ta.md](use-cases/UC-05-quan-ly-danh-muc-thiet-bi/dac-ta.md) |
-| UC-06 | Quản lý thương hiệu | Quản trị viên | - | [dac-ta.md](use-cases/UC-06-quan-ly-thuong-hieu/dac-ta.md) |
-| UC-07 | Đăng tin thiết bị | Thành viên | include chấm điểm Lớp 1 | [dac-ta.md](use-cases/UC-07-dang-tin-thiet-bi/dac-ta.md) |
-| UC-08 | Sửa và xóa tin đăng | Thành viên | include kiểm tra phiên | [dac-ta.md](use-cases/UC-08-sua-va-xoa-tin-dang/dac-ta.md) |
-| UC-09 | Quản lý và ẩn/hiện tin | Thành viên | - | [dac-ta.md](use-cases/UC-09-quan-ly-va-an-hien-tin/dac-ta.md) |
-| UC-10 | Khám phá, tìm kiếm và lọc tin | Người truy cập (abstract) | - | [dac-ta.md](use-cases/UC-10-kham-pha-tim-kiem-loc-tin/dac-ta.md) |
-| UC-11 | So sánh cấu hình | Người truy cập (abstract) | extend UC-10 tại chọn so sánh | [dac-ta.md](use-cases/UC-11-so-sanh-cau-hinh-thiet-bi/dac-ta.md) |
-| UC-12 | Lưu tin yêu thích | Thành viên | extend UC-10 tại chọn lưu | [dac-ta.md](use-cases/UC-12-luu-tin-yeu-thich/dac-ta.md) |
-| UC-13 | Trò chuyện trực tiếp | Thành viên | extend UC-10 tại chọn chat | [dac-ta.md](use-cases/UC-13-tro-chuyen-truc-tiep/dac-ta.md) |
-| UC-14 | Hồ sơ công khai và đánh giá | Người truy cập (abstract) | - | [dac-ta.md](use-cases/UC-14-xem-ho-so-cong-khai-va-danh-gia/dac-ta.md) |
-| UC-15 | Gửi yêu cầu mua | Thành viên | extend UC-10 tại chọn mua | [dac-ta.md](use-cases/UC-15-gui-yeu-cau-mua/dac-ta.md) |
-| UC-16 | Xem và hủy yêu cầu mua | Thành viên | - | [dac-ta.md](use-cases/UC-16-xem-va-huy-yeu-cau-mua/dac-ta.md) |
-| UC-17 | Quản lý thông báo | Người có phiên (abstract) | - | [dac-ta.md](use-cases/UC-17-quan-ly-thong-bao/dac-ta.md) |
-| UC-18 | Chấp nhận/từ chối yêu cầu mua | Thành viên | luồng chấp nhận include khóa tin | [dac-ta.md](use-cases/UC-18-chap-nhan-tu-choi-yeu-cau-mua/dac-ta.md) |
-| UC-19 | Xác nhận giao dịch hai chiều | Thành viên | - | [dac-ta.md](use-cases/UC-19-xac-nhan-hoan-tat-giao-dich-2-chieu/dac-ta.md) |
-| UC-20 | Hủy giao dịch và xử lý treo | Thành viên | - | [dac-ta.md](use-cases/UC-20-huy-giao-dich-va-xu-ly-treo/dac-ta.md) |
-| UC-21 | Gửi/hủy đề nghị trao đổi | Thành viên | extend UC-10 tại chọn đổi | [dac-ta.md](use-cases/UC-21-gui-va-huy-de-nghi-trao-doi/dac-ta.md) |
-| UC-22 | Chấp nhận/từ chối trao đổi | Thành viên | luồng chấp nhận include khóa hai tin | [dac-ta.md](use-cases/UC-22-chap-nhan-tu-choi-de-nghi-trao-doi/dac-ta.md) |
-| UC-23 | Báo cáo tin vi phạm | Thành viên | - | [dac-ta.md](use-cases/UC-23-bao-cao-tin-dang-vi-pham/dac-ta.md) |
-| UC-24 | Kiểm duyệt tin và báo cáo | Quản trị viên | - | [dac-ta.md](use-cases/UC-24-kiem-duyet-tin-va-xu-ly-bao-cao/dac-ta.md) |
-| UC-25 | Tài khoản và giao dịch treo/tranh chấp | Quản trị viên | - | [dac-ta.md](use-cases/UC-25-quan-ly-tai-khoan-va-giao-dich-treo/dac-ta.md) |
-| UC-26 | Thống kê và audit log | Quản trị viên | - | [dac-ta.md](use-cases/UC-26-xem-thong-ke-va-nhat-ky-kiem-duyet/dac-ta.md) |
+Mỗi Use Case chính ở sơ đồ tổng quát được phân rã thành các Use Case con tương ứng trong bảng dưới đây:
+
+| Use Case chính (Mức tổng quát) | Mã UC con | Tên Ca sử dụng con | Tác nhân | Quan hệ | Chi tiết đặc tả |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **UC-M1: Quản lý tài khoản & Xác thực** | UC-01 | Đăng ký tài khoản | Guest | - | dac-ta.md |
+| **UC-M1: Quản lý tài khoản & Xác thực** | UC-02 | Đăng nhập / Đăng xuất | Guest, User, Admin | - | dac-ta.md |
+| **UC-M1: Quản lý tài khoản & Xác thực** | UC-03 | Cập nhật hồ sơ và ảnh | User, Admin | - | dac-ta.md |
+| **UC-M1: Quản lý tài khoản & Xác thực** | UC-04 | Đổi mật khẩu | User, Admin | - | dac-ta.md |
+| **UC-M2: Quản lý tin đăng thiết bị** | UC-07 | Đăng tin thiết bị | User | include chấm điểm Lớp 1 | dac-ta.md |
+| **UC-M2: Quản lý tin đăng thiết bị** | UC-08 | Sửa và xóa tin đăng | User | include kiểm tra phiên | dac-ta.md |
+| **UC-M2: Quản lý tin đăng thiết bị** | UC-09 | Quản lý và ẩn/hiện tin | User | - | dac-ta.md |
+| **UC-M3: Khám phá & Tìm kiếm thiết bị** | UC-10 | Khám phá, tìm kiếm và lọc tin | Guest, User | - | dac-ta.md |
+| **UC-M3: Khám phá & Tìm kiếm thiết bị** | UC-11 | So sánh cấu hình | Guest, User | extend UC-10 tại chọn so sánh | dac-ta.md |
+| **UC-M3: Khám phá & Tìm kiếm thiết bị** | UC-12 | Lưu tin yêu thích | User | extend UC-10 tại chọn lưu | dac-ta.md |
+| **UC-M4: Trò chuyện & Quản lý thông báo** | UC-13 | Trò chuyện trực tiếp | User | extend UC-10 tại chọn chat | dac-ta.md |
+| **UC-M4: Trò chuyện & Quản lý thông báo** | UC-17 | Quản lý thông báo | User, Admin | - | dac-ta.md |
+| **UC-M5: Giao dịch mua bán** | UC-15 | Gửi yêu cầu mua | User | extend UC-10 tại chọn mua | dac-ta.md |
+| **UC-M5: Giao dịch mua bán** | UC-16 | Xem và hủy yêu cầu mua | User | - | dac-ta.md |
+| **UC-M5: Giao dịch mua bán** | UC-18 | Chấp nhận/từ chối yêu cầu mua | User | luồng chấp nhận include khóa tin | dac-ta.md |
+| **UC-M5: Giao dịch mua bán** | UC-19 | Xác nhận giao dịch hai chiều | User | - | dac-ta.md |
+| **UC-M5: Giao dịch mua bán** | UC-20 | Hủy giao dịch và xử lý treo | User | - | dac-ta.md |
+| **UC-M6: Giao dịch trao đổi (Swap)** | UC-21 | Gửi/hủy đề nghị trao đổi | User | extend UC-10 tại chọn đổi | dac-ta.md |
+| **UC-M6: Giao dịch trao đổi (Swap)** | UC-22 | Chấp nhận/từ chối trao đổi | User | luồng chấp nhận include khóa hai tin | dac-ta.md |
+| **UC-M7: Đánh giá uy tín & Báo cáo vi phạm** | UC-14 | Hồ sơ công khai và đánh giá | Guest, User | - | dac-ta.md |
+| **UC-M7: Đánh giá uy tín & Báo cáo vi phạm** | UC-23 | Báo cáo tin vi phạm | User | - | dac-ta.md |
+| **UC-M8: Quản trị danh mục & Kiểm duyệt** | UC-05 | Quản lý danh mục | Admin | - | dac-ta.md |
+| **UC-M8: Quản trị danh mục & Kiểm duyệt** | UC-06 | Quản lý thương hiệu | Admin | - | dac-ta.md |
+| **UC-M8: Quản trị danh mục & Kiểm duyệt** | UC-24 | Kiểm duyệt tin và báo cáo | Admin | - | dac-ta.md |
+| **UC-M8: Quản trị danh mục & Kiểm duyệt** | UC-25 | Tài khoản và giao dịch treo/tranh chấp | Admin | - | dac-ta.md |
+| **UC-M9: Thống kê & Giám sát hệ thống** | UC-26 | Thống kê và audit log | Admin | - | dac-ta.md |
 
 ## 3. Sơ đồ Máy trạng thái (State Machine Diagrams)
 
