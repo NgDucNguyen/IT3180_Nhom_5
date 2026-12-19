@@ -17,6 +17,8 @@ import { EXCHANGE_OFFER_STATUS, LISTING_STATUS } from "@/lib/constants";
 import type { ExchangeOfferDTO } from "@/features/exchange/service";
 import { ExchangeOfferModal, type ExchangeTarget } from "./ExchangeOfferModal";
 
+import { EditOfferModal } from "./EditOfferModal";
+
 export interface ExchangesWorkspaceProps {
   currentUserId: string;
   currentUserRole: string;
@@ -48,6 +50,7 @@ export function ExchangesWorkspace({
   const [notice, setNotice] = useState("");
   const [selectedTargetId, setSelectedTargetId] = useState(exchangeTargets[0]?.id ?? "");
   const [createOpen, setCreateOpen] = useState(false);
+  const [editing, setEditing] = useState<ExchangeOfferDTO | null>(null);
   const acting = useRef(false);
   const availableTargets = exchangeTargets.filter((target) => !offers.some((offer) =>
     (offer.targetListingId === target.id && offer.targetListing.status !== LISTING_STATUS.ACTIVE) ||
@@ -445,6 +448,11 @@ export function ExchangesWorkspace({
                     )}
 
                     {!isReceiver && isPending && (
+                      <Button size="sm" variant="outline" disabled={Boolean(busyId) || editing !== null}
+                        onClick={() => setEditing(offer)}>Chỉnh sửa đề nghị</Button>
+                    )}
+
+                    {!isReceiver && isPending && (
                       <Button
                         size="sm"
                         variant="secondary"
@@ -473,6 +481,11 @@ export function ExchangesWorkspace({
         </div>
       )}
 
+      {editing && <EditOfferModal key={editing.id} offer={editing} onClose={() => setEditing(null)}
+        onSaved={(updated) => {
+          setOffers((previous) => previous.map((item) => item.id === updated.id ? updated : item));
+          setNotice("Đã lưu thay đổi đề nghị trao đổi.");
+        }} />}
       <ConfirmDialog
         open={confirmState !== null}
         title={

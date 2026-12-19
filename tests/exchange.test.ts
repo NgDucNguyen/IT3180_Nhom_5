@@ -1086,7 +1086,10 @@ describe.sequential("F07 — API trao đổi với database local", () => {
     const afterEdit = await notifications();
     expect((await editOffer(patchRequest(proposer, { cashTopUp: 250_000 }), context(id))).status).toBe(200);
     expect(await notifications()).toEqual(afterEdit);
-
+    const senderHtml = renderToStaticMarkup(createElement(ExchangesWorkspace, {
+      currentUserId: proposer, currentUserRole: ROLES.USER, initialOffers: [data],
+    }));
+    expect(senderHtml).toContain("Chỉnh sửa đề nghị");
   });
 
   it("V2-04: chặn sửa sai người, thiếu phiên, khác nguồn và đề nghị đã kết thúc", async () => {
