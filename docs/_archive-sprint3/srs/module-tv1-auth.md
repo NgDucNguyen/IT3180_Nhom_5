@@ -4,7 +4,7 @@ Phiên bản 1.3 · Bàn giao Auth Sprint 1–3 · TV1: PM / Scrum Master, Auth 
 
 ## 1. Mục tiêu
 
-Xác thực cho Elade (ElectroSwap C2C) chạy local bằng Next.js App Router, Prisma 6 và SQLite.
+Xác thực cho Elade (Elade C2C) chạy local bằng Next.js App Router, Prisma 6 và SQLite.
 Sprint 1 triển khai đăng ký, đăng nhập, đăng xuất, đọc người dùng hiện tại và helper phân quyền.
 Sprint 2 bổ sung sửa hồ sơ tại PATCH /api/auth/me và giao diện /profile.
 Navbar đã đồng bộ qua AppSessionProvider; form phát notifyAuthChanged sau khi lưu.
@@ -398,7 +398,7 @@ Không trả passwordHash hoặc JWT trong JSON.
 | FR-1.07 | src/app/profile/page.tsx | Chạy thử /profile và logout |
 | FR-1.08 | src/app/api/auth/me/route.ts, profile-validation.ts | tests/auth.test.ts: Profile API |
 | FR-1.09 | src/features/auth/components/ProfileForm.tsx | [Bộ ca kiểm thử UI F01](../testing/ui-auth-profile.md), lưu hồ sơ, Navbar và reload |
-| FR-1.10 · UC-F01-05 | [Route đổi mật khẩu](../../src/app/api/auth/password/route.ts), [kiểm tra dữ liệu](../../src/features/auth/password-validation.ts), [biểu mẫu](../../src/features/auth/components/ChangePasswordForm.tsx) | [Spec F01](../../specs/001-auth/spec.md) và [kiểm thử Auth](../../tests/auth.test.ts) bao phủ `AC-F01-05-01-01` đến `AC-F01-05-01-05`. |
+| FR-1.10 · UC-F01-05 | Route đổi mật khẩu (tham chiếu lịch sử V1, không còn liên kết hiện hành), [kiểm tra dữ liệu](../../../src/features/auth/password-validation.ts), [biểu mẫu](../../../src/features/auth/components/ChangePasswordForm.tsx) | Spec F01 (tham chiếu lịch sử V1, không còn liên kết hiện hành) và [kiểm thử Auth](../../../tests/auth.test.ts) bao phủ `AC-F01-05-01-01` đến `AC-F01-05-01-05`. |
 
 ## 9. Điểm cần phối hợp
 

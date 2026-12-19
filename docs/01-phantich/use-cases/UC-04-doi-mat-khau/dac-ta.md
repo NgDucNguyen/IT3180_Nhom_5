@@ -187,7 +187,7 @@ Sơ đồ mô tả phiên trên trình duyệt gửi yêu cầu. Việc đổi m
 - Hai request đã xác minh cùng hash cũ: tối đa một cập nhật thành công, lần còn lại 409 khi điều kiện ghi không còn khớp; nếu phiên đã bị thu hồi trước bước requireUser thì có thể nhận 401.
 - POST /api/auth/logout-all cũng thu hồi phiên nhưng không đổi hash; hợp đồng và luồng xem UC-02. Không có API liệt kê hoặc thu hồi riêng từng thiết bị.
 
-~~~mermaid
+```mermaid
 sequenceDiagram
     autonumber
     actor User as Chủ tài khoản
@@ -207,4 +207,4 @@ sequenceDiagram
     else [Điều kiện ghi không còn khớp]
         API-->>User: 409, không đổi thêm hash hoặc phiên bản
     end
-~~~
+```
