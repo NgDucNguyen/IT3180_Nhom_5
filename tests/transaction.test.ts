@@ -719,10 +719,9 @@ describe("Sprint 3 — thông báo và lọc giao dịch (TV6)", () => {
     );
     vi.spyOn(prisma.listing, "updateMany").mockResolvedValue({ count: 1 });
     vi.spyOn(prisma.purchaseRequest, "findMany").mockResolvedValue([] as never);
-    vi.spyOn(prisma.purchaseRequest, "update").mockResolvedValue({} as never);
-    vi.spyOn(prisma.purchaseRequest, "updateMany").mockResolvedValue({
-      count: 0,
-    });
+    vi.spyOn(prisma.purchaseRequest, "updateMany")
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
     vi.spyOn(prisma.exchangeOffer, "findMany").mockResolvedValue(
       offers as never,
     );
@@ -783,10 +782,9 @@ describe("Sprint 3 — thông báo và lọc giao dịch (TV6)", () => {
       status: PURCHASE_REQUEST_STATUS.PENDING,
       listing: { sellerId: "seller-1" },
     } as never);
-    vi.spyOn(prisma.purchaseRequest, "update").mockResolvedValue({
-      id: purchaseRequest.id,
-      status: PURCHASE_REQUEST_STATUS.REJECTED,
-    } as never);
+    vi.spyOn(prisma.purchaseRequest, "updateMany").mockResolvedValue({
+      count: 1,
+    });
     const notificationCreate = vi
       .spyOn(prisma.notification, "create")
       .mockResolvedValue({ id: "notification-1" } as never);

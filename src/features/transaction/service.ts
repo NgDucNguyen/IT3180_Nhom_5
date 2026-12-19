@@ -12,11 +12,13 @@ import {
   TRANSACTION_STATUS,
   TRANSACTION_TIMEOUT_MS,
   TRANSACTION_TYPE,
+  USER_STATUS,
   type ListingStatus,
   type PurchaseRequestStatus,
   type TransactionStatus,
   type TransactionType,
 } from "@/lib/constants";
+import { PURCHASE_REQUEST_TTL_MS } from "@/features/purchase/policy";
 import { recordAdminAudit } from "@/lib/audit-log";
 import {
   createNotification,
@@ -125,12 +127,18 @@ export type TransactionDTO = Prisma.TransactionGetPayload<{
   select: typeof TRANSACTION_SELECT;
 }>;
 
+/** Kiểm tra yêu cầu mua đã vượt quá thời hạn 7 ngày chờ phản hồi hay chưa. */
+function isPurchaseRequestExpired(createdAt?: Date | null, nowMs: number = Date.now()): boolean {
+  if (!createdAt) return false;
+  return nowMs - createdAt.getTime() > PURCHASE_REQUEST_TTL_MS;
+}
+
 /** Người bán chấp nhận yêu cầu mua -> khóa tin & tạo Transaction IN_PROGRESS. */
 export async function acceptPurchaseRequest(
   sellerUserId: string,
   requestId: string,
 ) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const req = await tx.purchaseRequest.findUnique({
       where: { id: requestId },
       select: {
@@ -138,6 +146,8 @@ export async function acceptPurchaseRequest(
         listingId: true,
         buyerId: true,
         status: true,
+        createdAt: true,
+        buyer: { select: { status: true } },
         listing: {
           select: { id: true, sellerId: true, status: true, title: true },
         },
@@ -163,6 +173,20 @@ export async function acceptPurchaseRequest(
     if (!check.ok) {
       throw new TransactionServiceError(check.code, check.message, check.status);
     }
+    if (req.buyer?.status && req.buyer.status !== USER_STATUS.ACTIVE) {
+      throw new TransactionServiceError(
+        "FORBIDDEN",
+        "Người mua đã bị khóa tài khoản.",
+        403,
+      );
+    }
+    if (isPurchaseRequestExpired(req.createdAt)) {
+      await tx.purchaseRequest.updateMany({
+        where: { id: req.id, status: PURCHASE_REQUEST_STATUS.PENDING },
+        data: { status: PURCHASE_REQUEST_STATUS.CANCELLED },
+      });
+      return { expired: true as const };
+    }
     if (req.transaction) {
       throw new TransactionServiceError(
         "CONFLICT",
@@ -183,10 +207,17 @@ export async function acceptPurchaseRequest(
       );
     }
 
-    await tx.purchaseRequest.update({
-      where: { id: req.id },
+    const acceptedRequest = await tx.purchaseRequest.updateMany({
+      where: { id: req.id, status: PURCHASE_REQUEST_STATUS.PENDING },
       data: { status: PURCHASE_REQUEST_STATUS.ACCEPTED },
     });
+    if (acceptedRequest.count !== 1) {
+      throw new TransactionServiceError(
+        "CONFLICT",
+        "Yêu cầu mua vừa được cập nhật. Vui lòng tải lại.",
+        409,
+      );
+    }
 
     const competingRequests = await tx.purchaseRequest.findMany({
       where: {
@@ -280,8 +311,17 @@ export async function acceptPurchaseRequest(
       tx,
     );
 
-    return transaction;
+    return { expired: false as const, transaction };
   });
+
+  if (result.expired) {
+    throw new TransactionServiceError(
+      "CONFLICT",
+      "Yêu cầu mua đã quá hạn 7 ngày và đã tự động hủy.",
+      409,
+    );
+  }
+  return result.transaction;
 }
 
 /** Người bán từ chối yêu cầu mua đang PENDING. */
@@ -289,13 +329,14 @@ export async function rejectPurchaseRequest(
   sellerUserId: string,
   requestId: string,
 ) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const req = await tx.purchaseRequest.findUnique({
       where: { id: requestId },
       select: {
         id: true,
         buyerId: true,
         status: true,
+        createdAt: true,
         listing: { select: { sellerId: true } },
       },
     });
@@ -316,12 +357,29 @@ export async function rejectPurchaseRequest(
     if (!check.ok) {
       throw new TransactionServiceError(check.code, check.message, check.status);
     }
+    if (isPurchaseRequestExpired(req.createdAt)) {
+      await tx.purchaseRequest.updateMany({
+        where: { id: req.id, status: PURCHASE_REQUEST_STATUS.PENDING },
+        data: { status: PURCHASE_REQUEST_STATUS.CANCELLED },
+      });
+      return { expired: true as const };
+    }
 
-    const rejectedRequest = await tx.purchaseRequest.update({
-      where: { id: req.id },
+    const rejectedUpdate = await tx.purchaseRequest.updateMany({
+      where: { id: req.id, status: PURCHASE_REQUEST_STATUS.PENDING },
       data: { status: PURCHASE_REQUEST_STATUS.REJECTED },
-      select: { id: true, status: true },
     });
+    if (rejectedUpdate.count !== 1) {
+      throw new TransactionServiceError(
+        "CONFLICT",
+        "Yêu cầu mua vừa được cập nhật. Vui lòng tải lại.",
+        409,
+      );
+    }
+    const rejectedRequest = {
+      id: req.id,
+      status: PURCHASE_REQUEST_STATUS.REJECTED,
+    };
     await createNotification(
       {
         userId: req.buyerId,
@@ -332,8 +390,17 @@ export async function rejectPurchaseRequest(
       },
       tx,
     );
-    return rejectedRequest;
+    return { expired: false as const, rejectedRequest };
   });
+
+  if (result.expired) {
+    throw new TransactionServiceError(
+      "CONFLICT",
+      "Yêu cầu mua đã quá hạn 7 ngày và đã tự động hủy.",
+      409,
+    );
+  }
+  return result.rejectedRequest;
 }
 
 /** Lịch sử & đơn giao dịch của user theo vai trò buyer, seller hoặc all. */
