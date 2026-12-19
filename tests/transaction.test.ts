@@ -297,6 +297,7 @@ describe("Transaction service cho giao dịch EXCHANGE", () => {
       .mockResolvedValueOnce({ count: 1 });
     vi
       .spyOn(prisma.transaction, "findUnique")
+      .mockResolvedValueOnce(exchangeTransaction as never)
       .mockResolvedValueOnce(
         { ...exchangeTransaction, sellerConfirmed: true } as never,
       )
@@ -450,6 +451,7 @@ describe("Transaction service cho giao dịch EXCHANGE", () => {
       .mockResolvedValueOnce({ count: 1 });
     vi
       .spyOn(prisma.transaction, "findUnique")
+      .mockResolvedValueOnce(purchaseTransaction as never)
       .mockResolvedValueOnce(
         { ...purchaseTransaction, sellerConfirmed: true } as never,
       )
@@ -833,6 +835,11 @@ describe("Sprint 3 — thông báo và lọc giao dịch (TV6)", () => {
       .mockResolvedValueOnce({ count: 1 })
       .mockResolvedValueOnce({ count: 1 });
     vi.spyOn(prisma.transaction, "findUnique")
+      .mockResolvedValueOnce({
+        ...purchase,
+        buyerConfirmed: true,
+        sellerConfirmed: false,
+      } as never)
       .mockResolvedValueOnce({
         ...purchase,
         buyerConfirmed: true,
