@@ -19,6 +19,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { ROLES, USER_STATUS } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Hồ sơ và bảo mật | Elade", description: "Quản lý hồ sơ và bảo mật tài khoản Elade." };
 
 export default async function ProfilePage() {
   let user;
