@@ -7,7 +7,7 @@
 - **Tác nhân chính** Người sử dụng Elade
 - **Tác nhân phụ** Không có
 - **Sự kiện kích hoạt** Khách gửi biểu mẫu đăng nhập hoặc người dùng chọn Đăng xuất.
-- **Mốc đối chiếu** `origin/main` (`23d5efd`). [Hợp đồng API TV1](../../../02-thietke/_api-tv1-auth.md) · [Ca kiểm thử](../../../03-kiemthu/use-cases/UC-02-dang-nhap-dang-xuat/test-cases.md)
+- **Mốc đối chiếu** V2 trên nhánh `feat/tv5-v2-auth-takeover` (20/12/2026). [Hợp đồng API TV1](../../../02-thietke/04-hop-dong-api.md) · [Ca kiểm thử](../../../03-kiemthu/use-cases/UC-02-dang-nhap-dang-xuat/test-cases.md)
 
 ## 2. Mô tả ngắn gọn
 
@@ -227,3 +227,25 @@ stateDiagram-v2
 Trạng thái tài khoản lấy từ DB, vòng đời phiên lấy theo cookie và hạn JWT.
 
 Quản trị viên đổi trạng thái tài khoản ngoài UC-02. Với cookie đang còn hạn, Hệ thống từ chối truy vấn khi DB ghi nhận `LOCKED`. Nhánh từ chối giữ nguyên cookie ở trình duyệt cho đến khi hết hạn hoặc người dùng đăng xuất.
+
+## 12. Đặc tả bổ sung V2 (20/12/2026, TV5 tiếp nhận TV1)
+
+- Login tối đa 10 lần/5 phút theo sliding window. Sai tài khoản/mật khẩu trả cùng 401; vượt hạn mức trả 429 RATE_LIMITED. Login thành công trong hạn mức reset bộ đếm login.
+- Bcrypt cost 10 luôn được so sánh kể cả email chưa tồn tại, dùng hash giả được tạo một lần khi nạp module; không kiểm thử bằng ngưỡng thời gian dễ dao động.
+- JWT có claim tv là số nguyên không âm. getCurrentUser xác minh chữ ký/cấu trúc rồi đối chiếu tv với User.tokenVersion trong DB. Không khớp thì 401; tài khoản LOCKED với phiên còn đúng phiên bản thì 403.
+- Login dùng tokenVersion hiện tại từ DB, không nhận phiên bản do client tự gửi; passwordHash/tokenVersion không xuất hiện trong DTO public.
+- Đăng xuất thường chỉ xóa cookie hiện tại. POST /api/auth/logout-all yêu cầu phiên ACTIVE và cùng nguồn, tăng tokenVersion bằng phép increment nguyên tử, xóa cookie và trả 200 { data: { reloginRequired: true } }.
+
+### Luồng đăng xuất mọi thiết bị
+
+| STT | Thực hiện bởi | Hành động |
+|---|---|---|
+| 1 | Người dùng | Tại /profile chọn Đăng xuất mọi thiết bị, xác nhận hộp thoại. |
+| 2 | Hệ thống | Kiểm tra nguồn request và phiên, chỉ lấy user.id từ cookie đã xác minh. |
+| 3 | Hệ thống | updateMany User theo id và ACTIVE, tăng tokenVersion, không đổi mật khẩu hay tài khoản khác. |
+| 4 | Hệ thống | Trả 200, hết hạn cookie và đưa về /login. JWT cũ trên các thiết bị khác bị từ chối ở lần gọi API tiếp theo. |
+
+- 1a: Đóng hộp thoại thì không gửi POST. 2a: Thiếu phiên hoặc tv cũ trả 401; nguồn sai/LOCKED trả 403.
+- 3a: Không còn user ACTIVE khi ghi trả 403, không báo thành công. 4a: Mất phản hồi phải kiểm tra lại phiên; không suy ra DB chưa commit chỉ từ lỗi mạng.
+- Redirect sau login: ADMIN về /admin; thành viên dùng next nội bộ an toàn hoặc /listings. Không đổi tên cookie/issuer cũ nhằm giữ hợp đồng dùng chung.
+- Hạn mức local dùng bucket hostname chung và email, không tin header IP tùy ý; không khẳng định phân biệt được IP socket hoặc chia sẻ hạn mức nhiều tiến trình.
