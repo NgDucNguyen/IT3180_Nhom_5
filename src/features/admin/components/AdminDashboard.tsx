@@ -347,18 +347,31 @@ export function AdminDashboard({
       }
 
       setReports((prev) =>
-        prev.map((item) =>
-          item.id === reportId
-            ? {
-                ...item,
-                status: body.data!.status,
-                adminNote: body.data!.adminNote,
-                listing: rejectListing
-                  ? { ...item.listing, status: LISTING_STATUS.REJECTED }
-                  : item.listing,
-              }
-            : item,
-        ),
+        prev.map((item) => {
+          if (item.id === reportId) {
+            return {
+              ...item,
+              status: body.data!.status,
+              adminNote: body.data!.adminNote,
+              listing: rejectListing
+                ? { ...item.listing, status: LISTING_STATUS.REJECTED }
+                : item.listing,
+            };
+          }
+          if (
+            rejectListing &&
+            item.listing.id === body.data!.listingId &&
+            item.status === REPORT_STATUS.PENDING
+          ) {
+            return {
+              ...item,
+              status: REPORT_STATUS.RESOLVED,
+              adminNote: body.data!.adminNote,
+              listing: { ...item.listing, status: LISTING_STATUS.REJECTED },
+            };
+          }
+          return item;
+        }),
       );
       if (rejectListing) {
         setListings((prev) =>
@@ -414,6 +427,17 @@ export function AdminDashboard({
           u.id === userItem.id ? { ...u, status: body.data!.status } : u,
         ),
       );
+      if (nextStatus === USER_STATUS.LOCKED) {
+        setListings((prev) =>
+          prev.map((l) =>
+            l.seller.id === userItem.id &&
+            (l.status === LISTING_STATUS.ACTIVE ||
+              l.status === LISTING_STATUS.PENDING)
+              ? { ...l, status: LISTING_STATUS.HIDDEN }
+              : l,
+          ),
+        );
+      }
       setNotice(
         nextStatus === USER_STATUS.LOCKED
           ? `Đã khóa tài khoản ${userItem.fullName}.`
@@ -475,7 +499,6 @@ export function AdminDashboard({
 
   async function handleCompleteTransaction(txId: string) {
     if (busyKey) return;
-    setBusyKey(`tx:${txId}`);
     setError("");
     setNotice("");
     const reason = (txCancelReasons[txId] ?? "").trim();
@@ -483,6 +506,7 @@ export function AdminDashboard({
       setError("Vui lòng nhập lý do phân xử (1-500 ký tự) trước khi chốt hoàn tất.");
       return;
     }
+    setBusyKey(`tx:${txId}`);
 
     try {
       const response = await fetch(`/api/admin/transactions/${txId}/complete`, {
@@ -500,14 +524,17 @@ export function AdminDashboard({
         return;
       }
 
-      const unlockedIds = new Set<string>([
+      const completedIds = new Set<string>([
         body.data.listingId,
         ...(body.data.secondaryListingId ? [body.data.secondaryListingId] : []),
       ]);
+      const nextListingStatus = body.data.secondaryListingId
+        ? LISTING_STATUS.EXCHANGED
+        : LISTING_STATUS.SOLD;
       setInProgressTxs((prev) => prev.filter((item) => item.id !== txId));
       setListings((prev) =>
         prev.map((l) =>
-          unlockedIds.has(l.id) ? { ...l, status: LISTING_STATUS.ACTIVE } : l,
+          completedIds.has(l.id) ? { ...l, status: nextListingStatus } : l,
         ),
       );
       setNotice("Đã phân xử chốt hoàn tất giao dịch tranh chấp.");
