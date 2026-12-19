@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Container } from "@/components/layout";
 import type { ListingCardItem } from "@/components/ui";
 import {
+  AlertTriangleIcon,
   CheckIcon,
   ClipboardIcon,
   LocationPinIcon,
@@ -17,7 +18,7 @@ import { parseImagesJson } from "@/features/discovery/utils";
 import { UserProfileTabs } from "@/features/review/components/UserProfileTabs";
 import { getUserReviewSummary } from "@/features/review/service";
 import { getCurrentUser } from "@/lib/auth";
-import { LISTING_STATUS } from "@/lib/constants";
+import { LISTING_STATUS, ROLES, USER_STATUS } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -56,6 +57,8 @@ export default async function PublicUserProfilePage({
         city: true,
         avatarUrl: true,
         coverUrl: true,
+        role: true,
+        status: true,
         createdAt: true,
         shop: {
           select: {
@@ -71,25 +74,27 @@ export default async function PublicUserProfilePage({
     getCurrentUser().catch(() => null),
   ]);
 
-  if (!user) {
+  if (!user || user.role === ROLES.ADMIN) {
     notFound();
   }
 
+  const isLocked = user.status !== USER_STATUS.ACTIVE;
   const isOwner = Boolean(viewer && viewer.id === user.id);
+
+  const allowedStatuses = isLocked
+    ? [LISTING_STATUS.SOLD, LISTING_STATUS.EXCHANGED]
+    : [LISTING_STATUS.ACTIVE, LISTING_STATUS.SOLD, LISTING_STATUS.EXCHANGED];
 
   const [rawListings, reviewSummary] = await Promise.all([
     prisma.listing.findMany({
       where: {
         sellerId: user.id,
         status: {
-          in: [
-            LISTING_STATUS.ACTIVE,
-            LISTING_STATUS.SOLD,
-            LISTING_STATUS.EXCHANGED,
-          ],
+          in: allowedStatuses,
         },
       },
       orderBy: { createdAt: "desc" },
+      take: 60,
       select: {
         id: true,
         title: true,
@@ -202,6 +207,22 @@ export default async function PublicUserProfilePage({
               <ProfileShareButton />
             </div>
           </ProfileHeaderMedia>
+
+          {/* Cảnh báo tài khoản bị khóa */}
+          {isLocked && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900"
+            >
+              <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+              <div>
+                <p className="font-bold">Tài khoản này hiện đang bị tạm khóa.</p>
+                <p className="mt-0.5 text-rose-800/90">
+                  Các tin đăng đang mở bán của tài khoản này đã được ẩn khỏi trang công khai và không thể giao dịch.
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Card 2: Tất cả tin đăng + Card 3: Đánh giá */}
           <UserProfileTabs

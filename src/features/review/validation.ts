@@ -31,10 +31,19 @@ export async function parseCreateReviewInput(
     throw new ReviewError("VALIDATION_ERROR", "Mã giao dịch không hợp lệ.", 400);
   }
 
-  const rating = typeof data.rating === "number" ? data.rating : Number(data.rating);
-  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
-    throw new ReviewError("VALIDATION_ERROR", "Số sao đánh giá phải từ 1 đến 5.", 400);
+  if (
+    typeof data.rating !== "number" ||
+    !Number.isInteger(data.rating) ||
+    data.rating < 1 ||
+    data.rating > 5
+  ) {
+    throw new ReviewError(
+      "VALIDATION_ERROR",
+      "Số sao đánh giá phải là số nguyên từ 1 đến 5.",
+      400,
+    );
   }
+  const rating = data.rating;
 
   const tags: string[] = [];
   if (data.tags !== undefined && data.tags !== null) {

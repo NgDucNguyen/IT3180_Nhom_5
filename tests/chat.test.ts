@@ -231,7 +231,7 @@ describe("Chat 1-1 API (/api/conversations)", () => {
         sessionCookie(buyerId),
       ),
     );
-    expect(res2.status).toBe(201);
+    expect(res2.status).toBe(200);
     const body2 = (await res2.json()) as {
       data: { conversation: { id: string; listing: { id: string } } };
     };

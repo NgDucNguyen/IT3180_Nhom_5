@@ -45,6 +45,7 @@ export interface ListingActionSlotsProps {
   sellerId?: string;
   sellerName: string;
   sellerPhone?: string | null;
+  sellerPhoneMasked?: string | null;
   purchaseSlot?: ReactNode;
   onPurchaseAction?: () => void;
   exchangeSlot?: ReactNode;
@@ -86,6 +87,7 @@ export function ListingActionSlots({
   sellerId,
   sellerName,
   sellerPhone,
+  sellerPhoneMasked,
   purchaseSlot,
   onPurchaseAction,
   exchangeSlot,
@@ -98,9 +100,13 @@ export function ListingActionSlots({
     useAppSession();
 
   const [activeSlot, setActiveSlot] = useState<ActiveSlotModal>(null);
-  const [phoneRevealed, setPhoneRevealed] = useState(false);
+  const [revealedPhone, setRevealedPhone] = useState<string | null>(null);
+  const [loadingPhone, setLoadingPhone] = useState(false);
   const [copiedPhone, setCopiedPhone] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  const displayMaskedPhone =
+    sellerPhoneMasked ?? (sellerPhone ? maskPhone(sellerPhone) : null);
 
   const [startingChat, setStartingChat] = useState(false);
   const [chatError, setChatError] = useState("");
@@ -222,16 +228,53 @@ export function ListingActionSlots({
     setCartNotice(isSaved ? "Đã bỏ lưu tin này." : "Đã lưu tin vào danh sách yêu thích.");
   }
 
-  function handleRevealOrCopyPhone() {
-    if (!sellerPhone) return;
-    if (!phoneRevealed) {
-      setPhoneRevealed(true);
+  async function handleRevealOrCopyPhone() {
+    if (!displayMaskedPhone || loadingPhone) return;
+    if (revealedPhone) {
+      if (typeof navigator !== "undefined" && navigator.clipboard) {
+        void navigator.clipboard.writeText(revealedPhone);
+        setCopiedPhone(true);
+        window.setTimeout(() => setCopiedPhone(false), 2000);
+      }
       return;
     }
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      void navigator.clipboard.writeText(sellerPhone);
-      setCopiedPhone(true);
-      window.setTimeout(() => setCopiedPhone(false), 2000);
+
+    if (sellerPhone) {
+      setRevealedPhone(sellerPhone);
+      return;
+    }
+
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+
+    setLoadingPhone(true);
+    setChatError("");
+    try {
+      const res = await fetch(`/api/listings/${listingId}/contact`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (res.status === 401) {
+        router.push("/login");
+        return;
+      }
+      const body = (await res.json()) as {
+        data?: { phone?: string | null };
+        error?: { message?: string };
+      };
+      if (!res.ok || !body.data?.phone) {
+        setChatError(
+          body.error?.message ?? "Không thể tải số điện thoại người bán lúc này.",
+        );
+        return;
+      }
+      setRevealedPhone(body.data.phone);
+    } catch {
+      setChatError("Không thể kết nối máy chủ. Vui lòng thử lại.");
+    } finally {
+      setLoadingPhone(false);
     }
   }
 
@@ -447,19 +490,22 @@ export function ListingActionSlots({
 
       {/* Nút hành động chính: Hiện số điện thoại + Chat */}
       <div className="grid grid-cols-2 gap-2.5">
-        {sellerPhone ? (
+        {displayMaskedPhone ? (
           <button
             type="button"
-            onClick={handleRevealOrCopyPhone}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-[#7c4a2d] bg-white px-3 py-2.5 text-xs font-extrabold text-[#7c4a2d] transition hover:bg-[#f5ece4]"
+            disabled={loadingPhone}
+            onClick={() => void handleRevealOrCopyPhone()}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-[#7c4a2d] bg-white px-3 py-2.5 text-xs font-extrabold text-[#7c4a2d] transition hover:bg-[#f5ece4] disabled:opacity-60"
           >
             <PhoneIcon className="h-4 w-4 shrink-0" />
             <span>
-              {copiedPhone
-                ? "Đã sao chép!"
-                : phoneRevealed
-                  ? sellerPhone
-                  : `Hiện số ${maskPhone(sellerPhone)}`}
+              {loadingPhone
+                ? "Đang tải SĐT..."
+                : copiedPhone
+                  ? "Đã sao chép!"
+                  : revealedPhone
+                    ? revealedPhone
+                    : `Hiện số ${displayMaskedPhone}`}
             </span>
           </button>
         ) : (

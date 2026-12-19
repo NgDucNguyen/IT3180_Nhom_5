@@ -29,6 +29,14 @@ interface ListingDetailPageProps {
   params: Promise<{ id: string }>;
 }
 
+function maskPhoneForSsr(phone: string | null): string | null {
+  if (!phone) return null;
+  const clean = phone.trim();
+  if (!clean) return null;
+  if (clean.length <= 4) return "****";
+  return `${clean.slice(0, Math.min(6, clean.length - 4))}****`;
+}
+
 /**
  * Trang Chi tiết sản phẩm (/listings/[id]) tông Nâu Ấm:
  * Thanh neo mục lục + Gallery ảnh + Khoảng giá thị trường + Chat nhanh 1 chạm +
@@ -359,7 +367,7 @@ export default async function ListingDetailPage({
                 isAvailableForDeal={listing.isAvailableForDeal}
                 sellerId={listing.seller.id}
                 sellerName={listing.seller.fullName}
-                sellerPhone={listing.seller.phone}
+                sellerPhoneMasked={maskPhoneForSsr(listing.seller.phone)}
               />
             </div>
           </div>

@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   LISTING_STATUS,
@@ -290,6 +291,13 @@ export async function getOrCreateConversation(
       409,
     );
   }
+  if (listing.seller.role === ROLES.ADMIN) {
+    throw new ChatError(
+      "FORBIDDEN",
+      "Không thể tạo cuộc trò chuyện với tài khoản Quản trị viên.",
+      403,
+    );
+  }
   if (listing.seller.status !== USER_STATUS.ACTIVE) {
     throw new ChatError(
       "FORBIDDEN",
@@ -300,74 +308,105 @@ export async function getOrCreateConversation(
 
   const participantKey = buildParticipantKey(userId, listing.sellerId);
 
-  const conversation = await prisma.$transaction(async (tx) => {
-    const now = new Date();
-    const conv = await tx.conversation.upsert({
-      where: { participantKey },
-      update: {
-        listingId: listing.id,
-        ...(initialMessage ? { lastMessageAt: now } : {}),
-      },
-      create: {
-        participantKey,
-        listingId: listing.id,
-        buyerId: userId,
-        sellerId: listing.sellerId,
-        lastMessageAt: now,
-      },
-      select: { id: true },
-    });
-
-    if (initialMessage) {
-      await tx.message.create({
-        data: {
-          conversationId: conv.id,
-          senderId: userId,
-          listingId: listing.id,
-          content: initialMessage,
-        },
+  const runUpsert = async (): Promise<{ id: string; created: boolean }> =>
+    prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const existing = await tx.conversation.findUnique({
+        where: { participantKey },
         select: { id: true },
       });
 
-      const chatLink = `/chat?id=${conv.id}`;
-      const existingUnread = await tx.notification.findFirst({
-        where: {
-          userId: listing.sellerId,
-          type: NOTIFICATION_TYPE.NEW_CHAT_MESSAGE,
-          link: chatLink,
-          isRead: false,
-        },
-        select: { id: true },
-      });
-
-      const previewMessage = `${sender.fullName} nhắn về "${listing.title}": ${initialMessage.slice(0, 80)}`;
-      if (existingUnread) {
-        await tx.notification.update({
-          where: { id: existingUnread.id },
+      let conv: { id: string };
+      let created = false;
+      if (existing) {
+        conv = await tx.conversation.update({
+          where: { id: existing.id },
           data: {
-            message: previewMessage,
-            createdAt: now,
+            listingId: listing.id,
+            ...(initialMessage ? { lastMessageAt: now } : {}),
           },
           select: { id: true },
         });
       } else {
-        await createNotification(
-          {
+        conv = await tx.conversation.create({
+          data: {
+            participantKey,
+            listingId: listing.id,
+            buyerId: userId,
+            sellerId: listing.sellerId,
+            lastMessageAt: now,
+          },
+          select: { id: true },
+        });
+        created = true;
+      }
+
+      if (initialMessage) {
+        await tx.message.create({
+          data: {
+            conversationId: conv.id,
+            senderId: userId,
+            listingId: listing.id,
+            content: initialMessage,
+          },
+          select: { id: true },
+        });
+
+        const chatLink = `/chat?id=${conv.id}`;
+        const existingUnread = await tx.notification.findFirst({
+          where: {
             userId: listing.sellerId,
             type: NOTIFICATION_TYPE.NEW_CHAT_MESSAGE,
-            title: "Tin nhắn mới từ người quan tâm",
-            message: previewMessage,
             link: chatLink,
+            isRead: false,
           },
-          tx,
-        );
+          select: { id: true },
+        });
+
+        const previewMessage = `${sender.fullName} nhắn về "${listing.title}": ${initialMessage.slice(0, 80)}`;
+        if (existingUnread) {
+          await tx.notification.update({
+            where: { id: existingUnread.id },
+            data: {
+              message: previewMessage,
+              createdAt: now,
+            },
+            select: { id: true },
+          });
+        } else {
+          await createNotification(
+            {
+              userId: listing.sellerId,
+              type: NOTIFICATION_TYPE.NEW_CHAT_MESSAGE,
+              title: "Tin nhắn mới từ người quan tâm",
+              message: previewMessage,
+              link: chatLink,
+            },
+            tx,
+          );
+        }
       }
+
+      return { id: conv.id, created };
+    });
+
+  let conversation: { id: string; created: boolean };
+  try {
+    conversation = await runUpsert();
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      // Hai request mở chat đồng thời giữa cùng cặp người dùng -> thử lại để cập nhật hội thoại vừa tạo
+      conversation = await runUpsert();
+    } else {
+      throw error;
     }
+  }
 
-    return conv;
-  });
-
-  return getConversationMessages(userId, conversation.id);
+  const detail = await getConversationMessages(userId, conversation.id);
+  return { ...detail, created: conversation.created };
 }
 
 /** Lấy chi tiết hội thoại và tối đa 150 tin nhắn mới nhất giữa 2 người dùng. */
@@ -458,36 +497,58 @@ export async function sendMessage(
   if (attachedListingId) {
     const found = await prisma.listing.findUnique({
       where: { id: attachedListingId },
-      select: { id: true, title: true },
+      select: { id: true, title: true, status: true, sellerId: true },
     });
-    if (found) {
-      validAttachedListing = found;
+    if (!found) {
+      throw new ChatError("NOT_FOUND", "Tin đăng đính kèm không tồn tại.", 404);
     }
+    if (found.sellerId !== conv.buyerId && found.sellerId !== conv.sellerId) {
+      throw new ChatError(
+        "FORBIDDEN",
+        "Tin đăng đính kèm phải thuộc một trong hai thành viên cuộc trò chuyện.",
+        403,
+      );
+    }
+    if (found.status !== LISTING_STATUS.ACTIVE) {
+      throw new ChatError(
+        "CONFLICT",
+        "Chỉ có thể đính kèm tin đăng đang ở trạng thái mở bán.",
+        409,
+      );
+    }
+    validAttachedListing = { id: found.id, title: found.title };
   }
 
   const recipientId = conv.buyerId === userId ? conv.sellerId : conv.buyerId;
   const [sender, recipient] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
-      select: { fullName: true, role: true },
+      select: { fullName: true, role: true, status: true },
     }),
     prisma.user.findUnique({
       where: { id: recipientId },
-      select: { status: true },
+      select: { status: true, role: true },
     }),
   ]);
 
-  if (sender?.role === ROLES.ADMIN) {
+  if (!sender || sender.status !== USER_STATUS.ACTIVE) {
+    throw new ChatError("FORBIDDEN", "Tài khoản không ở trạng thái hoạt động.", 403);
+  }
+  if (sender.role === ROLES.ADMIN) {
     throw new ChatError(
       "FORBIDDEN",
       "Tài khoản Quản trị viên không tham gia trò chuyện mua bán.",
       403,
     );
   }
-  if (!recipient || recipient.status !== USER_STATUS.ACTIVE) {
+  if (
+    !recipient ||
+    recipient.status !== USER_STATUS.ACTIVE ||
+    recipient.role === ROLES.ADMIN
+  ) {
     throw new ChatError(
       "FORBIDDEN",
-      "Tài khoản đối tác hiện đang bị khóa, không thể gửi tin nhắn.",
+      "Tài khoản đối tác hiện không khả dụng để nhận tin nhắn.",
       403,
     );
   }

@@ -4,6 +4,7 @@ import {
   LISTING_STATUS,
   PURCHASE_REQUEST_STATUS,
   ROLES,
+  USER_STATUS,
   type Condition,
   type ListingStatus,
 } from "@/lib/constants";
@@ -119,6 +120,7 @@ function buildActiveListingWhere(
 ): Prisma.ListingWhereInput {
   const andConditions: Prisma.ListingWhereInput[] = [
     { status: LISTING_STATUS.ACTIVE },
+    { seller: { status: USER_STATUS.ACTIVE } },
   ];
 
   if (!options?.omitCategory && filters.category) {
@@ -194,7 +196,10 @@ export async function getDiscoveryCatalog(
             _count: {
               select: {
                 listings: {
-                  where: { status: LISTING_STATUS.ACTIVE },
+                  where: {
+                    status: LISTING_STATUS.ACTIVE,
+                    seller: { status: USER_STATUS.ACTIVE },
+                  },
                 },
               },
             },
@@ -210,19 +215,26 @@ export async function getDiscoveryCatalog(
             _count: {
               select: {
                 listings: {
-                  where: { status: LISTING_STATUS.ACTIVE },
+                  where: {
+                    status: LISTING_STATUS.ACTIVE,
+                    seller: { status: USER_STATUS.ACTIVE },
+                  },
                 },
               },
             },
           },
         }),
         prisma.listing.count({
-          where: { status: LISTING_STATUS.ACTIVE },
+          where: {
+            status: LISTING_STATUS.ACTIVE,
+            seller: { status: USER_STATUS.ACTIVE },
+          },
         }),
         prisma.listing.count({
           where: {
             status: LISTING_STATUS.ACTIVE,
             allowExchange: true,
+            seller: { status: USER_STATUS.ACTIVE },
           },
         }),
       ]);
@@ -276,12 +288,16 @@ export async function getDiscoveryCatalog(
         },
       }),
       prisma.listing.count({
-        where: { status: LISTING_STATUS.ACTIVE },
+        where: {
+          status: LISTING_STATUS.ACTIVE,
+          seller: { status: USER_STATUS.ACTIVE },
+        },
       }),
       prisma.listing.count({
         where: {
           status: LISTING_STATUS.ACTIVE,
           allowExchange: true,
+          seller: { status: USER_STATUS.ACTIVE },
         },
       }),
     ]);
@@ -397,6 +413,7 @@ export async function getHomeFeaturedData(): Promise<{
       where: {
         status: LISTING_STATUS.ACTIVE,
         allowExchange: true,
+        seller: { status: USER_STATUS.ACTIVE },
       },
       orderBy: { createdAt: "desc" },
       take: 10,
@@ -405,6 +422,7 @@ export async function getHomeFeaturedData(): Promise<{
     prisma.listing.findMany({
       where: {
         status: LISTING_STATUS.ACTIVE,
+        seller: { status: USER_STATUS.ACTIVE },
       },
       orderBy: { createdAt: "desc" },
       take: 10,
@@ -552,6 +570,7 @@ export async function getListingDetailById(
           phone: true,
           city: true,
           avatarUrl: true,
+          status: true,
           createdAt: true,
           shop: {
             select: {
@@ -597,12 +616,14 @@ export async function getListingDetailById(
     viewer && (viewer.role === ROLES.ADMIN || viewer.id === row.seller.id),
   );
 
+  const sellerActive = row.seller.status === USER_STATUS.ACTIVE;
   const canViewDetail =
-    isListingPubliclyVisible(status) ||
-    status === LISTING_STATUS.IN_TRANSACTION ||
-    status === LISTING_STATUS.SOLD ||
-    status === LISTING_STATUS.EXCHANGED ||
-    isOwnerOrAdmin;
+    isOwnerOrAdmin ||
+    (sellerActive &&
+      (isListingPubliclyVisible(status) ||
+        status === LISTING_STATUS.IN_TRANSACTION ||
+        status === LISTING_STATUS.SOLD ||
+        status === LISTING_STATUS.EXCHANGED));
 
   if (!canViewDetail) {
     return { listing: null, relatedListings: [] };
@@ -613,6 +634,7 @@ export async function getListingDetailById(
       where: {
         categoryId: row.category.id,
         status: LISTING_STATUS.ACTIVE,
+        seller: { status: USER_STATUS.ACTIVE },
         id: { not: row.id },
       },
       orderBy: { createdAt: "desc" },
@@ -686,11 +708,11 @@ export async function getListingDetailById(
       averageRating: sellerStats?.averageRating ?? 0,
       reviewCount: sellerStats?.reviewCount ?? 0,
       shop: row.seller.shop,
-      activeListingCount: row.seller._count.listings,
+      activeListingCount: sellerActive ? row.seller._count.listings : 0,
       soldListingCount: soldCount,
     },
     marketPriceRange,
-    isAvailableForDeal: isListingAvailableForDeal(status),
+    isAvailableForDeal: isListingAvailableForDeal(status) && sellerActive,
     pendingPurchaseRequestCount: row._count.purchaseRequests,
     pendingExchangeOfferCount: row._count.offersAsTarget,
   };
@@ -713,6 +735,7 @@ export async function getListingsForComparison(
     where: {
       id: { in: ids },
       status: LISTING_STATUS.ACTIVE,
+      seller: { status: USER_STATUS.ACTIVE },
     },
     select: LISTING_CARD_SELECT,
   });
