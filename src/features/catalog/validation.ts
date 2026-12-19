@@ -5,6 +5,9 @@
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ICON_KEY_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/i;
 const EMOJI_REGEX = /\p{Extended_Pictographic}/u;
+const CONTROL_FORMAT_REGEX = /[\p{Cc}\p{Cf}]/u;
+const UNSAFE_URL_CHARS_REGEX = /[\\\u0000-\u001f\u007f\s]/;
+const INTERNAL_SVG_ICON_REGEX = /^\/images\/(?:[a-z0-9._-]+\/)*[a-z0-9._-]+\.svg$/i;
 const RESERVED_CATALOG_SLUGS = new Set([
   "new",
   "create",
@@ -68,6 +71,12 @@ export function validateCatalogName(raw: unknown): ValidationResult<string> {
     return { valid: false, message: "Tên không hợp lệ (bắt buộc là chuỗi)." };
   }
   const trimmed = raw.trim().replace(/\s+/g, " ");
+  if (CONTROL_FORMAT_REGEX.test(trimmed)) {
+    return {
+      valid: false,
+      message: "Tên danh mục/thương hiệu không được chứa ký tự điều khiển hoặc ký tự ẩn.",
+    };
+  }
   if (trimmed.length < 2 || trimmed.length > 80) {
     return { valid: false, message: "Tên phải dài từ 2 đến 80 ký tự." };
   }
@@ -135,6 +144,9 @@ function validateOptionalString(
   if (!trimmed) {
     return { valid: true, data: null };
   }
+  if (CONTROL_FORMAT_REGEX.test(trimmed)) {
+    return { valid: false, message: `${label} không được chứa ký tự điều khiển hoặc ký tự ẩn.` };
+  }
   if (trimmed.length > maxLength) {
     return {
       valid: false,
@@ -159,7 +171,9 @@ function validateOptionalIcon(raw: unknown): ValidationResult<string | null> {
   }
   const isSvgKey = ICON_KEY_REGEX.test(icon);
   const isInternalSvgPath =
-    icon.startsWith("/images/") && !icon.startsWith("//") && icon.endsWith(".svg");
+    !UNSAFE_URL_CHARS_REGEX.test(icon) &&
+    !icon.includes("..") &&
+    INTERNAL_SVG_ICON_REGEX.test(icon);
   if (!isSvgKey && !isInternalSvgPath) {
     return {
       valid: false,
@@ -176,9 +190,27 @@ function validateOptionalLogoUrl(raw: unknown): ValidationResult<string | null> 
     return base;
   }
   const url = base.data;
+  if (UNSAFE_URL_CHARS_REGEX.test(url) || url.includes("..")) {
+    return {
+      valid: false,
+      message: "logoUrl chứa ký tự không an toàn hoặc đường dẫn không hợp lệ.",
+    };
+  }
   const isInternal = url.startsWith("/") && !url.startsWith("//");
-  const isHttp = url.startsWith("http://") || url.startsWith("https://");
-  if (!isInternal && !isHttp) {
+  let isValidHttp = false;
+  if (url.startsWith("http://") || url.startsWith("https://")) {
+    try {
+      const parsed = new URL(url);
+      isValidHttp =
+        (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+        parsed.hostname.length > 0 &&
+        parsed.username === "" &&
+        parsed.password === "";
+    } catch {
+      isValidHttp = false;
+    }
+  }
+  if (!isInternal && !isValidHttp) {
     return {
       valid: false,
       message: "logoUrl phải là đường dẫn nội bộ (/) hoặc URL http/https hợp lệ.",

@@ -20,7 +20,11 @@ export interface CreateNotificationInput {
  */
 export function sanitizeNotificationLink(link: string): string {
   const trimmed = link.trim();
-  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || /[\r\n]/.test(trimmed)) {
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    /[\\\u0000-\u001f\u007f]/.test(trimmed)
+  ) {
     return "/";
   }
   return trimmed;
