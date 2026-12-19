@@ -26,7 +26,6 @@ export interface ExchangesWorkspaceProps {
 
 export function ExchangesWorkspace({
   currentUserId,
-  currentUserRole,
   initialOffers,
   exchangeTargets = [],
 }: ExchangesWorkspaceProps) {
@@ -173,9 +172,9 @@ export function ExchangesWorkspace({
 
   return (
     <div className="space-y-5">
-      <Card className="space-y-3 rounded-2xl border-[#e7dfd8] p-4">
-        <h2 className="font-extrabold text-[#222222]">Tạo đề nghị trao đổi mới</h2>
-        <p className="text-sm text-[#6b5e55]">
+      <Card className="space-y-3 rounded-2xl border-border-subtle p-4">
+        <h2 className="font-extrabold text-foreground">Tạo đề nghị trao đổi mới</h2>
+        <p className="text-sm text-muted-foreground">
           Chọn một thiết bị đang nhận trao đổi, sau đó chọn thiết bị đang mở bán của bạn để gửi đề nghị.
           Trong giao dịch, bên gửi là bên mua và bên nhận là bên bán theo quy ước kỹ thuật; cả hai đều phải xác nhận hoàn tất.
         </p>
@@ -194,15 +193,15 @@ export function ExchangesWorkspace({
       </Card>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Hộp đề nghị trao đổi" className="inline-flex flex-wrap rounded-xl border border-[#e7dfd8] bg-white p-1">
+        <div role="tablist" aria-label="Hộp đề nghị trao đổi" className="inline-flex flex-wrap rounded-xl border border-border-subtle bg-surface p-1">
           <button
             type="button"
             onClick={() => setTab("all")}
             role="tab" aria-selected={tab === "all"}
             className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
               tab === "all"
-                ? "bg-[#7c4a2d] text-white"
-                : "text-[#57493f] hover:bg-[#faf7f4]"
+                ? "bg-primary text-white"
+                : "text-muted-foreground hover:bg-muted"
             }`}
           >
             Tất cả ({offers.length})
@@ -213,13 +212,13 @@ export function ExchangesWorkspace({
             role="tab" aria-selected={tab === "received"}
             className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
               tab === "received"
-                ? "bg-[#7c4a2d] text-white"
-                : "text-[#57493f] hover:bg-[#faf7f4]"
+                ? "bg-primary text-white"
+                : "text-muted-foreground hover:bg-muted"
             }`}
           >
             Đề nghị đã nhận ({receivedOffers.length})
             {pendingReceivedCount > 0 && (
-              <span className="ml-1.5 rounded-full bg-amber-300 px-1.5 py-0.5 text-[10px] font-extrabold text-[#3e2723]">
+              <span className="ml-1.5 rounded-full bg-warning/20 px-1.5 py-0.5 text-[10px] font-extrabold text-foreground">
                 {pendingReceivedCount}
               </span>
             )}
@@ -230,8 +229,8 @@ export function ExchangesWorkspace({
             role="tab" aria-selected={tab === "sent"}
             className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
               tab === "sent"
-                ? "bg-[#7c4a2d] text-white"
-                : "text-[#57493f] hover:bg-[#faf7f4]"
+                ? "bg-primary text-white"
+                : "text-muted-foreground hover:bg-muted"
             }`}
           >
             Đề nghị đã gửi ({sentOffers.length})
@@ -240,7 +239,7 @@ export function ExchangesWorkspace({
 
         <Link
           href="/listings?allowExchange=true"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
         >
           <ExchangeSwapIcon className="h-3.5 w-3.5 shrink-0" />
           Tìm máy nhận trao đổi
@@ -250,7 +249,7 @@ export function ExchangesWorkspace({
       {error && (
         <div
           role="alert"
-          className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
+          className="rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm font-medium text-danger"
         >
           {error}
         </div>
@@ -259,12 +258,12 @@ export function ExchangesWorkspace({
       {notice && (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-success/30 bg-success/10 px-4 py-3 text-sm font-medium text-success"
         >
           <span>{notice}</span>
           <Link
             href="/transactions"
-            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500"
+            className="rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-white hover:bg-success/100"
           >
             Mở Đơn bán &amp; Giao dịch →
           </Link>
@@ -273,9 +272,9 @@ export function ExchangesWorkspace({
 
       {visibleOffers.length === 0 ? (
         <EmptyState
-          icon={<ExchangeSwapIcon className="h-7 w-7 text-[#7c4a2d]" />}
+          icon={<ExchangeSwapIcon className="h-7 w-7 text-primary" />}
           title="Chưa có đề nghị trao đổi nào"
-          description="Khi xem một thiết bị có bật 'Nhận trao đổi', bạn có thể chọn máy ACTIVE của mình kèm tiền bù để gửi đề nghị."
+          description="Khi xem một thiết bị có bật 'Nhận trao đổi', bạn có thể chọn máy đang hoạt động của mình kèm tiền bù để gửi đề nghị."
           actionLabel="Xem máy nhận trao đổi"
           actionHref="/listings?allowExchange=true"
         />
@@ -294,32 +293,32 @@ export function ExchangesWorkspace({
             )[0];
 
             const proposerLabel =
-              offer.proposer.shop?.name ?? offer.proposer.fullName;
+              offer.proposer.fullName;
             const receiverLabel =
-              offer.receiver.shop?.name ?? offer.receiver.fullName;
+              offer.receiver.fullName;
 
             return (
               <Card
                 key={offer.id}
-                className="rounded-2xl border-slate-200 p-4 shadow-xs sm:p-5"
+                className="rounded-2xl border-border-subtle p-4 shadow-xs sm:p-5"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge status={offer.status} entity="exchangeOffer" />
                     <span
                       className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
                         isReceiver
-                          ? "bg-indigo-50 text-indigo-700"
-                          : "bg-slate-100 text-slate-700"
+                          ? "bg-primary/10 text-primary"
+                          : "bg-muted text-foreground"
                       }`}
                     >
                       {isReceiver
-                        ? `Đề nghị gửi tới Shop của bạn từ ${proposerLabel}`
+                        ? `Đề nghị gửi tới bạn từ ${proposerLabel}`
                         : `Bạn đề nghị đổi tới ${receiverLabel}`}
                     </span>
                   </div>
 
-                  <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                  <span className="rounded-lg border border-warning/30 bg-warning/10 px-2.5 py-1 text-xs font-semibold text-foreground">
                     {offer.cashTopUp > 0 ? (
                       <>
                         Tiền bù kèm (người gửi trả):{" "}
@@ -333,10 +332,10 @@ export function ExchangesWorkspace({
 
                 <div className="mt-4 grid gap-3 md:grid-cols-[1fr_auto_1fr] md:items-center">
                   {/* Máy đem đổi (của proposer) */}
-                  <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                  <div className="flex items-center gap-3 rounded-xl border border-border-subtle bg-muted p-3">
                     <Link
                       href={`/listings/${offer.offeredListing.id}`}
-                      className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-white"
+                      className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-surface"
                     >
                       <img
                         src={offeredImg}
@@ -345,12 +344,12 @@ export function ExchangesWorkspace({
                       />
                     </Link>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                         Máy đem đổi · {proposerLabel}
                       </p>
                       <Link
                         href={`/listings/${offer.offeredListing.id}`}
-                        className="line-clamp-1 text-sm font-bold text-slate-900 hover:text-indigo-600"
+                        className="line-clamp-1 text-sm font-bold text-foreground hover:text-primary"
                       >
                         {offer.offeredListing.title}
                       </Link>
@@ -364,15 +363,15 @@ export function ExchangesWorkspace({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-center text-indigo-600">
+                  <div className="flex items-center justify-center text-primary">
                     <ExchangeSwapIcon className="h-5 w-5" />
                   </div>
 
                   {/* Máy mục tiêu (của receiver) */}
-                  <div className="flex items-center gap-3 rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-3">
+                  <div className="flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3">
                     <Link
                       href={`/listings/${offer.targetListing.id}`}
-                      className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-white"
+                      className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-surface"
                     >
                       <img
                         src={targetImg}
@@ -381,18 +380,18 @@ export function ExchangesWorkspace({
                       />
                     </Link>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-600">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-primary">
                         Máy mục tiêu ·{" "}
                         <Link
                           href={`/users/${offer.receiver.id}`}
-                          className="underline hover:text-[#7c4a2d]"
+                          className="underline hover:text-primary"
                         >
                           {receiverLabel}
                         </Link>
                       </p>
                       <Link
                         href={`/listings/${offer.targetListing.id}`}
-                        className="line-clamp-1 text-sm font-bold text-slate-900 hover:text-indigo-600"
+                        className="line-clamp-1 text-sm font-bold text-foreground hover:text-primary"
                       >
                         {offer.targetListing.title}
                       </Link>
@@ -408,14 +407,14 @@ export function ExchangesWorkspace({
                 </div>
 
                 {offer.message && (
-                  <p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-700">
-                    <span className="font-semibold text-slate-500">Lời nhắn:</span>{" "}
+                  <p className="mt-3 rounded-xl bg-muted px-3 py-2 text-xs text-foreground">
+                    <span className="font-semibold text-muted-foreground">Lời nhắn:</span>{" "}
                     “{offer.message}”
                   </p>
                 )}
 
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                  <span className="text-xs text-slate-400">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3">
+                  <span className="text-xs text-muted-foreground">
                     Tạo lúc{" "}
                     {new Date(offer.createdAt).toLocaleString("vi-VN")}
                   </span>
@@ -461,7 +460,7 @@ export function ExchangesWorkspace({
                     {offer.transaction && (
                       <Link
                         href="/transactions"
-                        className="inline-flex items-center rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                        className="inline-flex items-center rounded-xl border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/15"
                       >
                         Xem giao dịch trao đổi →
                       </Link>
@@ -485,7 +484,7 @@ export function ExchangesWorkspace({
           confirmState?.action === "accept"
             ? "Cả hai thiết bị sẽ được giữ chỗ cho giao dịch này. Các đề nghị cạnh tranh đang chờ sẽ bị từ chối."
             : confirmState?.action === "reject"
-            ? "Đề nghị trao đổi này sẽ chuyển sang trạng thái REJECTED."
+            ? "Đề nghị trao đổi này sẽ bị từ chối."
             : "Đề nghị trao đổi sẽ bị hủy và không thể khôi phục."
         }
         confirmLabel={
@@ -496,7 +495,7 @@ export function ExchangesWorkspace({
         onConfirm={handleConfirmedAction}
         onClose={() => { if (!acting.current) setConfirmState(null); }}
       >
-        {error && <p role="alert" className="text-rose-700">{error}</p>}
+        {error && <p role="alert" className="text-danger">{error}</p>}
       </ConfirmDialog>
       {selectedTarget && <ExchangeOfferModal open={createOpen} targetListing={selectedTarget}
         onClose={() => setCreateOpen(false)} onCreated={async () => {

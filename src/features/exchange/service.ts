@@ -132,14 +132,12 @@ const EXCHANGE_OFFER_SELECT = {
     select: {
       id: true,
       fullName: true,
-      shop: { select: { name: true, slug: true } },
     },
   },
   receiver: {
     select: {
       id: true,
       fullName: true,
-      shop: { select: { name: true, slug: true } },
     },
   },
   transaction: { select: { id: true, status: true } },
@@ -570,7 +568,7 @@ export async function updateExchangeOfferStatus(
     } catch {
       throw new ExchangeError(
         "CONFLICT",
-        "Chỉ xử lý được đề nghị đang chờ phản hồi (PENDING).",
+        "Chỉ xử lý được đề nghị đang chờ phản hồi.",
         409,
       );
     }
