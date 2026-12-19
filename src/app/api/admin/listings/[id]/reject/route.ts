@@ -3,6 +3,7 @@ import { ok } from "@/lib/api-response";
 import { requireAdmin } from "@/lib/auth";
 import { assertSameOrigin } from "@/features/auth/validation";
 import {
+  AdminReportError,
   adminErrorResponse,
   moderateListingByAdmin,
 } from "@/features/admin/service";
@@ -16,15 +17,40 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     assertSameOrigin(request);
     const admin = await requireAdmin(request);
     const { id } = await context.params;
+
+    const rawBody = await request.text();
     let reason: string | undefined;
-    try {
-      const body = (await request.json()) as { reason?: unknown };
-      if (typeof body?.reason === "string") {
-        reason = body.reason;
+    if (rawBody.trim() !== "") {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(rawBody);
+      } catch {
+        throw new AdminReportError(
+          "VALIDATION_ERROR",
+          "Nội dung JSON không hợp lệ.",
+          400,
+        );
       }
-    } catch {
-      // Cho phép gửi body rỗng khi Admin không nhập lý do từ chối
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new AdminReportError(
+          "VALIDATION_ERROR",
+          "Dữ liệu không hợp lệ.",
+          400,
+        );
+      }
+      const rawReason = (parsed as { reason?: unknown }).reason;
+      if (rawReason !== undefined && typeof rawReason !== "string") {
+        throw new AdminReportError(
+          "VALIDATION_ERROR",
+          "Lý do từ chối không hợp lệ.",
+          400,
+        );
+      }
+      if (typeof rawReason === "string") {
+        reason = rawReason.trim() || undefined;
+      }
     }
+
     const response = ok(
       await moderateListingByAdmin(id, "reject", admin.id, reason),
     );
