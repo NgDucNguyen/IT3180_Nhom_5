@@ -43,7 +43,7 @@ function request(path: string, body?: unknown, session?: string) {
 }
 
 beforeAll(() => { process.env.JWT_SECRET = randomUUID() + randomUUID(); });
-beforeEach(() => authRateLimiter.clear());
+beforeEach(() => { authRateLimiter.clear(); vi.clearAllMocks(); });
 
 describe("TV1-10 - upload hồ sơ trên SQLite thật", () => {
   const directory = join(process.cwd(), "public", "uploads", "profiles");
@@ -125,6 +125,46 @@ describe("TV1-10 - upload hồ sơ trên SQLite thật", () => {
 });
 
 describe("TV1 V2 - thu hồi phiên", () => {
+  it("TC-02-V2-04: login thành công reset hạn mức, register lần thứ sáu trả 429", async () => {
+    const account = await prisma.user.create({ data: { email: `security-${randomUUID()}@example.test`, fullName: "Kiểm thử hạn mức", passwordHash: await hash(password, 10) }, select: { id: true, email: true } });
+    createdIds.push(account.id);
+    for (let i = 0; i < 9; i++) expect((await login(request("login", { email: account.email, password: "wrong" }))).status).toBe(401);
+    expect((await login(request("login", { email: account.email, password }))).status).toBe(200);
+    for (let i = 0; i < 9; i++) expect((await login(request("login", { email: account.email, password: "wrong" }))).status).toBe(401);
+    for (let i = 0; i < 5; i++) {
+      const response = await register(request("register", { email: `quota-${randomUUID()}@example.test`, password, fullName: "Kiểm thử đăng ký" }));
+      expect(response.status).toBe(201);
+      createdIds.push((await response.json()).data.id);
+    }
+    const blocked = await register(request("register", { email: `blocked-${randomUUID()}@example.test`, password, fullName: "Bị giới hạn" }));
+    expect(blocked.status).toBe(429);
+    expect((await blocked.json()).error.code).toBe("RATE_LIMITED");
+  });
+
+  it("TC-02-V2-05: logout-all chỉ tăng phiên bản của chủ phiên, chặn LOCKED và JWT cũ", async () => {
+    const rows = await Promise.all(["owner", "other"].map(name => prisma.user.create({ data: {
+      email: `isolation-${name}-${randomUUID()}@example.test`, fullName: name, passwordHash: "fixture",
+    }, select: { id: true } })));
+    createdIds.push(...rows.map(row => row.id));
+    const [owner, other] = rows;
+    const oldCookie = `${AUTH_COOKIE_NAME}=${createSessionToken(owner.id)}`;
+    expect((await logoutAll(new NextRequest("http://localhost:3000/api/auth/logout-all", { method: "POST", headers: { Cookie: oldCookie } }))).status).toBe(200);
+    expect((await me(request("me", undefined, oldCookie))).status).toBe(401);
+    expect((await me(request("me", undefined, `${AUTH_COOKIE_NAME}=${createSessionToken(other.id)}`))).status).toBe(200);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: other.id }, select: { tokenVersion: true } })).tokenVersion).toBe(0);
+    await prisma.user.update({ where: { id: other.id }, data: { status: USER_STATUS.LOCKED } });
+    expect((await logoutAll(new NextRequest("http://localhost:3000/api/auth/logout-all", { method: "POST", headers: { Cookie: `${AUTH_COOKIE_NAME}=${createSessionToken(other.id)}` } }))).status).toBe(403);
+  });
+
+  it("TC-01-V2-03: 8 điểm mã Unicode hợp lệ; đăng ký qua Referer lạ bị chặn trước khi ghi", async () => {
+    await expect(readAuthInput(request("register", { email, password: "😀".repeat(8), fullName: "Hợp lệ" }), true)).resolves.toMatchObject({ password: "😀".repeat(8) });
+    const response = await register(new Request("http://localhost:3000/api/auth/register", {
+      method: "POST", headers: { Referer: "https://other.example/register" },
+      body: JSON.stringify({ email: `csrf-${randomUUID()}@example.test`, password, fullName: "Hợp lệ" }),
+    }));
+    expect(response.status).toBe(403);
+    expect((await response.json()).error.code).toBe("FORBIDDEN");
+  });
   it("TV1-08: logout-all thu hồi mọi phiên, giữ tài khoản khác và chặn Guest/CSRF", async () => {
     const account = await prisma.user.create({ data: { email: `logout-all-${randomUUID()}@example.test`, fullName: "Đăng xuất tất cả", passwordHash: "fixture" }, select: { id: true } });
     createdIds.push(account.id);
