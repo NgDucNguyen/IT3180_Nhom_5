@@ -3,9 +3,9 @@
 **Nhóm 5 — IT3180 · Tổng hợp: TV3 (BA Lead) · Cập nhật: 2026-12-13 · Sprint 3.**
 Bản khởi tạo do TV1 soạn; bản này đồng bộ theo 8 feature spec và code đã tích hợp.
 
-**Mốc tài liệu:** nội dung dưới đây lưu hồ sơ Sprint 3 trước DOC-F03-11.
+**Mốc tài liệu (lưu trữ Sprint 3):** đây là bản lưu trữ lịch sử trước khi nâng cấp Elade V2 trên nhánh `v2` (tài liệu đặc tả và kiểm thử V2 hiện hành nằm tại `docs/01-phantich/` và `docs/03-kiemthu/`).
 Phân tích hiện hành theo mẫu mới nằm tại
-[00-phan-tich-chung.md](../01-phantich/00-phan-tich-chung.md), gồm đủ 26 UC,
+[00-phan-tich-chung.md](../../01-phantich/00-phan-tich-chung.md), gồm đủ 26 UC,
 sáu máy trạng thái và BR-01–12. Hệ mã F01–F08 vẫn được giữ để truy vết;
 F03 hiện có thêm US xóa tin, tổng bộ spec là 39 UC/47 US/141 AC/208 TC.
 Xem [Phase 7 TV3](../specs/003-listing/tasks.md) cho kết quả kiểm thử và giới hạn.
@@ -22,7 +22,7 @@ vận chuyển, ký quỹ, đấu giá, AI gợi ý, CI/CD hoặc triển khai c
 đã có Chat 1-1, đánh giá sao và hồ sơ công khai, thuộc TV4; schema hiện có 15 model.
 
 Nguồn chính: [constitution](../../.specify/memory/constitution.md),
-[AGENTS](../../AGENTS.md), [phân công Sprint 3](https://github.com/NgDucNguyen/IT3180_Nhom_5/blob/81a3687/SPRINT-3-ASSIGNMENT.md),
+[AGENTS](../../../AGENTS.md), [phân công Sprint 3](https://github.com/NgDucNguyen/IT3180_Nhom_5/blob/81a3687/SPRINT-3-ASSIGNMENT.md),
 8 spec trong `docs/specs/001-auth` đến `docs/specs/008-admin-report` và route/service thật.
 `to_complete_docs_sprint3.pdf` (phần TV3 trang 2, 4) và diagram-standards do người
 dùng gửi là checklist đối chiếu; mã và số liệu lấy từ spec/code hiện hành.

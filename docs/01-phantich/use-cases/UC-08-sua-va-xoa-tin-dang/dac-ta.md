@@ -1,6 +1,6 @@
 # Use Case: Sửa và xóa tin đăng
 
-> TV3 - BA Lead & Listing Owner. Nguồn thực thi: main b812c98 và nhánh feat/tv3-docs-and-business-fixes.
+> TV3 - BA Lead & Listing Owner. Nguồn thực thi: main b812c98, feat/tv3-docs-and-business-fixes và cập nhật V2 (TV2 tiếp quản trên nhánh `feat/tv2-v2-listing-takeover`).
 
 ## 1. Thông tin chung
 
@@ -310,4 +310,9 @@ stateDiagram-v2
 
 State dùng hằng hiện hành; không tạo trạng thái DELETED. Các state machine PR/EO đầy đủ nằm trong phân tích chung.
 
-Nguồn và truy vết: [service](../../../../src/features/listing/service.ts), [validation](../../../../src/features/listing/validation.ts), [upload](../../../../src/features/listing/upload.ts), [đóng yêu cầu chờ](../../../../src/features/listing/pending-interests.ts), [dọn ảnh](../../../../src/features/listing/image-cleanup.ts), [state helper TV2](../../../../src/lib/listing-state.ts), [mã F03 và alias](../../../specs/003-listing/spec.md), [test cases](../../../03-kiemthu/use-cases/UC-08-sua-va-xoa-tin-dang/test-cases.md), [API TV3](../../../02-thietke/_api-tv3-listing.md).
+- **Cập nhật V2 (`feat/tv2-v2-listing-takeover`):**
+  - Vá lỗ hổng bait-and-switch: khi chủ tin sửa nội dung thực sự của tin đang `PENDING`, hệ thống cũng gọi `rejectPendingListingInterests(tx, row, "edited")` để từ chối các `PurchaseRequest` và `ExchangeOffer` `PENDING` còn tồn đọng.
+  - Hỗ trợ body `0-byte` (`ReadableStream` rỗng) trên `DELETE /api/listings/[id]` trong `readMutationVersion` bằng cách đọc `request.text().trim()` trước khi `JSON.parse`.
+  - Kiểm tra quyền sở hữu ảnh upload (`assertListingImagesOwnership`) khi sửa gallery tin đăng để chặn IDOR ghim ảnh của người bán khác.
+
+Nguồn và truy vết: [service](../../../../src/features/listing/service.ts), [validation](../../../../src/features/listing/validation.ts), [upload](../../../../src/features/listing/upload.ts), [upload-registry](../../../../src/features/listing/upload-registry.ts), [đóng yêu cầu chờ](../../../../src/features/listing/pending-interests.ts), [dọn ảnh](../../../../src/features/listing/image-cleanup.ts), [state helper TV2](../../../../src/lib/listing-state.ts), [mã F03 và alias](../../../specs/003-listing/spec.md), [test cases](../../../03-kiemthu/use-cases/UC-08-sua-va-xoa-tin-dang/test-cases.md), [API TV3](../../../02-thietke/_api-tv3-listing.md).

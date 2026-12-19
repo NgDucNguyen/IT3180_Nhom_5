@@ -23,6 +23,7 @@
 
 | TC-09.1.5-1 | AC-09.1.5 | Regression | 21 tin cùng trạng thái, page=2 có một tin; thao tác sửa/ẩn/bỏ ẩn trên hàng cuối. | 1. Chạy `npm test -- tests/listing.test.ts -t TC-F03-02-01-05-1`. 2. Kiểm tra DB/redirect/Notification; Browser chạy theo tasks. [tests/listing.test.ts](../../../../tests/listing.test.ts#L937); legacy `TC-F03-02-01-05-1`. | SSR về trang một, giữ status filter và hiển thị 20 tin còn lại; GET API giữ hợp đồng. | Vitest + Browser | Pass |
 | TC-09.1.5-2 | AC-09.1.5 | Boundary | Trang một rỗng hoặc trang hai còn một tin trong 21 tin của phiên. | 1. Chạy `npm test -- tests/listing.test.ts -t TC-F03-02-01-05-2`. 2. Kiểm tra DB/redirect/Notification; Browser chạy theo tasks. [tests/listing.test.ts](../../../../tests/listing.test.ts#L960); legacy `TC-F03-02-01-05-2`. | Không redirect; EmptyState chỉ khi bộ lọc thực sự rỗng. | Vitest | Pass |
+| TC-09.1.V2-1 | V2 Hardening | Boundary/Negative | Fixture riêng; gọi `GET /api/listings?mine=true&page=100000000000&limit=20`. | 1. Chạy `npm test -- tests/listing.test.ts -t "DELETE và PATCH /hide chấp nhận body 0-byte"`. [tests/listing.test.ts](../../../../tests/listing.test.ts#L995). | Chặn tràn `INT32`, trả `400 VALIDATION_ERROR` | Vitest | Pass |
 
 ## 2. `US-09.2` - Chủ tin
 
@@ -36,6 +37,8 @@
 | TC-09.2.3-2 | AC-09.2.3 | Exception/Timeout | Fixture riêng; lỗi thông báo rollback cả ẩn tin và yêu cầu. tin ACTIVE có yêu cầu mua/đổi chờ. | 1. Chạy `npm test -- tests/listing.test.ts -t TC-F03-04-01-03-2`. 2. Fixture gọi route/helper và đối chiếu HTTP, DB/file/thông báo theo expected.  [tests/listing.test.ts](../../../../tests/listing.test.ts#L591); legacy `TC-F03-04-01-03-2`. | 500; rollback cả ẩn tin, PR/EO và Notification | Vitest | Pass |
 | TC-09.2.4-1 | AC-09.2.4 | Conflict | Fixture riêng; trạng thái hiển thị từ form cũ không bị đảo nhầm. expectedUpdatedAt cũ. | 1. Chạy `npm test -- tests/listing.test.ts -t TC-F03-04-01-04-1`. 2. Fixture gọi route/helper và đối chiếu HTTP, DB/file/thông báo theo expected.  [tests/listing.test.ts](../../../../tests/listing.test.ts#L772); legacy `TC-F03-04-01-04-1`. | 409 stale, trạng thái không đổi; phiên bản mới 200/HIDDEN | Vitest | Pass |
 | TC-09.2.5-1 | AC-09.2.5 | Exception/Timeout | Fixture riêng; ẩn lỗi mạng không tự đảo trạng thái lần hai. mất kết nối khi ẩn/bỏ ẩn. | 1. Chạy `npm test -- tests/listing.test.ts -t TC-F03-04-01-05-1`. 2. Fixture gọi route/helper và đối chiếu HTTP, DB/file/thông báo theo expected. Adapter dùng fetch lỗi có kiểm soát; browser kiểm tra mở khóa/giữ input nếu có. [tests/listing.test.ts](../../../../tests/listing.test.ts#L845); legacy `TC-F03-04-01-05-1`. | Lỗi mạng tiếng Việt; không tự đảo trạng thái lần hai | Vitest + Browser | Pass |
+| TC-09.2.V2-1 | V2 Hardening | Edge | Fixture riêng; gọi `PATCH /api/listings/[id]/hide` với `ReadableStream` rỗng 0-byte có `Content-Type: application/json`. | 1. Chạy `npm test -- tests/listing.test.ts -t "DELETE và PATCH /hide chấp nhận body 0-byte"`. [tests/listing.test.ts](../../../../tests/listing.test.ts#L995). | Trả `200`, ẩn tin thành công | Vitest | Pass |
+| TC-09.2.V2-2 | V2 Feature | Happy/Conflict/RateLimit | Fixture riêng; gọi `POST /api/listings/[id]/relist` trên `ACTIVE`/`SOLD`/`REJECTED` và `POST /api/listings/[id]/bump` trên `SOLD`/`ACTIVE` (trong và sau cooldown 24h). | 1. Chạy `npm test -- tests/listing.test.ts -t "API relist"`. [tests/listing.test.ts](../../../../tests/listing.test.ts#L1080). | `relist`: `409` với `ACTIVE`, `201` với `SOLD`/`REJECTED`; `bump`: `409` với `SOLD`, `429 RATE_LIMITED` trong 24h, `200` sau 24h | Vitest | Pass |
 
 ## Truy vết và phạm vi bằng chứng
 
@@ -43,6 +46,6 @@ Mỗi AC có ít nhất một TC trong bảng; mọi TC có legacy ID và vị t
 
 Test network adapter chỉ chứng minh thông điệp tiếng Việt và không tự retry; việc giữ input/gallery và mở khóa nút phải có bằng chứng Browser. Hai bước upload/ghi DB và cleanup sau commit không được mô tả như một transaction filesystem-DB. Cờ imageCleanupPending được kiểm chứng bằng lỗi unlink EACCES có kiểm soát.
 
-Mã kiểm thử Browser: [browser-rebuild-check.mjs](../../../../src/features/listing/browser-rebuild-check.mjs). PNG/JSON/log sinh ra giữ local tại src/features/listing/evidence/final-report/rebuild-docs/, không commit ảnh.
+Mã kiểm thử Browser: [listing-browser-rebuild-check.mjs](../../../../tests/listing-browser-rebuild-check.mjs). PNG/JSON/log sinh ra giữ local tại src/features/listing/evidence/final-report/rebuild-docs/, không commit ảnh.
 
 Giới hạn UI ngoài vùng: ở 390px, Navbar TV4 rộng khoảng 476px trong cả Light/Dark; form TV3 rộng 316px, không tràn nội dung. Các ca chức năng TV3 Pass không có nghĩa lỗi Navbar đã được sửa. Cách chạy Browser trên snapshot và chi tiết kết quả nằm trong tasks TV3.
