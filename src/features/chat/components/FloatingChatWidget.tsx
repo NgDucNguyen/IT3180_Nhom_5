@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PriceText, UserAvatar } from "@/components/ui";
 import {
   ChatBubbleIcon,
@@ -17,19 +17,15 @@ import {
   OPEN_CHAT_POPUP_EVENT,
   type OpenChatPopupDetail,
 } from "@/features/chat/events";
+import {
+  formatMessageDateDivider,
+  getMessageDateKey,
+  useConversationMessages,
+} from "@/features/chat/hooks/useConversationMessages";
 import type {
   ChatAttachedListing,
-  ChatListingSummary,
   ChatMessageItem,
-  ChatUserSummary,
 } from "@/features/chat/service";
-
-interface ActivePopupConversation {
-  id: string;
-  listingId: string;
-  listing: ChatListingSummary;
-  otherUser: ChatUserSummary;
-}
 
 function formatMessageTime(iso: string): string {
   const date = new Date(iso);
@@ -53,62 +49,31 @@ export function FloatingChatWidget() {
   const [open, setOpen] = useState(false);
   const [minimized, setMinimized] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
-  const [conversation, setConversation] =
-    useState<ActivePopupConversation | null>(null);
-  const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [pendingAttachment, setPendingAttachment] =
     useState<ChatAttachedListing | null>(null);
-  const [loading, setLoading] = useState(false);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
-  const prevCountRef = useRef(0);
+  const lastMessageIdRef = useRef<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const loadConversation = useCallback(
-    async (convId: string, showSpinner = false) => {
-      if (!convId || !user) return;
-      if (showSpinner) setLoading(true);
-      try {
-        const res = await fetch(
-          `/api/conversations/${encodeURIComponent(convId)}/messages`,
-          {
-            credentials: "same-origin",
-            cache: "no-store",
-          },
-        );
-        if (!res.ok) return;
-        const body = (await res.json()) as {
-          data?: {
-            conversation?: ActivePopupConversation;
-            messages?: ChatMessageItem[];
-          };
-        };
-        if (body.data?.conversation) {
-          setConversation(body.data.conversation);
-        }
-        if (body.data?.messages) {
-          setMessages(body.data.messages);
-          const hasUnread = body.data.messages.some(
-            (m) => m.senderId !== user.id && !m.isRead,
-          );
-          if (hasUnread) {
-            void fetch(`/api/conversations/${encodeURIComponent(convId)}/read`, {
-              method: "PATCH",
-              credentials: "same-origin",
-            });
-          }
-        }
-      } catch {
-        // Bỏ qua lỗi mạng tạm thời khi polling
-      } finally {
-        if (showSpinner) setLoading(false);
-      }
-    },
-    [user],
-  );
+  const {
+    conversation,
+    messages,
+    loading,
+    loadingOlder,
+    hasMore,
+    loadOlder,
+    appendMessage,
+  } = useConversationMessages({
+    conversationId,
+    currentUserId: user?.id ?? null,
+    enabled: Boolean(user && open && !minimized && conversationId && pathname !== "/chat"),
+    pollIntervalMs: 2500,
+    pageSize: 50,
+  });
 
   // Lắng nghe sự kiện mở pop-up từ nút "Chat với người bán"
   useEffect(() => {
@@ -122,8 +87,7 @@ export function FloatingChatWidget() {
       setOpen(true);
       setMinimized(false);
       setError("");
-      prevCountRef.current = 0;
-      void loadConversation(detail.conversationId, true);
+      lastMessageIdRef.current = null;
 
       window.setTimeout(() => {
         inputRef.current?.focus();
@@ -134,7 +98,7 @@ export function FloatingChatWidget() {
     return () => {
       window.removeEventListener(OPEN_CHAT_POPUP_EVENT, handleOpenEvent);
     };
-  }, [loadConversation]);
+  }, []);
 
   // Đóng pop-up khi chuyển sang trang /chat toàn màn hình hoặc đăng xuất
   useEffect(() => {
@@ -143,22 +107,14 @@ export function FloatingChatWidget() {
     }
   }, [pathname, user]);
 
-  // Polling tin nhắn mỗi 2.5 giây khi pop-up đang mở
-  useEffect(() => {
-    if (!open || minimized || !conversationId || !user) return;
-    const timer = window.setInterval(() => {
-      void loadConversation(conversationId, false);
-    }, 2500);
-    return () => window.clearInterval(timer);
-  }, [open, minimized, conversationId, user, loadConversation]);
-
-  // Cuộn xuống tin nhắn mới nhất
+  // Chỉ cuộn xuống tin nhắn mới nhất khi tin cuối thay đổi
   useEffect(() => {
     if (!open || minimized) return;
-    if (messages.length > prevCountRef.current) {
+    const latestId = messages[messages.length - 1]?.id ?? null;
+    if (latestId && latestId !== lastMessageIdRef.current) {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      lastMessageIdRef.current = latestId;
     }
-    prevCountRef.current = messages.length;
   }, [messages, open, minimized]);
 
   async function handleSend() {
@@ -189,7 +145,7 @@ export function FloatingChatWidget() {
       }
       setDraft("");
       setPendingAttachment(null);
-      setMessages((prev) => [...prev, body.data!]);
+      appendMessage(body.data);
     } catch {
       setError("Không thể kết nối máy chủ.");
     } finally {
@@ -364,7 +320,20 @@ export function FloatingChatWidget() {
       )}
 
       {/* Khung lịch sử tin nhắn */}
-      <div className="flex h-[300px] flex-col space-y-2.5 overflow-y-auto bg-[#faf7f4]/50 p-3.5">
+      <div className="flex h-[300px] min-w-0 flex-col space-y-2.5 overflow-y-auto bg-[#faf7f4]/50 p-3.5">
+        {hasMore && (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              disabled={loadingOlder}
+              onClick={() => void loadOlder()}
+              className="rounded-full border border-[#dfd5cc] bg-white px-3 py-1 text-[11px] font-semibold text-[#57493f] transition hover:border-[#7c4a2d] hover:text-[#7c4a2d] disabled:opacity-60"
+            >
+              {loadingOlder ? "Đang tải..." : "Tải tin cũ hơn"}
+            </button>
+          </div>
+        )}
+
         {loading && messages.length === 0 ? (
           <div className="flex flex-1 items-center justify-center text-xs text-[#8c7a6b]">
             Đang tải cuộc trò chuyện...
@@ -377,65 +346,79 @@ export function FloatingChatWidget() {
             </p>
           </div>
         ) : (
-          messages.map((msg) => {
+          messages.map((msg, idx) => {
             const isMine = msg.senderId === user.id;
+            const currentDateKey = getMessageDateKey(msg.createdAt);
+            const prevDateKey =
+              idx > 0 ? getMessageDateKey(messages[idx - 1].createdAt) : "";
+            const showDateDivider =
+              currentDateKey && currentDateKey !== prevDateKey;
+
             return (
-              <div
-                key={msg.id}
-                className={`animate-elade-fade-up flex ${
-                  isMine ? "justify-end" : "justify-start"
-                }`}
-              >
+              <div key={msg.id} className="min-w-0 space-y-2">
+                {showDateDivider && (
+                  <div className="flex items-center justify-center py-0.5">
+                    <span className="rounded-full border border-[#e7dfd8] bg-white px-2.5 py-0.5 text-[10px] font-semibold text-[#8c7a6b]">
+                      {formatMessageDateDivider(msg.createdAt)}
+                    </span>
+                  </div>
+                )}
                 <div
-                  className={`max-w-[82%] rounded-2xl px-3 py-2 text-xs shadow-2xs ${
-                    isMine
-                      ? "rounded-br-sm bg-[#7c4a2d] text-white"
-                      : "rounded-bl-sm border border-[#e7dfd8] bg-white text-[#222222]"
+                  className={`animate-elade-fade-up flex min-w-0 ${
+                    isMine ? "justify-end" : "justify-start"
                   }`}
                 >
-                  {msg.listing && (
-                    <Link
-                      href={`/listings/${msg.listing.id}`}
-                      className={`mb-2 flex items-center gap-2 rounded-xl border p-1.5 transition ${
-                        isMine
-                          ? "border-white/20 bg-black/15 hover:bg-black/25"
-                          : "border-[#efeae6] bg-[#faf7f4] hover:border-[#7c4a2d]"
-                      }`}
-                    >
-                      <img
-                        src={msg.listing.thumbnail}
-                        alt={msg.listing.title}
-                        className="h-9 w-9 shrink-0 rounded-lg object-cover"
-                      />
-                      <div className="min-w-0">
-                        <p
-                          className={`truncate text-[11px] font-bold ${
-                            isMine ? "text-white" : "text-[#222222]"
-                          }`}
-                        >
-                          {msg.listing.title}
-                        </p>
-                        <p
-                          className={`text-[11px] font-extrabold ${
-                            isMine ? "text-amber-200" : "text-[#d0021b]"
-                          }`}
-                        >
-                          {msg.listing.price.toLocaleString("vi-VN")} ₫
-                        </p>
-                      </div>
-                    </Link>
-                  )}
-
-                  <p className="whitespace-pre-wrap break-words leading-relaxed">
-                    {msg.content}
-                  </p>
-                  <p
-                    className={`mt-1 text-right text-[10px] ${
-                      isMine ? "text-amber-100/80" : "text-[#9a897c]"
+                  <div
+                    className={`min-w-0 max-w-[82%] rounded-2xl px-3 py-2 text-xs shadow-2xs ${
+                      isMine
+                        ? "rounded-br-sm bg-[#7c4a2d] text-white"
+                        : "rounded-bl-sm border border-[#e7dfd8] bg-white text-[#222222]"
                     }`}
                   >
-                    {formatMessageTime(msg.createdAt)}
-                  </p>
+                    {msg.listing && (
+                      <Link
+                        href={`/listings/${msg.listing.id}`}
+                        className={`mb-2 flex min-w-0 items-center gap-2 rounded-xl border p-1.5 transition ${
+                          isMine
+                            ? "border-white/20 bg-black/15 hover:bg-black/25"
+                            : "border-[#efeae6] bg-[#faf7f4] hover:border-[#7c4a2d]"
+                        }`}
+                      >
+                        <img
+                          src={msg.listing.thumbnail}
+                          alt={msg.listing.title}
+                          className="h-9 w-9 shrink-0 rounded-lg object-cover"
+                        />
+                        <div className="min-w-0">
+                          <p
+                            className={`truncate text-[11px] font-bold ${
+                              isMine ? "text-white" : "text-[#222222]"
+                            }`}
+                          >
+                            {msg.listing.title}
+                          </p>
+                          <p
+                            className={`text-[11px] font-extrabold ${
+                              isMine ? "text-amber-200" : "text-[#d0021b]"
+                            }`}
+                          >
+                            {msg.listing.price.toLocaleString("vi-VN")} ₫
+                          </p>
+                        </div>
+                      </Link>
+                    )}
+
+                    <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
+                      {msg.content}
+                    </p>
+                    <p
+                      className={`mt-1 text-right text-[10px] ${
+                        isMine ? "text-amber-100/80" : "text-[#9a897c]"
+                      }`}
+                    >
+                      {formatMessageTime(msg.createdAt)}
+                    </p>
+                  </div>
                 </div>
               </div>
             );
