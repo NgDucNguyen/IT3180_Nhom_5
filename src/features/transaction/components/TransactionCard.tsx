@@ -27,6 +27,7 @@ import { TransactionTimeline } from "./TransactionTimeline";
 export interface TransactionCardProps {
   transaction: TransactionDTO;
   currentUserId: string;
+  nowMs: number | null;
   isBusy: boolean;
   onConfirmClick: (txId: string) => void;
   onRemindClick: (txId: string) => void;
@@ -42,6 +43,7 @@ export interface TransactionCardProps {
 export function TransactionCard({
   transaction: tx,
   currentUserId,
+  nowMs,
   isBusy,
   onConfirmClick,
   onRemindClick,
@@ -58,26 +60,33 @@ export function TransactionCard({
   const cover = resolveListingImages(undefined, tx.listing.imagesJson)[0];
   const myReview = tx.reviews?.find((r) => r.reviewerId === currentUserId);
   const partnerName = amIBuyer ? tx.seller.fullName : tx.buyer.fullName;
-  const deadlineInfo = evaluateTransactionDeadline({
-    status: tx.status,
-    buyerConfirmed: tx.buyerConfirmed,
-    sellerConfirmed: tx.sellerConfirmed,
-    createdAt: tx.createdAt,
-    firstConfirmedAt: tx.firstConfirmedAt,
-  });
+  const deadlineInfo =
+    nowMs !== null
+      ? evaluateTransactionDeadline(
+          {
+            status: tx.status,
+            buyerConfirmed: tx.buyerConfirmed,
+            sellerConfirmed: tx.sellerConfirmed,
+            createdAt: tx.createdAt,
+            firstConfirmedAt: tx.firstConfirmedAt,
+          },
+          new Date(nowMs),
+        )
+      : null;
   const recentlyReminded = Boolean(
-    tx.lastRemindedAt &&
-      Date.now() - new Date(tx.lastRemindedAt).getTime() <
+    nowMs !== null &&
+      tx.lastRemindedAt &&
+      nowMs - new Date(tx.lastRemindedAt).getTime() <
         TRANSACTION_TIMEOUT_MS.REMINDER_COOLDOWN,
   );
 
   return (
-    <Card className="rounded-2xl border-[#e7dfd8] p-4 shadow-2xs sm:p-5">
+    <Card className="rounded-2xl border-[#e7dfd8] p-4 shadow-2xs sm:p-5 dark:border-[#362b25] dark:bg-[#1e1815]">
       <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
         <div className="flex gap-3.5">
           <Link
             href={`/listings/${tx.listingId}`}
-            className="hidden h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-[#f6f4f2] sm:block"
+            className="hidden h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-[#f6f4f2] sm:block dark:bg-[#27201c]"
           >
             <img
               src={cover}
@@ -96,13 +105,13 @@ export function TransactionCard({
               <span
                 className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                   amIBuyer
-                    ? "bg-[#f5ece4] text-[#7c4a2d]"
-                    : "bg-emerald-50 text-emerald-700"
+                    ? "bg-[#f5ece4] text-[#7c4a2d] dark:bg-[#36271f] dark:text-[#e3a77c]"
+                    : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
                 }`}
               >
                 {amIBuyer ? "Vai trò: Người mua" : "Vai trò: Người bán"}
               </span>
-              <span className="inline-flex items-center gap-1 rounded-md bg-[#faf7f4] px-2 py-0.5 text-[11px] font-semibold text-[#57493f]">
+              <span className="inline-flex items-center gap-1 rounded-md bg-[#faf7f4] px-2 py-0.5 text-[11px] font-semibold text-[#57493f] dark:bg-[#27201c] dark:text-[#cbbdb2]">
                 {tx.type === TRANSACTION_TYPE.EXCHANGE ? (
                   <>
                     <ExchangeSwapIcon className="h-3 w-3 shrink-0" />
@@ -115,22 +124,22 @@ export function TransactionCard({
                   </>
                 )}
               </span>
-              <span className="text-[11px] text-[#8c7a6b]">
+              <span className="text-[11px] text-[#8c7a6b] dark:text-[#b8a89c]">
                 {new Date(tx.createdAt).toLocaleDateString("vi-VN")}
               </span>
             </div>
 
-            <h3 className="text-base font-extrabold text-[#222222]">
+            <h3 className="text-base font-extrabold text-[#222222] dark:text-[#f5efe9]">
               <Link
                 href={`/listings/${tx.listingId}`}
-                className="hover:text-[#7c4a2d]"
+                className="hover:text-[#7c4a2d] dark:hover:text-[#e3a77c]"
               >
                 {tx.listing.title}
               </Link>
             </h3>
 
             {tx.secondaryListing && (
-              <p className="flex flex-wrap items-center gap-1 text-xs font-medium text-violet-700">
+              <p className="flex flex-wrap items-center gap-1 text-xs font-medium text-violet-700 dark:text-violet-300">
                 <ExchangeSwapIcon className="h-3.5 w-3.5 shrink-0" />
                 <span>Đổi kèm thiết bị:</span>{" "}
                 <Link
@@ -148,12 +157,12 @@ export function TransactionCard({
               </p>
             )}
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#6b5e55]">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#6b5e55] dark:text-[#b8a89c]">
               <span>
                 Người bán:{" "}
                 <Link
                   href={`/users/${tx.seller.id}`}
-                  className="font-bold text-[#3e2723] hover:text-[#7c4a2d]"
+                  className="font-bold text-[#3e2723] hover:text-[#7c4a2d] dark:text-[#f5efe9] dark:hover:text-[#e3a77c]"
                 >
                   {tx.seller.fullName}
                 </Link>
@@ -163,7 +172,7 @@ export function TransactionCard({
                 Người mua:{" "}
                 <Link
                   href={`/users/${tx.buyer.id}`}
-                  className="font-bold text-[#3e2723] hover:text-[#7c4a2d]"
+                  className="font-bold text-[#3e2723] hover:text-[#7c4a2d] dark:text-[#f5efe9] dark:hover:text-[#e3a77c]"
                 >
                   {tx.buyer.fullName}
                 </Link>
@@ -213,7 +222,7 @@ export function TransactionCard({
                 </Button>
               ) : (
                 <>
-                  <span className="rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+                  <span className="rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                     Bạn đã xác nhận · Chờ bên kia
                   </span>
                   <Button
@@ -251,10 +260,10 @@ export function TransactionCard({
 
           {completed &&
             (myReview ? (
-              <span className="inline-flex items-center gap-1 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-700 ring-1 ring-amber-200">
+              <span className="inline-flex items-center gap-1 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-700 ring-1 ring-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:ring-amber-500/30">
                 <StarIcon
                   filled
-                  className="h-3.5 w-3.5 shrink-0 text-amber-500"
+                  className="h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-amber-400"
                 />
                 Đã đánh giá ({myReview.rating}/5)
               </span>

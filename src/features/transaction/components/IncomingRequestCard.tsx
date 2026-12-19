@@ -29,11 +29,11 @@ export function IncomingRequestCard({
   const isPending = request.status === PURCHASE_REQUEST_STATUS.PENDING;
 
   return (
-    <Card className="rounded-2xl border-[#e7dfd8] p-4 shadow-2xs">
+    <Card className="rounded-2xl border-[#e7dfd8] p-4 shadow-2xs dark:border-[#362b25] dark:bg-[#1e1815]">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
         <Link
           href={`/listings/${request.listingId}`}
-          className="h-20 w-full shrink-0 overflow-hidden rounded-xl bg-[#f6f4f2] sm:w-28"
+          className="h-20 w-full shrink-0 overflow-hidden rounded-xl bg-[#f6f4f2] sm:w-28 dark:bg-[#27201c]"
         >
           <img
             src={images[0]}
@@ -45,32 +45,32 @@ export function IncomingRequestCard({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={request.status} entity="purchaseRequest" />
-            <span className="text-xs text-[#6b5e55]">
+            <span className="text-xs text-[#6b5e55] dark:text-[#b8a89c]">
               Người mua:{" "}
               <Link
                 href={`/users/${request.buyer.id}`}
-                className="font-bold text-[#3e2723] hover:text-[#7c4a2d]"
+                className="font-bold text-[#3e2723] hover:text-[#7c4a2d] dark:text-[#f5efe9] dark:hover:text-[#e3a77c]"
               >
                 {request.buyer.fullName}
               </Link>
               {request.buyer.phone ? ` · ${request.buyer.phone}` : ""}
             </span>
           </div>
-          <h3 className="line-clamp-1 text-sm font-bold text-[#222222]">
+          <h3 className="line-clamp-1 text-sm font-bold text-[#222222] dark:text-[#f5efe9]">
             <Link
               href={`/listings/${request.listingId}`}
-              className="hover:text-[#7c4a2d]"
+              className="hover:text-[#7c4a2d] dark:hover:text-[#e3a77c]"
             >
               {request.listing.title}
             </Link>
           </h3>
-          <p className="text-xs text-[#57493f]">
+          <p className="text-xs text-[#57493f] dark:text-[#cbbdb2]">
             Giá đề nghị:{" "}
             <PriceText amount={request.offeredPrice} size="sm" /> · Niêm yết:{" "}
             <PriceText amount={request.listing.price} size="sm" />
           </p>
           {request.message && (
-            <p className="rounded-lg bg-[#faf7f4] px-2.5 py-1 text-xs text-[#57493f]">
+            <p className="rounded-lg bg-[#faf7f4] px-2.5 py-1 text-xs text-[#57493f] dark:bg-[#27201c] dark:text-[#d8cbc0]">
               Lời nhắn: &ldquo;{request.message}&rdquo;
             </p>
           )}

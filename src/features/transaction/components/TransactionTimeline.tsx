@@ -28,7 +28,7 @@ export interface TransactionTimelineProps {
   disputeReason?: string | null;
   resolutionType?: string | null;
   resolutionReason?: string | null;
-  deadlineInfo: TransactionDeadlineEvaluation;
+  deadlineInfo: TransactionDeadlineEvaluation | null;
 }
 
 export function TransactionTimeline({
@@ -47,8 +47,8 @@ export function TransactionTimeline({
         <span
           className={
             buyerConfirmed
-              ? "inline-flex items-center gap-1 font-semibold text-emerald-700"
-              : "inline-flex items-center gap-1 text-[#8c7a6b]"
+              ? "inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300"
+              : "inline-flex items-center gap-1 text-[#8c7a6b] dark:text-[#b8a89c]"
           }
         >
           {buyerConfirmed ? (
@@ -66,8 +66,8 @@ export function TransactionTimeline({
         <span
           className={
             sellerConfirmed
-              ? "inline-flex items-center gap-1 font-semibold text-emerald-700"
-              : "inline-flex items-center gap-1 text-[#8c7a6b]"
+              ? "inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300"
+              : "inline-flex items-center gap-1 text-[#8c7a6b] dark:text-[#b8a89c]"
           }
         >
           {sellerConfirmed ? (
@@ -84,20 +84,20 @@ export function TransactionTimeline({
         </span>
       </div>
 
-      {inProgress && deadlineInfo.action === "WAIT_BOTH" && (
-        <p className="rounded-lg bg-amber-50/80 px-2.5 py-1 text-[11px] font-medium text-amber-800">
+      {inProgress && deadlineInfo?.action === "WAIT_BOTH" && (
+        <p className="rounded-lg bg-amber-50/80 px-2.5 py-1 text-[11px] font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
           Tự động hủy và mở lại tin nếu chưa bên nào xác nhận sau:{" "}
           <strong>còn {formatRemainingDuration(deadlineInfo.remainingMs)}</strong>
         </p>
       )}
-      {inProgress && deadlineInfo.action === "WAIT_PARTNER" && (
-        <p className="rounded-lg bg-sky-50/80 px-2.5 py-1 text-[11px] font-medium text-sky-800">
+      {inProgress && deadlineInfo?.action === "WAIT_PARTNER" && (
+        <p className="rounded-lg bg-sky-50/80 px-2.5 py-1 text-[11px] font-medium text-sky-800 dark:bg-sky-950/50 dark:text-sky-200">
           Tự động hoàn tất nếu đối tác không phản hồi sau:{" "}
           <strong>còn {formatRemainingDuration(deadlineInfo.remainingMs)}</strong>
         </p>
       )}
       {disputed && (
-        <div className="max-w-2xl rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900">
+        <div className="max-w-2xl rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-200">
           <p className="font-bold">
             Đếm ngược đã tạm dừng trong khi Admin xử lý tranh chấp.
           </p>
@@ -105,7 +105,7 @@ export function TransactionTimeline({
         </div>
       )}
       {resolutionType && (
-        <div className="max-w-2xl rounded-lg bg-[#faf7f4] px-3 py-2 text-xs text-[#57493f]">
+        <div className="max-w-2xl rounded-lg bg-[#faf7f4] px-3 py-2 text-xs text-[#57493f] dark:bg-[#27201c] dark:text-[#d8cbc0]">
           <strong>
             Kết quả:{" "}
             {RESOLUTION_LABELS[resolutionType as TransactionResolutionType] ??

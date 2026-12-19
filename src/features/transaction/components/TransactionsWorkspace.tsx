@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ConfirmDialog, EmptyState } from "@/components/ui";
 import { HandshakeIcon, InboxTrayIcon } from "@/components/ui/Icons";
 import { ReviewModal } from "@/features/review/components/ReviewModal";
@@ -58,7 +58,15 @@ export function TransactionsWorkspace({
     listingTitle: string;
   } | null>(null);
   const [error, setError] = useState("");
+  const [dialogError, setDialogError] = useState("");
   const [notice, setNotice] = useState("");
+  const [nowMs, setNowMs] = useState<number | null>(null);
+
+  useEffect(() => {
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   async function refreshTransactions() {
     const res = await fetch("/api/transactions?page=1&limit=50", {
@@ -82,6 +90,7 @@ export function TransactionsWorkspace({
     const { id: requestId, action } = pendingRequestAction;
     setBusyId(requestId);
     setError("");
+    setDialogError("");
     try {
       const endpoint =
         action === "accept"
@@ -93,7 +102,7 @@ export function TransactionsWorkspace({
       });
       const body = (await res.json()) as { error?: { message?: string } };
       if (!res.ok) {
-        setError(
+        setDialogError(
           body.error?.message ??
             (action === "accept"
               ? "Không thể chấp nhận yêu cầu mua."
@@ -129,8 +138,9 @@ export function TransactionsWorkspace({
         );
       }
       setPendingRequestAction(null);
+      setDialogError("");
     } catch {
-      setError("Không thể kết nối máy chủ.");
+      setDialogError("Không thể kết nối máy chủ.");
     } finally {
       setBusyId(null);
     }
@@ -141,6 +151,7 @@ export function TransactionsWorkspace({
     const txId = confirmTxId;
     setBusyId(txId);
     setError("");
+    setDialogError("");
     try {
       const res = await fetch(`/api/transactions/${txId}/confirm`, {
         method: "PATCH",
@@ -151,15 +162,16 @@ export function TransactionsWorkspace({
         error?: { message?: string };
       };
       if (!res.ok || !body.data) {
-        setError(body.error?.message ?? "Không thể xác nhận giao dịch.");
+        setDialogError(body.error?.message ?? "Không thể xác nhận giao dịch.");
         return;
       }
       setTransactions((prev) =>
         prev.map((item) => (item.id === txId ? body.data! : item)),
       );
       setConfirmTxId(null);
+      setDialogError("");
     } catch {
-      setError("Không thể kết nối máy chủ.");
+      setDialogError("Không thể kết nối máy chủ.");
     } finally {
       setBusyId(null);
     }
@@ -197,11 +209,12 @@ export function TransactionsWorkspace({
   async function handleCancelTransaction() {
     if (!cancelTxId || busyId) return;
     if (cancellationPartnerConfirmed && !cancelReason.trim()) {
-      setError("Vui lòng nhập lý do vì đối tác đã xác nhận giao dịch.");
+      setDialogError("Vui lòng nhập lý do vì đối tác đã xác nhận giao dịch.");
       return;
     }
     setBusyId(cancelTxId);
     setError("");
+    setDialogError("");
     try {
       const res = await fetch(`/api/transactions/${cancelTxId}/cancel`, {
         method: "PATCH",
@@ -214,7 +227,7 @@ export function TransactionsWorkspace({
         error?: { message?: string };
       };
       if (!res.ok || !body.data) {
-        setError(body.error?.message ?? "Không thể hủy giao dịch.");
+        setDialogError(body.error?.message ?? "Không thể hủy giao dịch.");
         return;
       }
       setTransactions((prev) =>
@@ -222,8 +235,9 @@ export function TransactionsWorkspace({
       );
       setCancelTxId(null);
       setCancelReason("");
+      setDialogError("");
     } catch {
-      setError("Không thể kết nối máy chủ.");
+      setDialogError("Không thể kết nối máy chủ.");
     } finally {
       setBusyId(null);
     }
@@ -232,11 +246,12 @@ export function TransactionsWorkspace({
   async function handleDisputeTransaction() {
     if (!disputeTxId || busyId) return;
     if (!disputeReason.trim()) {
-      setError("Vui lòng nhập lý do báo tranh chấp.");
+      setDialogError("Vui lòng nhập lý do báo tranh chấp.");
       return;
     }
     setBusyId(disputeTxId);
     setError("");
+    setDialogError("");
     setNotice("");
     try {
       const res = await fetch(`/api/transactions/${disputeTxId}/dispute`, {
@@ -250,7 +265,7 @@ export function TransactionsWorkspace({
         error?: { message?: string };
       };
       if (!res.ok || !body.data) {
-        setError(body.error?.message ?? "Không thể báo tranh chấp.");
+        setDialogError(body.error?.message ?? "Không thể báo tranh chấp.");
         return;
       }
       setTransactions((prev) =>
@@ -258,9 +273,10 @@ export function TransactionsWorkspace({
       );
       setDisputeTxId(null);
       setDisputeReason("");
+      setDialogError("");
       setNotice("Đã báo tranh chấp. Giao dịch được đóng băng để Admin xử lý.");
     } catch {
-      setError("Không thể kết nối máy chủ.");
+      setDialogError("Không thể kết nối máy chủ.");
     } finally {
       setBusyId(null);
     }
@@ -300,15 +316,21 @@ export function TransactionsWorkspace({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e7dfd8] bg-white p-2 shadow-2xs">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e7dfd8] bg-white p-2 shadow-2xs dark:border-[#362b25] dark:bg-[#1e1815]">
+        <div
+          role="tablist"
+          aria-label="Phân loại đơn và giao dịch"
+          className="flex flex-wrap items-center gap-1.5"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === "transactions"}
             onClick={() => setTab("transactions")}
             className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
               tab === "transactions"
-                ? "bg-[#7c4a2d] text-white"
-                : "text-[#57493f] hover:bg-[#faf7f4]"
+                ? "bg-[#7c4a2d] text-white dark:bg-[#a4643f]"
+                : "text-[#57493f] hover:bg-[#faf7f4] dark:text-[#cbbdb2] dark:hover:bg-[#27201c]"
             }`}
           >
             <HandshakeIcon className="h-4 w-4 shrink-0" />
@@ -317,11 +339,13 @@ export function TransactionsWorkspace({
 
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === "incoming"}
             onClick={() => setTab("incoming")}
             className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
               tab === "incoming"
-                ? "bg-[#7c4a2d] text-white"
-                : "text-[#57493f] hover:bg-[#faf7f4]"
+                ? "bg-[#7c4a2d] text-white dark:bg-[#a4643f]"
+                : "text-[#57493f] hover:bg-[#faf7f4] dark:text-[#cbbdb2] dark:hover:bg-[#27201c]"
             }`}
           >
             <InboxTrayIcon className="h-4 w-4 shrink-0" />
@@ -335,7 +359,7 @@ export function TransactionsWorkspace({
       {error && (
         <div
           role="alert"
-          className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
+          className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-200"
         >
           {error}
         </div>
@@ -344,7 +368,7 @@ export function TransactionsWorkspace({
       {notice && (
         <div
           role="status"
-          className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
+          className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-200"
         >
           {notice}
         </div>
@@ -366,20 +390,22 @@ export function TransactionsWorkspace({
                 key={req.id}
                 request={req}
                 isBusy={busyId === req.id}
-                onAccept={(item) =>
+                onAccept={(item) => {
+                  setDialogError("");
                   setPendingRequestAction({
                     id: item.id,
                     action: "accept",
                     title: item.listing.title,
-                  })
-                }
-                onReject={(item) =>
+                  });
+                }}
+                onReject={(item) => {
+                  setDialogError("");
                   setPendingRequestAction({
                     id: item.id,
                     action: "reject",
                     title: item.listing.title,
-                  })
-                }
+                  });
+                }}
               />
             ))
           )}
@@ -411,13 +437,22 @@ export function TransactionsWorkspace({
                 key={tx.id}
                 transaction={tx}
                 currentUserId={currentUserId}
+                nowMs={nowMs}
                 isBusy={busyId === tx.id}
-                onConfirmClick={setConfirmTxId}
+                onConfirmClick={(id) => {
+                  setDialogError("");
+                  setConfirmTxId(id);
+                }}
                 onRemindClick={(id) => void handleRemindPartner(id)}
-                onCancelClick={setCancelTxId}
+                onCancelClick={(id) => {
+                  setDialogError("");
+                  setCancelReason("");
+                  setCancelTxId(id);
+                }}
                 onDisputeClick={(id) => {
-                  setDisputeTxId(id);
+                  setDialogError("");
                   setDisputeReason("");
+                  setDisputeTxId(id);
                 }}
                 onReviewClick={setReviewTarget}
               />
@@ -428,7 +463,10 @@ export function TransactionsWorkspace({
 
       <ConfirmDialog
         open={Boolean(pendingRequestAction)}
-        onClose={() => setPendingRequestAction(null)}
+        onClose={() => {
+          setPendingRequestAction(null);
+          setDialogError("");
+        }}
         onConfirm={() => void handleConfirmedRequestAction()}
         title={
           pendingRequestAction?.action === "accept"
@@ -449,11 +487,23 @@ export function TransactionsWorkspace({
           pendingRequestAction?.action === "accept" ? "primary" : "danger"
         }
         isLoading={Boolean(busyId)}
-      />
+      >
+        {dialogError ? (
+          <p
+            role="alert"
+            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-200"
+          >
+            {dialogError}
+          </p>
+        ) : undefined}
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={Boolean(confirmTxId)}
-        onClose={() => setConfirmTxId(null)}
+        onClose={() => {
+          setConfirmTxId(null);
+          setDialogError("");
+        }}
         onConfirm={() => void handleConfirmTransaction()}
         title="Xác nhận hoàn tất giao dịch?"
         description={
@@ -463,11 +513,24 @@ export function TransactionsWorkspace({
         }
         confirmLabel="Xác nhận giao dịch"
         isLoading={Boolean(busyId)}
-      />
+      >
+        {dialogError ? (
+          <p
+            role="alert"
+            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-200"
+          >
+            {dialogError}
+          </p>
+        ) : undefined}
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={Boolean(cancelTxId)}
-        onClose={() => setCancelTxId(null)}
+        onClose={() => {
+          setCancelTxId(null);
+          setCancelReason("");
+          setDialogError("");
+        }}
         onConfirm={() => void handleCancelTransaction()}
         title="Hủy giao dịch đang tiến hành?"
         description={
@@ -482,7 +545,7 @@ export function TransactionsWorkspace({
         isLoading={Boolean(busyId)}
       >
         <div className="space-y-3">
-          <p>
+          <p className="dark:text-[#cbbdb2]">
             {cancellationPartnerConfirmed
               ? "Đối tác đã xác nhận. Cần nêu rõ lý do trước khi hủy."
               : "Bạn có thể cung cấp lý do để đối tác nắm được việc hủy giao dịch."}
@@ -493,11 +556,21 @@ export function TransactionsWorkspace({
             maxLength={500}
             rows={3}
             aria-label="Lý do hủy giao dịch"
-            className="w-full rounded-xl border border-[#d8cec5] bg-white p-3 text-sm text-[#3e2723] outline-none focus:border-[#7c4a2d]"
+            className="w-full rounded-xl border border-[#d8cec5] bg-white p-3 text-sm text-[#3e2723] outline-none focus:border-[#7c4a2d] dark:border-[#4a3b33] dark:bg-[#14100e] dark:text-[#f5efe9] dark:focus:border-[#e3a77c]"
             placeholder="Nhập lý do hủy (tối đa 500 ký tự)"
           />
           {cancellationPartnerConfirmed && !cancelReason.trim() && (
-            <p className="text-rose-700">Lý do bắt buộc khi đối tác đã xác nhận.</p>
+            <p className="text-rose-700 dark:text-rose-300">
+              Lý do bắt buộc khi đối tác đã xác nhận.
+            </p>
+          )}
+          {dialogError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-200"
+            >
+              {dialogError}
+            </p>
           )}
         </div>
       </ConfirmDialog>
@@ -506,9 +579,14 @@ export function TransactionsWorkspace({
         open={Boolean(disputeTxId)}
         listingTitle={disputingTransaction?.listing.title}
         reason={disputeReason}
+        errorMessage={dialogError}
         isLoading={Boolean(busyId)}
         onReasonChange={setDisputeReason}
-        onClose={() => setDisputeTxId(null)}
+        onClose={() => {
+          setDisputeTxId(null);
+          setDisputeReason("");
+          setDialogError("");
+        }}
         onConfirm={() => void handleDisputeTransaction()}
       />
 

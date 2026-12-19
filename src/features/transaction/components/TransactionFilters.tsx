@@ -57,8 +57,8 @@ export function TransactionFilters({
           onClick={() => onRoleChange(item.id)}
           className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
             roleFilter === item.id
-              ? "bg-[#3e2723] text-white"
-              : "bg-white text-[#57493f] ring-1 ring-[#e7dfd8] hover:bg-[#faf7f4]"
+              ? "bg-[#3e2723] text-white dark:bg-[#a4643f] dark:text-[#fffaf6]"
+              : "bg-white text-[#57493f] ring-1 ring-[#e7dfd8] hover:bg-[#faf7f4] dark:bg-[#1e1815] dark:text-[#cbbdb2] dark:ring-[#362b25] dark:hover:bg-[#27201c]"
           }`}
         >
           {item.icon}
@@ -73,7 +73,7 @@ export function TransactionFilters({
           const value = event.target.value;
           onTypeChange(value === "" || isTransactionType(value) ? value : "");
         }}
-        className="rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-[#3e2723] ring-1 ring-[#e7dfd8]"
+        className="rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-[#3e2723] ring-1 ring-[#e7dfd8] dark:bg-[#1e1815] dark:text-[#f5efe9] dark:ring-[#362b25]"
       >
         <option value="">Mọi loại giao dịch</option>
         <option value={TRANSACTION_TYPE.PURCHASE}>Mua bán</option>
@@ -89,10 +89,11 @@ export function TransactionFilters({
             value === "" || isTransactionStatus(value) ? value : "",
           );
         }}
-        className="rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-[#3e2723] ring-1 ring-[#e7dfd8]"
+        className="rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-[#3e2723] ring-1 ring-[#e7dfd8] dark:bg-[#1e1815] dark:text-[#f5efe9] dark:ring-[#362b25]"
       >
         <option value="">Mọi trạng thái</option>
         <option value={TRANSACTION_STATUS.IN_PROGRESS}>Đang thực hiện</option>
+        <option value={TRANSACTION_STATUS.DISPUTED}>Đang tranh chấp</option>
         <option value={TRANSACTION_STATUS.COMPLETED}>Hoàn tất</option>
         <option value={TRANSACTION_STATUS.CANCELLED}>Đã hủy</option>
       </select>
