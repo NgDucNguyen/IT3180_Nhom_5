@@ -8,7 +8,7 @@ import {
   StarIcon,
   UserProfileIcon,
 } from "@/components/ui/Icons";
-import { ChangePasswordForm } from "@/features/auth/components/ChangePasswordForm";
+import { SecurityPanel } from "@/features/auth/components/SecurityPanel";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { ProfileForm } from "@/features/auth/components/ProfileForm";
 import { ProfileHeaderMedia } from "@/features/auth/components/ProfileHeaderMedia";
@@ -189,9 +189,9 @@ export default async function ProfilePage() {
 
             <Card className="rounded-3xl border-[#e7dfd8] p-6 shadow-2xs">
               <h2 className="text-lg font-extrabold text-[#222222]">
-                Đổi mật khẩu
+                Bảo mật tài khoản
               </h2>
-              <ChangePasswordForm />
+              <SecurityPanel status={user.status} profileComplete={Boolean(user.fullName && user.phone && user.city)} />
             </Card>
           </div>
         </div>

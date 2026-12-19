@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { POST as register } from "@/app/api/auth/register/route";
 import { POST as login } from "@/app/api/auth/login/route";
 import { POST as logout } from "@/app/api/auth/logout/route";
+import { POST as logoutAll } from "@/app/api/auth/logout-all/route";
 import { PATCH as changePassword } from "@/app/api/auth/password/route";
 import { GET as me, PATCH as updateProfile } from "@/app/api/auth/me/route";
 import { AUTH_COOKIE_NAME, createSessionToken, verifySessionToken, requireAdmin, assertAuthConfigured } from "@/lib/auth";
@@ -41,6 +42,20 @@ beforeAll(() => { process.env.JWT_SECRET = randomUUID() + randomUUID(); });
 beforeEach(() => authRateLimiter.clear());
 
 describe("TV1 V2 - thu hồi phiên", () => {
+  it("TV1-08: logout-all thu hồi mọi phiên, giữ tài khoản khác và chặn Guest/CSRF", async () => {
+    const account = await prisma.user.create({ data: { email: `logout-all-${randomUUID()}@example.test`, fullName: "Đăng xuất tất cả", passwordHash: "fixture" }, select: { id: true } });
+    createdIds.push(account.id);
+    const session = `${AUTH_COOKIE_NAME}=${createSessionToken(account.id)}`;
+    const forbidden = await logoutAll(new NextRequest("http://localhost:3000/api/auth/logout-all", { method: "POST", headers: { Cookie: session, Origin: "https://other.example" } }));
+    expect(forbidden.status).toBe(403);
+    const response = await logoutAll(new NextRequest("http://localhost:3000/api/auth/logout-all", { method: "POST", headers: { Cookie: session } }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect((await me(request("me", undefined, session))).status).toBe(401);
+    expect((await logoutAll(request("logout-all"))).status).toBe(401);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: account.id }, select: { tokenVersion: true } })).tokenVersion).toBe(1);
+  });
   it("TV1-07: next nội bộ giữ bộ lọc, ADMIN về admin, link ngoài hoặc mã hóa độc hại về khám phá", () => {
     expect(resolveAuthRedirect("/notifications?unreadOnly=true")).toBe("/notifications?unreadOnly=true");
     expect(resolveAuthRedirect("/profile", ROLES.ADMIN)).toBe("/admin");
