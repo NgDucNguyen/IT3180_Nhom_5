@@ -44,3 +44,10 @@ Kết quả đối chiếu: npm.cmd run check đạt 670/670 test trong 18 file 
 Các ca giao diện/mạng trong bảng gốc chưa có lần chạy V2 mới vẫn giữ Chưa chạy, không suy ra Pass từ test API. Cần kiểm tra Light/Dark: mật khẩu dài không đè nút Hiện/Ẩn, next sau login, city tùy chỉnh, upload avatar rồi lưu tên/SĐT, xác nhận/hủy logout-all, loading/error của profile.
 
 Mã TC V2 trong bảng đối chiếu trực tiếp tên test; giữ mã TC-F01 lịch sử để không đứt truy vết.
+
+### Thực thi giao diện V2 ngày 20/12/2026
+
+Đã kiểm tra Light/Dark: city tùy chỉnh còn được chọn, upload PNG thành công, form nhận URL avatar mới,
+lưu tên/SĐT không gửi lại avatarUrl và không làm mất ảnh đã upload.
+[Báo cáo 14/14 lượt Pass và ảnh](evidence/v2-browser-execution.md).
+Loading/error boundary khi truy vấn server lỗi và các viewport khác chưa được chủ động kiểm tra trong lượt này.

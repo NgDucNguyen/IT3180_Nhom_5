@@ -1,0 +1,87 @@
+{
+  "date": "2026-12-20",
+  "isolatedDatabase": "tv1-ui-review-20261220.db",
+  "results": [
+    {
+      "theme": "light",
+      "case": "Đăng ký qua form",
+      "status": "Pass",
+      "evidence": "docs/03-kiemthu/use-cases/UC-01-dang-ky-tai-khoan/evidence/V2-register-success-light.png"
+    },
+    {
+      "theme": "light",
+      "case": "Upload rồi lưu tên/SĐT giữ avatar và city tùy chỉnh",
+      "status": "Pass",
+      "evidence": "docs/03-kiemthu/use-cases/UC-03-cap-nhat-ho-so-va-anh/evidence/V2-profile-saved-light.png"
+    },
+    {
+      "theme": "light",
+      "case": "Đổi mật khẩu thu hồi phiên trên thiết bị khác",
+      "status": "Pass",
+      "evidence": "docs/03-kiemthu/use-cases/UC-04-doi-mat-khau/evidence/V2-password-changed-light.png"
+    },
+    {
+      "theme": "light",
+      "case": "Login next=/profile, Hiện/Ẩn và padding mật khẩu",
+      "status": "Pass"
+    },
+    {
+      "theme": "light",
+      "case": "Hủy hộp thoại rồi xác nhận logout-all ở hai phiên",
+      "status": "Pass",
+      "evidence": "docs/03-kiemthu/use-cases/UC-02-dang-nhap-dang-xuat/evidence/V2-logout-all-light.png"
+    },
+    {
+      "theme": "light",
+      "case": "Mất mạng khi login: hiện lỗi, mở lại nút",
+      "status": "Pass",
+      "evidence": "docs/03-kiemthu/use-cases/UC-02-dang-nhap-dang-xuat/evidence/V2-login-offline-light.png"
+    },
+    {
+      "theme": "light",
+      "case": "ADMIN ưu tiên chuyển /admin thay next",
+      "status": "Pass"
+    },
+    {
+      "theme": "dark",
+      "case": "Đăng ký qua form",
+      "status": "Pass",
+      "evidence": "docs/03-kiemthu/use-cases/UC-01-dang-ky-tai-khoan/evidence/V2-register-success-dark.png"
+    },
+    {
+      "theme": "dark",
+      "case": "Upload rồi lưu tên/SĐT giữ avatar và city tùy chỉnh",
+      "status": "Pass",
+      "evidence": "docs/03-kiemthu/use-cases/UC-03-cap-nhat-ho-so-va-anh/evidence/V2-profile-saved-dark.png"
+    },
+    {
+      "theme": "dark",
+      "case": "Đổi mật khẩu thu hồi phiên trên thiết bị khác",
+      "status": "Pass",
+      "evidence": "docs/03-kiemthu/use-cases/UC-04-doi-mat-khau/evidence/V2-password-changed-dark.png"
+    },
+    {
+      "theme": "dark",
+      "case": "Login next=/profile, Hiện/Ẩn và padding mật khẩu",
+      "status": "Pass"
+    },
+    {
+      "theme": "dark",
+      "case": "Hủy hộp thoại rồi xác nhận logout-all ở hai phiên",
+      "status": "Pass",
+      "evidence": "docs/03-kiemthu/use-cases/UC-02-dang-nhap-dang-xuat/evidence/V2-logout-all-dark.png"
+    },
+    {
+      "theme": "dark",
+      "case": "Mất mạng khi login: hiện lỗi, mở lại nút",
+      "status": "Pass",
+      "evidence": "docs/03-kiemthu/use-cases/UC-02-dang-nhap-dang-xuat/evidence/V2-login-offline-dark.png"
+    },
+    {
+      "theme": "dark",
+      "case": "ADMIN ưu tiên chuyển /admin thay next",
+      "status": "Pass"
+    }
+  ],
+  "runtimeErrors": []
+}

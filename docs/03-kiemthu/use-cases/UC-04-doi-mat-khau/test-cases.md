@@ -40,3 +40,10 @@ Kết quả đối chiếu: npm.cmd run check đạt 670/670 test trong 18 file 
 Các ca giao diện/mạng trong bảng gốc chưa có lần chạy V2 mới vẫn giữ Chưa chạy, không suy ra Pass từ test API. Cần kiểm tra Light/Dark: mật khẩu dài không đè nút Hiện/Ẩn, next sau login, city tùy chỉnh, upload avatar rồi lưu tên/SĐT, xác nhận/hủy logout-all, loading/error của profile.
 
 Mã TC V2 trong bảng đối chiếu trực tiếp tên test; giữ mã TC-F01 lịch sử để không đứt truy vết.
+
+### Thực thi giao diện V2 ngày 20/12/2026
+
+Đã kiểm tra đổi mật khẩu ở Light/Dark: chuyển `/login?passwordChanged=1`, phiên trên browser context khác nhận 401,
+đăng nhập lại được bằng mật khẩu mới.
+[Báo cáo chung 14/14 lượt Pass](../UC-03-cap-nhat-ho-so-va-anh/evidence/v2-browser-execution.md).
+Các ca giao diện âm/biên ngoài báo cáo giữ trạng thái cũ.
