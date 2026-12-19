@@ -125,7 +125,7 @@ describe.sequential("TV5 — củng cố UC-17", () => {
     for (const link of ["https://evil.example", "//evil.example", "/\\evil.example", "/%5cevil.example", "/%2f%2fevil.example", "/%0aevil", "/seller/shop", "/bad%ZZ"]) {
       expect(safeNotificationLink(link)).toBe("/");
     }
-    for (const link of ["/transactions", "/exchanges", "/buyer/requests", "/profile", "/chat?conversation=test"]) {
+    for (const link of ["/transactions", "/exchanges", "/buyer/requests", "/profile", "/chat?conversation=test", "/notifications", "/notifications?unreadOnly=true"]) {
       expect(safeNotificationLink(link)).toBe(link);
     }
     await prisma.notification.update({ where: { id: firstId }, data: { link: `/listings/missing-${suffix}` }, select: { id: true } });
@@ -135,6 +135,26 @@ describe.sequential("TV5 — củng cố UC-17", () => {
     expect(data.items.find((item: { id: string }) => item.id === secondId).link).toBe("/");
     expect(await prisma.notification.findUnique({ where: { id: firstId }, select: { link: true, isRead: true } }))
       .toEqual({ link: `/listings/missing-${suffix}`, isRead: false });
+  });
+
+  it("TV5-02: nhóm giao dịch gộp mua và trao đổi, giữ phân trang và phạm vi người nhận", async () => {
+    await prisma.notification.createMany({ data: [
+      { userId: ownerId, type: NOTIFICATION_TYPE.EXCHANGE_OFFER_RECEIVED, title: "Trao đổi", message: "Đề nghị mới", link: "/exchanges" },
+      { userId: ownerId, type: NOTIFICATION_TYPE.NEW_CHAT_MESSAGE, title: "Chat", message: "Tin nhắn", link: "/chat" },
+    ] });
+    const response = await GET(request("GET", "?group=transaction&unreadOnly=true&limit=2"));
+    expect(response.status).toBe(200);
+    const { data } = await response.json();
+    expect(data).toMatchObject({ total: 3, unreadCount: 4, page: 1, limit: 2 });
+    expect(data.items).toHaveLength(2);
+    expect(data.items.some((item: { type: string }) => item.type === NOTIFICATION_TYPE.EXCHANGE_OFFER_RECEIVED)).toBe(true);
+    expect(data.items.every((item: { type: string; isRead: boolean }) =>
+      item.type !== NOTIFICATION_TYPE.NEW_CHAT_MESSAGE && !item.isRead)).toBe(true);
+    const secondPage = await (await GET(request("GET", "?group=transaction&unreadOnly=true&limit=2&page=2"))).json();
+    expect(secondPage.data.total).toBe(3);
+    expect(secondPage.data.items).toHaveLength(1);
+    expect(safeNotificationLink("/notifications-evil")).toBe("/");
+    expect(safeNotificationLink("/notifications/unknown")).toBe("/");
   });
 });
 
