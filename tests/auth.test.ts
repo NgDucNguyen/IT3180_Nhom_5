@@ -1,4 +1,7 @@
 import { randomUUID, createHmac } from "node:crypto";
+import { access, readdir, unlink } from "node:fs/promises";
+import { join } from "node:path";
+import { Prisma } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthRateLimiter, authRateLimiter } from "@/features/auth/rate-limit";
 import * as bcrypt from "bcryptjs";
@@ -9,6 +12,7 @@ import { POST as register } from "@/app/api/auth/register/route";
 import { POST as login } from "@/app/api/auth/login/route";
 import { POST as logout } from "@/app/api/auth/logout/route";
 import { POST as logoutAll } from "@/app/api/auth/logout-all/route";
+import { POST as uploadMedia } from "@/app/api/auth/me/media/route";
 import { PATCH as changePassword } from "@/app/api/auth/password/route";
 import { GET as me, PATCH as updateProfile } from "@/app/api/auth/me/route";
 import { AUTH_COOKIE_NAME, createSessionToken, verifySessionToken, requireAdmin, assertAuthConfigured } from "@/lib/auth";
@@ -40,6 +44,85 @@ function request(path: string, body?: unknown, session?: string) {
 
 beforeAll(() => { process.env.JWT_SECRET = randomUUID() + randomUUID(); });
 beforeEach(() => authRateLimiter.clear());
+
+describe("TV1-10 - upload hồ sơ trên SQLite thật", () => {
+  const directory = join(process.cwd(), "public", "uploads", "profiles");
+  const uploaded = new Set<string>();
+  const png = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==", "base64"));
+  async function account() {
+    const user = await prisma.user.create({ data: { email: `media-${randomUUID()}@example.test`, fullName: "Kiểm thử ảnh", passwordHash: "fixture" }, select: { id: true } });
+    createdIds.push(user.id);
+    return user.id;
+  }
+  function upload(id: string | null, bytes = png, type = "image/png", kind = "avatar", origin = "http://localhost:3000") {
+    const form = new FormData();
+    form.set("kind", kind);
+    form.set("file", new File([bytes], "fixture.png", { type }));
+    return uploadMedia(new NextRequest("http://localhost:3000/api/auth/me/media", { method: "POST", body: form,
+      headers: { Origin: origin, ...(id ? { Cookie: `${AUTH_COOKIE_NAME}=${createSessionToken(id)}` } : {}) } }));
+  }
+  async function track(response: Response) {
+    expect(response.status).toBe(201);
+    const { data } = await response.json();
+    uploaded.add(data.url);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(data.user).not.toHaveProperty("passwordHash");
+    expect(data.user).not.toHaveProperty("tokenVersion");
+    return data as { url: string; user: { avatarUrl: string | null; coverUrl: string | null } };
+  }
+  afterAll(async () => {
+    for (const url of uploaded) await unlink(join(directory, url.split("/").pop()!)).catch(() => {});
+  });
+
+  it("TC-03-V2-01: upload PNG/JPEG/WebP, thay ảnh dọn file cũ và giữ ảnh khác còn được tham chiếu", async () => {
+    const id = await account();
+    const first = await track(await upload(id));
+    await expect(access(join(directory, first.url.split("/").pop()!))).resolves.toBeUndefined();
+    const second = await track(await upload(id));
+    await expect(access(join(directory, first.url.split("/").pop()!))).rejects.toThrow();
+    expect(second.user.avatarUrl).toBe(second.url);
+    const other = await account();
+    await prisma.user.update({ where: { id: other }, data: { avatarUrl: second.url } });
+    await track(await upload(id, new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), "image/jpeg"));
+    await expect(access(join(directory, second.url.split("/").pop()!))).resolves.toBeUndefined();
+    const cover = await track(await upload(id, Uint8Array.from(Buffer.from("RIFF0000WEBP0000")), "image/webp", "cover"));
+    expect(cover.user.coverUrl).toBe(cover.url);
+    expect(cover.user.avatarUrl).not.toBeNull();
+  });
+
+  it("TC-03-V2-02: chặn Guest, CSRF, LOCKED, sai MIME/magic/kind, file rỗng và quá 5 MB", async () => {
+    const id = await account();
+    expect((await upload(null)).status).toBe(401);
+    expect((await upload(id, png, "image/png", "avatar", "https://other.example")).status).toBe(403);
+    for (const [bytes, type, kind] of [
+      [new Uint8Array(), "image/png", "avatar"], [new Uint8Array([1, 2, 3]), "image/png", "avatar"],
+      [png, "image/jpeg", "avatar"], [png, "image/png", "invalid"],
+      [new Uint8Array(5 * 1024 * 1024 + 1), "image/png", "avatar"],
+      [new Uint8Array(6 * 1024 * 1024), "image/png", "avatar"],
+    ] as const) {
+      const response = await upload(id, bytes, type, kind);
+      expect(response.status).toBe(400);
+      expect((await response.json()).error.code).toBe("VALIDATION_ERROR");
+    }
+    await prisma.user.update({ where: { id }, data: { status: USER_STATUS.LOCKED } });
+    expect((await upload(id)).status).toBe(403);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id }, select: { avatarUrl: true } })).avatarUrl).toBeNull();
+  });
+
+  it("TC-03-V2-03: lỗi DB và P2025 dọn file mới, giữ ảnh đã lưu trước đó", async () => {
+    const id = await account();
+    const first = await track(await upload(id));
+    const before = (await readdir(directory)).sort();
+    for (const failure of [new Error("TV1 upload DB failure"), new Prisma.PrismaClientKnownRequestError("Locked", { code: "P2025", clientVersion: "test" })]) {
+      const originalUpdate = prisma.user.update;
+      prisma.user.update = vi.fn().mockRejectedValueOnce(failure);
+      try { expect((await upload(id)).status).toBe(failure instanceof Prisma.PrismaClientKnownRequestError ? 403 : 500); }
+      finally { prisma.user.update = originalUpdate; }
+      expect((await readdir(directory)).sort()).toEqual(before);
+      expect((await prisma.user.findUniqueOrThrow({ where: { id }, select: { avatarUrl: true } })).avatarUrl).toBe(first.url);
+    }
+  });
+});
 
 describe("TV1 V2 - thu hồi phiên", () => {
   it("TV1-08: logout-all thu hồi mọi phiên, giữ tài khoản khác và chặn Guest/CSRF", async () => {
