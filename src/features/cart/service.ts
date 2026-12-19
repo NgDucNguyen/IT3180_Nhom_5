@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { LISTING_STATUS } from "@/lib/constants";
+import { LISTING_STATUS, USER_STATUS } from "@/lib/constants";
 import { CartError } from "./errors";
 import type { CartItemDTO, CartSummaryDTO } from "./types";
 
@@ -21,7 +21,7 @@ const CART_LISTING_SELECT = {
     select: { id: true, name: true, slug: true },
   },
   seller: {
-    select: { id: true, fullName: true },
+    select: { id: true, fullName: true, status: true },
   },
 } as const;
 
@@ -35,7 +35,9 @@ type CartRecord = Prisma.CartItemGetPayload<{
 }>;
 
 function toCartItemDTO(record: CartRecord): CartItemDTO {
-  const available = record.listing.status === LISTING_STATUS.ACTIVE;
+  const available =
+    record.listing.status === LISTING_STATUS.ACTIVE &&
+    record.listing.seller.status === USER_STATUS.ACTIVE;
   return {
     id: record.id,
     listingId: record.listingId,
@@ -53,7 +55,10 @@ function toCartItemDTO(record: CartRecord): CartItemDTO {
       createdAt: record.listing.createdAt.toISOString(),
       category: record.listing.category,
       brand: record.listing.brand,
-      seller: record.listing.seller,
+      seller: {
+        id: record.listing.seller.id,
+        fullName: record.listing.seller.fullName,
+      },
     },
   };
 }
@@ -119,7 +124,12 @@ export async function addToCart(
 ): Promise<{ item: CartItemDTO; totalCount: number }> {
   const listing = await prisma.listing.findUnique({
     where: { id: listingId },
-    select: { id: true, sellerId: true, status: true },
+    select: {
+      id: true,
+      sellerId: true,
+      status: true,
+      seller: { select: { status: true } },
+    },
   });
 
   if (!listing) {
@@ -132,10 +142,13 @@ export async function addToCart(
       403,
     );
   }
-  if (listing.status !== LISTING_STATUS.ACTIVE) {
+  if (
+    listing.status !== LISTING_STATUS.ACTIVE ||
+    listing.seller.status !== USER_STATUS.ACTIVE
+  ) {
     throw new CartError(
       "CONFLICT",
-      "Chỉ có thể lưu thiết bị đang mở bán.",
+      "Chỉ có thể lưu thiết bị đang mở bán của tài khoản hoạt động.",
       409,
     );
   }
@@ -215,7 +228,10 @@ export async function clearCart(
     where: onlyUnavailable
       ? {
           userId,
-          listing: { status: { not: LISTING_STATUS.ACTIVE } },
+          OR: [
+            { listing: { status: { not: LISTING_STATUS.ACTIVE } } },
+            { listing: { seller: { status: { not: USER_STATUS.ACTIVE } } } },
+          ],
         }
       : { userId },
   });

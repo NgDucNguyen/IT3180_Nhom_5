@@ -9,6 +9,11 @@ import {
   LocationPinIcon,
   PhoneIcon,
 } from "@/components/ui/Icons";
+import {
+  formatMessageDateDivider,
+  getMessageDateKey,
+  useConversationMessages,
+} from "@/features/chat/hooks/useConversationMessages";
 import type {
   ChatAttachedListing,
   ChatConversationSummary,
@@ -49,8 +54,6 @@ export function ChatWorkspace({
       ? initialSelectedId
       : (initialConversations[0]?.id ?? ""),
   );
-  const [messages, setMessages] = useState<ChatMessageItem[]>([]);
-  const [loadingMessages, setLoadingMessages] = useState(false);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -74,12 +77,35 @@ export function ChatWorkspace({
     });
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
-  const prevMessageCountRef = useRef(0);
+  const lastMessageIdRef = useRef<string | null>(null);
 
   const selectedConversation =
     conversations.find((c) => c.id === selectedId) ?? null;
 
+  const handleMarkedRead = useCallback((convId: string) => {
+    setConversations((prev) =>
+      prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c)),
+    );
+  }, []);
+
+  const {
+    messages,
+    loading: loadingMessages,
+    loadingOlder,
+    hasMore,
+    loadOlder,
+    appendMessage,
+  } = useConversationMessages({
+    conversationId: selectedId || null,
+    currentUserId,
+    enabled: Boolean(selectedId),
+    pollIntervalMs: 2500,
+    pageSize: 50,
+    onMarkedRead: handleMarkedRead,
+  });
+
   const refreshInbox = useCallback(async () => {
+    if (typeof document !== "undefined" && document.hidden) return;
     try {
       const res = await fetch("/api/conversations", {
         credentials: "same-origin",
@@ -97,75 +123,36 @@ export function ChatWorkspace({
     }
   }, []);
 
-  const fetchMessages = useCallback(
-    async (convId: string, showSpinner = false) => {
-      if (!convId) return;
-      if (showSpinner) setLoadingMessages(true);
-      try {
-        const res = await fetch(
-          `/api/conversations/${encodeURIComponent(convId)}/messages`,
-          {
-            credentials: "same-origin",
-            cache: "no-store",
-          },
-        );
-        if (!res.ok) return;
-        const body = (await res.json()) as {
-          data?: { messages?: ChatMessageItem[] };
-        };
-        if (body.data?.messages) {
-          setMessages(body.data.messages);
-          const hasUnreadFromOther = body.data.messages.some(
-            (m) => m.senderId !== currentUserId && !m.isRead,
-          );
-          if (hasUnreadFromOther) {
-            void fetch(`/api/conversations/${encodeURIComponent(convId)}/read`, {
-              method: "PATCH",
-              credentials: "same-origin",
-            }).then(() => {
-              setConversations((prev) =>
-                prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c)),
-              );
-            });
-          }
-        }
-      } catch {
-        // Bỏ qua lỗi mạng tạm thời khi polling
-      } finally {
-        if (showSpinner) setLoadingMessages(false);
-      }
-    },
-    [currentUserId],
-  );
-
-  // Tải tin nhắn khi đổi hội thoại
+  // Reset mốc cuộn khi đổi hội thoại
   useEffect(() => {
-    if (!selectedId) {
-      setMessages([]);
-      return;
-    }
-    prevMessageCountRef.current = 0;
-    void fetchMessages(selectedId, true);
-  }, [selectedId, fetchMessages]);
+    lastMessageIdRef.current = null;
+  }, [selectedId]);
 
-  // Cuộn xuống cuối khi có tin nhắn mới
+  // Chỉ cuộn xuống cuối khi tin nhắn MỚI NHẤT thay đổi (không cuộn ngược khi tải tin cũ hơn)
   useEffect(() => {
-    if (messages.length > prevMessageCountRef.current) {
+    const latestId = messages[messages.length - 1]?.id ?? null;
+    if (latestId && latestId !== lastMessageIdRef.current) {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      lastMessageIdRef.current = latestId;
     }
-    prevMessageCountRef.current = messages.length;
   }, [messages]);
 
-  // Polling tin nhắn & danh sách hội thoại mỗi 2.5 giây
+  // Polling danh sách hội thoại mỗi 3 giây (tạm dừng khi tab ẩn)
   useEffect(() => {
     const timer = window.setInterval(() => {
       void refreshInbox();
-      if (selectedId) {
-        void fetchMessages(selectedId, false);
+    }, 3000);
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        void refreshInbox();
       }
-    }, 2500);
-    return () => window.clearInterval(timer);
-  }, [selectedId, refreshInbox, fetchMessages]);
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [refreshInbox]);
 
   function handleSelectConversation(convId: string) {
     if (convId !== selectedId) {
@@ -203,7 +190,7 @@ export function ChatWorkspace({
       }
       setDraft("");
       setPendingAttachment(null);
-      setMessages((prev) => [...prev, body.data!]);
+      appendMessage(body.data);
       void refreshInbox();
     } catch {
       setError("Không thể kết nối máy chủ. Vui lòng thử lại.");
@@ -339,7 +326,20 @@ export function ChatWorkspace({
             </div>
 
             {/* Danh sách tin nhắn */}
-            <div className="flex max-h-[430px] flex-1 flex-col space-y-3 overflow-y-auto bg-[#faf7f4]/50 p-4">
+            <div className="flex max-h-[430px] min-w-0 flex-1 flex-col space-y-3 overflow-y-auto bg-[#faf7f4]/50 p-4">
+              {hasMore && (
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    disabled={loadingOlder}
+                    onClick={() => void loadOlder()}
+                    className="rounded-full border border-[#dfd5cc] bg-white px-3.5 py-1 text-xs font-semibold text-[#57493f] shadow-2xs transition hover:border-[#7c4a2d] hover:text-[#7c4a2d] disabled:opacity-60"
+                  >
+                    {loadingOlder ? "Đang tải..." : "Tải tin cũ hơn"}
+                  </button>
+                </div>
+              )}
+
               {loadingMessages && messages.length === 0 ? (
                 <div className="flex flex-1 items-center justify-center text-xs text-[#8c7a6b]">
                   Đang tải cuộc trò chuyện...
@@ -349,70 +349,84 @@ export function ChatWorkspace({
                   Bắt đầu trò chuyện
                 </div>
               ) : (
-                messages.map((msg) => {
+                messages.map((msg, idx) => {
                   const isMine = msg.senderId === currentUserId;
-                  return (
-                    <div
-                      key={msg.id}
-                      className={`animate-elade-fade-up flex ${isMine ? "justify-end" : "justify-start"}`}
-                    >
-                      <div
-                        className={`max-w-[78%] rounded-2xl px-3.5 py-2.5 text-sm shadow-2xs ${
-                          isMine
-                            ? "rounded-br-sm bg-[#7c4a2d] text-white"
-                            : "rounded-bl-sm border border-[#e7dfd8] bg-white text-[#222222]"
-                        }`}
-                      >
-                        {msg.listing && (
-                          <Link
-                            href={`/listings/${msg.listing.id}`}
-                            className={`mb-2 flex items-center gap-2.5 rounded-xl border p-2 transition ${
-                              isMine
-                                ? "border-white/20 bg-black/15 hover:bg-black/25"
-                                : "border-[#efeae6] bg-[#faf7f4] hover:border-[#7c4a2d]"
-                            }`}
-                          >
-                            <img
-                              src={msg.listing.thumbnail}
-                              alt={msg.listing.title}
-                              className="h-11 w-11 shrink-0 rounded-lg object-cover"
-                            />
-                            <div className="min-w-0">
-                              <p
-                                className={`text-[10px] font-semibold uppercase tracking-wide ${
-                                  isMine ? "text-amber-100/80" : "text-[#8c7a6b]"
-                                }`}
-                              >
-                                Tư vấn sản phẩm
-                              </p>
-                              <p
-                                className={`truncate text-xs font-bold ${
-                                  isMine ? "text-white" : "text-[#222222]"
-                                }`}
-                              >
-                                {msg.listing.title}
-                              </p>
-                              <p
-                                className={`text-xs font-extrabold ${
-                                  isMine ? "text-amber-200" : "text-[#d0021b]"
-                                }`}
-                              >
-                                {msg.listing.price.toLocaleString("vi-VN")} ₫
-                              </p>
-                            </div>
-                          </Link>
-                        )}
+                  const currentDateKey = getMessageDateKey(msg.createdAt);
+                  const prevDateKey =
+                    idx > 0 ? getMessageDateKey(messages[idx - 1].createdAt) : "";
+                  const showDateDivider =
+                    currentDateKey && currentDateKey !== prevDateKey;
 
-                        <p className="whitespace-pre-wrap break-words leading-relaxed">
-                          {msg.content}
-                        </p>
-                        <p
-                          className={`mt-1 text-right text-[10px] ${
-                            isMine ? "text-amber-100/80" : "text-[#9a897c]"
+                  return (
+                    <div key={msg.id} className="min-w-0 space-y-2">
+                      {showDateDivider && (
+                        <div className="flex items-center justify-center py-1">
+                          <span className="rounded-full border border-[#e7dfd8] bg-white px-3 py-0.5 text-[10px] font-semibold text-[#8c7a6b]">
+                            {formatMessageDateDivider(msg.createdAt)}
+                          </span>
+                        </div>
+                      )}
+                      <div
+                        className={`animate-elade-fade-up flex min-w-0 ${isMine ? "justify-end" : "justify-start"}`}
+                      >
+                        <div
+                          className={`min-w-0 max-w-[78%] rounded-2xl px-3.5 py-2.5 text-sm shadow-2xs ${
+                            isMine
+                              ? "rounded-br-sm bg-[#7c4a2d] text-white"
+                              : "rounded-bl-sm border border-[#e7dfd8] bg-white text-[#222222]"
                           }`}
                         >
-                          {formatMessageTime(msg.createdAt)}
-                        </p>
+                          {msg.listing && (
+                            <Link
+                              href={`/listings/${msg.listing.id}`}
+                              className={`mb-2 flex min-w-0 items-center gap-2.5 rounded-xl border p-2 transition ${
+                                isMine
+                                  ? "border-white/20 bg-black/15 hover:bg-black/25"
+                                  : "border-[#efeae6] bg-[#faf7f4] hover:border-[#7c4a2d]"
+                              }`}
+                            >
+                              <img
+                                src={msg.listing.thumbnail}
+                                alt={msg.listing.title}
+                                className="h-11 w-11 shrink-0 rounded-lg object-cover"
+                              />
+                              <div className="min-w-0">
+                                <p
+                                  className={`text-[10px] font-semibold uppercase tracking-wide ${
+                                    isMine ? "text-amber-100/80" : "text-[#8c7a6b]"
+                                  }`}
+                                >
+                                  Tư vấn sản phẩm
+                                </p>
+                                <p
+                                  className={`truncate text-xs font-bold ${
+                                    isMine ? "text-white" : "text-[#222222]"
+                                  }`}
+                                >
+                                  {msg.listing.title}
+                                </p>
+                                <p
+                                  className={`text-xs font-extrabold ${
+                                    isMine ? "text-amber-200" : "text-[#d0021b]"
+                                  }`}
+                                >
+                                  {msg.listing.price.toLocaleString("vi-VN")} ₫
+                                </p>
+                              </div>
+                            </Link>
+                          )}
+
+                          <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
+                            {msg.content}
+                          </p>
+                          <p
+                            className={`mt-1 text-right text-[10px] ${
+                              isMine ? "text-amber-100/80" : "text-[#9a897c]"
+                            }`}
+                          >
+                            {formatMessageTime(msg.createdAt)}
+                          </p>
+                        </div>
                       </div>
                     </div>
                   );

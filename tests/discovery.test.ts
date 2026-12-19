@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { prisma } from "@/lib/prisma";
 import {
   formatUnreadBadge,
   resolveSafeNotificationLink,
@@ -35,7 +37,9 @@ import {
   LISTING_STATUS,
   PURCHASE_REQUEST_STATUS,
   REPORT_STATUS,
+  ROLES,
   TRANSACTION_STATUS,
+  USER_STATUS,
 } from "@/lib/constants";
 
 /**
@@ -391,5 +395,118 @@ describe("Sprint 3 — So sánh cấu hình specsJson, NotificationBell & Lightb
     expect(appleFiltered!.activeCount).toBeLessThanOrEqual(
       appleGlobal!.activeCount,
     );
+  });
+});
+
+describe("V2 Security, Boundary & UX Regressions (TV4)", () => {
+  const v2Suffix = randomUUID();
+  let lockedSellerId = "";
+  let lockedListingId = "";
+  let v2CategoryId = "";
+
+  beforeAll(async () => {
+    v2CategoryId = (
+      await prisma.category.create({
+        data: {
+          name: `Danh mục V2 ${v2Suffix}`,
+          slug: `v2-cat-${v2Suffix}`,
+        },
+        select: { id: true },
+      })
+    ).id;
+
+    lockedSellerId = (
+      await prisma.user.create({
+        data: {
+          email: `locked-v2-${v2Suffix}@example.test`,
+          fullName: "Locked Seller V2",
+          passwordHash: "fixture-hash",
+          role: ROLES.USER,
+          status: USER_STATUS.LOCKED,
+          phone: "0909888777",
+        },
+        select: { id: true },
+      })
+    ).id;
+
+    lockedListingId = (
+      await prisma.listing.create({
+        data: {
+          sellerId: lockedSellerId,
+          categoryId: v2CategoryId,
+          title: `Thiết bị ẩn người bán bị khóa ${v2Suffix}`,
+          description: "Tin đăng của tài khoản LOCKED không được xuất hiện công khai.",
+          price: 10_000_000,
+          condition: CONDITION.LIKE_NEW,
+          status: LISTING_STATUS.ACTIVE,
+        },
+        select: { id: true },
+      })
+    ).id;
+  });
+
+  afterAll(async () => {
+    if (lockedListingId) {
+      await prisma.listing.deleteMany({ where: { id: lockedListingId } });
+    }
+    if (v2CategoryId) {
+      await prisma.category.deleteMany({ where: { id: v2CategoryId } });
+    }
+    if (lockedSellerId) {
+      await prisma.user.deleteMany({ where: { id: lockedSellerId } });
+    }
+  });
+
+  it("chặn INT32 overflow, guard prototype key trong formatSpecLabel/parseSpecsJson và ẩn conditionDetail trong compare", () => {
+    const params = normalizeDiscoverySearchParams({
+      page: "999999999999",
+      minPrice: "9000000000000",
+      maxPrice: "9500000000000",
+    });
+    expect(params.page).toBeLessThanOrEqual(10_000);
+    expect(params.minPrice).toBeLessThanOrEqual(2_147_483_647);
+    expect(params.maxPrice).toBeLessThanOrEqual(2_147_483_647);
+
+    expect(formatSpecLabel("constructor")).toBe("Constructor");
+    expect(formatSpecLabel("__proto__")).toBe("__proto__");
+    expect(
+      parseSpecsJson('{"constructor":"evil","__proto__":"x","ram":"16GB"}'),
+    ).toEqual({ ram: "16GB" });
+
+    const matrix = buildComparisonMatrix([
+      { id: "x1", specsJson: '{"conditionDetail":"Pin 99%","ram":"8GB"}' },
+      { id: "x2", specsJson: '{"conditionDetail":"Pin 95%","ram":"16GB"}' },
+    ]);
+    expect(matrix.some((row) => row.key.toLowerCase() === "conditiondetail")).toBe(
+      false,
+    );
+    expect(matrix.some((row) => row.key === "ram")).toBe(true);
+  });
+
+  it("clamp page <= totalPages khi truy vấn ?page=999 và ẩn hoàn toàn tin của seller LOCKED", async () => {
+    const highPage = await searchActiveListings({ page: "999", limit: "15" });
+    expect(highPage.page).toBe(highPage.totalPages);
+    expect(highPage.items.length).toBeGreaterThan(0);
+
+    const lockedSearch = await searchActiveListings({ q: v2Suffix });
+    expect(lockedSearch.items.some((item) => item.id === lockedListingId)).toBe(
+      false,
+    );
+
+    const lockedDetail = await getListingDetailById(lockedListingId);
+    expect(lockedDetail.listing).toBeNull();
+
+    const lockedCompare = await getListingsForComparison(lockedListingId);
+    expect(lockedCompare).toHaveLength(0);
+  });
+
+  it("StatusBadge hỗ trợ DISPUTED và resolveSafeNotificationLink chặn backslash open-redirect", () => {
+    expect(
+      getStatusBadgeMeta(TRANSACTION_STATUS.DISPUTED, "transaction"),
+    ).toMatchObject({
+      label: "Đang tranh chấp",
+      tone: "danger",
+    });
+    expect(resolveSafeNotificationLink("/\\evil.com")).toBe("/");
   });
 });

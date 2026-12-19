@@ -8,6 +8,7 @@ import {
   CloseXIcon,
   CompareScaleIcon,
 } from "@/components/ui/Icons";
+import { DeviceImage } from "@/components/ui/DeviceImage";
 import { formatPriceVnd } from "@/components/ui/PriceText";
 import {
   COMPARE_CHANGED_EVENT,
@@ -85,9 +86,9 @@ export function CompareBar() {
   return (
     <aside
       aria-label="Thanh so sánh cấu hình thiết bị"
-      className="animate-elade-fade-up fixed inset-x-0 bottom-0 z-40 border-t border-[#5a3b2c] bg-[#3e2723]/95 text-amber-50 shadow-2xl backdrop-blur-md"
+      className="animate-elade-fade-up fixed bottom-4 right-4 z-40 w-[calc(100vw-2rem)] max-w-3xl rounded-2xl border border-[#5a3b2c] bg-[#3e2723]/95 text-amber-50 shadow-2xl backdrop-blur-md"
     >
-      <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 lg:px-8">
+      <div className="px-4 py-3">
         {notice && (
           <div
             role="alert"
@@ -116,7 +117,7 @@ export function CompareBar() {
                 className="flex items-center justify-between gap-2 rounded-xl border border-white/15 bg-white/10 px-2.5 py-2"
               >
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <img
+                  <DeviceImage
                     src={item.image}
                     alt={item.title}
                     className="h-10 w-10 shrink-0 rounded-lg bg-white/10 object-cover"

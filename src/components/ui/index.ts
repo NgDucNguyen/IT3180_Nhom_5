@@ -34,6 +34,7 @@ export { getUserGradient } from "./avatar-gradient";
 export { UserAvatar, type UserAvatarProps } from "./UserAvatar";
 export { ErrorState, type ErrorStateProps } from "./ErrorState";
 export { PageLoader, type PageLoaderProps } from "./PageLoader";
+export { DeviceImage, type DeviceImageProps } from "./DeviceImage";
 export { Modal, type ModalProps, type ModalSize } from "./Modal";
 export { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog";
 export { Pagination, type PaginationProps } from "./Pagination";

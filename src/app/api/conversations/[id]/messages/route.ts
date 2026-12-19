@@ -14,7 +14,18 @@ export async function GET(request: NextRequest, context: RouteContext) {
   try {
     const user = await requireUser(request);
     const { id } = await context.params;
-    const response = ok(await getConversationMessages(user.id, id));
+    const searchParams = new URL(request.url).searchParams;
+    const before = searchParams.get("before")?.trim() || undefined;
+    const rawLimit = searchParams.get("limit");
+    const parsedLimit = rawLimit !== null ? Number(rawLimit) : undefined;
+    const limit =
+      parsedLimit !== undefined && Number.isFinite(parsedLimit) && parsedLimit >= 1
+        ? Math.floor(parsedLimit)
+        : undefined;
+
+    const response = ok(
+      await getConversationMessages(user.id, id, { before, limit }),
+    );
     response.headers.set("Cache-Control", "no-store");
     return response;
   } catch (error) {

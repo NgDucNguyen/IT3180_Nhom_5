@@ -24,12 +24,14 @@ export function PageLoader({
       className={`w-full space-y-6 py-6 ${className}`.trim()}
     >
       {/* Thanh tiêu đề đang tải */}
-      <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-2xs">
+      <div className="flex items-center gap-3 rounded-2xl border border-[#e7dfd8] bg-white px-5 py-4 shadow-2xs dark:border-border-subtle dark:bg-surface">
         <span
           aria-hidden
-          className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent"
+          className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-[#7c4a2d] border-t-transparent dark:border-primary dark:border-t-transparent"
         />
-        <span className="text-xs font-semibold text-slate-700">{label}</span>
+        <span className="text-xs font-semibold text-[#57493f] dark:text-muted-foreground">
+          {label}
+        </span>
       </div>
 
       {/* Lưới Skeleton thẻ sản phẩm */}
@@ -37,16 +39,16 @@ export function PageLoader({
         {skeletons.map((item) => (
           <div
             key={item}
-            className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
+            className="overflow-hidden rounded-2xl border border-[#e7dfd8] bg-white p-4 shadow-2xs dark:border-border-subtle dark:bg-surface"
           >
-            <div className="aspect-[16/10] w-full animate-pulse rounded-xl bg-slate-200/80" />
+            <div className="aspect-[16/10] w-full animate-pulse rounded-xl bg-[#efeae6] dark:bg-muted" />
             <div className="mt-4 space-y-2.5">
-              <div className="h-3 w-1/3 animate-pulse rounded bg-slate-200" />
-              <div className="h-4 w-4/5 animate-pulse rounded bg-slate-200" />
-              <div className="h-5 w-2/5 animate-pulse rounded bg-slate-200" />
-              <div className="mt-3 flex justify-between border-t border-slate-100 pt-3">
-                <div className="h-3 w-1/4 animate-pulse rounded bg-slate-200" />
-                <div className="h-3 w-1/4 animate-pulse rounded bg-slate-200" />
+              <div className="h-3 w-1/3 animate-pulse rounded bg-[#efeae6] dark:bg-muted" />
+              <div className="h-4 w-4/5 animate-pulse rounded bg-[#efeae6] dark:bg-muted" />
+              <div className="h-5 w-2/5 animate-pulse rounded bg-[#efeae6] dark:bg-muted" />
+              <div className="mt-3 flex justify-between border-t border-[#efeae6] pt-3 dark:border-border-subtle">
+                <div className="h-3 w-1/4 animate-pulse rounded bg-[#efeae6] dark:bg-muted" />
+                <div className="h-3 w-1/4 animate-pulse rounded bg-[#efeae6] dark:bg-muted" />
               </div>
             </div>
           </div>

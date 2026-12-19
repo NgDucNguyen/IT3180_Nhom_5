@@ -6,8 +6,8 @@ import {
   ComparePageClient,
   MAX_COMPARE_ITEMS,
   buildComparisonMatrix,
-  getHomeFeaturedData,
   getListingsForComparison,
+  getSuggestedCompareListings,
   normalizeCompareIds,
   type CompareClientListing,
 } from "@/features/discovery";
@@ -23,9 +23,11 @@ export default async function ComparePage({ searchParams }: ComparePageProps) {
   const requestedIds = normalizeCompareIds(resolvedParams.ids, MAX_COMPARE_ITEMS);
   const hasQueryIds = requestedIds.length > 0;
 
-  const [listings, featured] = await Promise.all([
+  const [listings, suggestedListings] = await Promise.all([
     getListingsForComparison(requestedIds),
-    requestedIds.length < 2 ? getHomeFeaturedData() : Promise.resolve(null),
+    requestedIds.length < 2
+      ? getSuggestedCompareListings(requestedIds, 5)
+      : Promise.resolve([]),
   ]);
 
   const skippedCount = Math.max(0, requestedIds.length - listings.length);
@@ -48,12 +50,6 @@ export default async function ComparePage({ searchParams }: ComparePageProps) {
     shopSlug: item.seller.shop?.slug ?? null,
     shopVerified: Boolean(item.seller.shop?.isVerified),
   }));
-
-  const suggestedListings = featured
-    ? featured.latestListings
-        .filter((item) => !listings.some((selected) => selected.id === item.id))
-        .slice(0, 5)
-    : [];
 
   return (
     <main className="py-8">

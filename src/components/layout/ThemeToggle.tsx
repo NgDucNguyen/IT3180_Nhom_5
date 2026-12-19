@@ -73,7 +73,12 @@ export function ThemeToggle({ overlay = false }: ThemeToggleProps) {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    let saved: string | null = null;
+    try {
+      saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    } catch {
+      saved = null;
+    }
     const initial: ThemeMode =
       saved === "dark" || saved === "light"
         ? saved
@@ -99,7 +104,11 @@ export function ThemeToggle({ overlay = false }: ThemeToggleProps) {
     const next: ThemeMode = theme === "dark" ? "light" : "dark";
     setTheme(next);
     applyThemeToDocument(next);
-    window.localStorage.setItem(THEME_STORAGE_KEY, next);
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // Bỏ qua khi trình duyệt chặn localStorage
+    }
   }
 
   const isDark = mounted && theme === "dark";

@@ -4,6 +4,7 @@ import {
   LISTING_STATUS,
   PURCHASE_REQUEST_STATUS,
   ROLES,
+  USER_STATUS,
   type Condition,
   type ListingStatus,
 } from "@/lib/constants";
@@ -19,7 +20,6 @@ import type {
   DiscoveryListingDetail,
   DiscoveryListingItem,
   DiscoverySearchResult,
-  MarketPriceRange,
 } from "./types";
 import {
   matchesVietnameseKeyword,
@@ -119,6 +119,7 @@ function buildActiveListingWhere(
 ): Prisma.ListingWhereInput {
   const andConditions: Prisma.ListingWhereInput[] = [
     { status: LISTING_STATUS.ACTIVE },
+    { seller: { status: USER_STATUS.ACTIVE } },
   ];
 
   if (!options?.omitCategory && filters.category) {
@@ -179,7 +180,10 @@ function hasFacetFilters(filters?: DiscoveryFilterParams): filters is DiscoveryF
 
 export async function getDiscoveryCatalog(
   filters?: DiscoveryFilterParams,
+  options?: { includeBrands?: boolean },
 ): Promise<DiscoveryCatalogSummary> {
+  const includeBrands = options?.includeBrands ?? true;
+
   if (!hasFacetFilters(filters)) {
     const [categories, brands, totalActiveListings, totalExchangeListings] =
       await Promise.all([
@@ -194,35 +198,47 @@ export async function getDiscoveryCatalog(
             _count: {
               select: {
                 listings: {
-                  where: { status: LISTING_STATUS.ACTIVE },
+                  where: {
+                    status: LISTING_STATUS.ACTIVE,
+                    seller: { status: USER_STATUS.ACTIVE },
+                  },
                 },
               },
             },
           },
         }),
-        prisma.brand.findMany({
-          orderBy: { name: "asc" },
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            logoUrl: true,
-            _count: {
+        includeBrands
+          ? prisma.brand.findMany({
+              orderBy: { name: "asc" },
               select: {
-                listings: {
-                  where: { status: LISTING_STATUS.ACTIVE },
+                id: true,
+                name: true,
+                slug: true,
+                logoUrl: true,
+                _count: {
+                  select: {
+                    listings: {
+                      where: {
+                        status: LISTING_STATUS.ACTIVE,
+                        seller: { status: USER_STATUS.ACTIVE },
+                      },
+                    },
+                  },
                 },
               },
-            },
-          },
-        }),
+            })
+          : Promise.resolve([]),
         prisma.listing.count({
-          where: { status: LISTING_STATUS.ACTIVE },
+          where: {
+            status: LISTING_STATUS.ACTIVE,
+            seller: { status: USER_STATUS.ACTIVE },
+          },
         }),
         prisma.listing.count({
           where: {
             status: LISTING_STATUS.ACTIVE,
             allowExchange: true,
+            seller: { status: USER_STATUS.ACTIVE },
           },
         }),
       ]);
@@ -266,22 +282,28 @@ export async function getDiscoveryCatalog(
           icon: true,
         },
       }),
-      prisma.brand.findMany({
-        orderBy: { name: "asc" },
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          logoUrl: true,
-        },
-      }),
+      includeBrands
+        ? prisma.brand.findMany({
+            orderBy: { name: "asc" },
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              logoUrl: true,
+            },
+          })
+        : Promise.resolve([]),
       prisma.listing.count({
-        where: { status: LISTING_STATUS.ACTIVE },
+        where: {
+          status: LISTING_STATUS.ACTIVE,
+          seller: { status: USER_STATUS.ACTIVE },
+        },
       }),
       prisma.listing.count({
         where: {
           status: LISTING_STATUS.ACTIVE,
           allowExchange: true,
+          seller: { status: USER_STATUS.ACTIVE },
         },
       }),
     ]);
@@ -290,24 +312,27 @@ export async function getDiscoveryCatalog(
   const brandCountMap = new Map<string, number>();
 
   if (filters.q) {
+    // Gộp 1 lượt quét duy nhất (bỏ cả category & brand) rồi phân tách đếm trong bộ nhớ
     const keyword = filters.q;
-    const facetSelect = {
-      title: true,
-      description: true,
-      exchangePreference: true,
-      categoryId: true,
-      brandId: true,
-      category: { select: { name: true } },
-      brand: { select: { name: true } },
-      seller: { select: { city: true } },
-    } satisfies Prisma.ListingSelect;
+    const whereShared = buildActiveListingWhere(filters, {
+      omitCategory: true,
+      omitBrand: true,
+    });
+    const candidates = await prisma.listing.findMany({
+      where: whereShared,
+      select: {
+        title: true,
+        description: true,
+        exchangePreference: true,
+        categoryId: true,
+        brandId: true,
+        category: { select: { name: true, slug: true } },
+        brand: { select: { name: true, slug: true } },
+        seller: { select: { city: true } },
+      },
+    });
 
-    const [catCandidates, brandCandidates] = await Promise.all([
-      prisma.listing.findMany({ where: whereForCategories, select: facetSelect }),
-      prisma.listing.findMany({ where: whereForBrands, select: facetSelect }),
-    ]);
-
-    for (const row of catCandidates) {
+    for (const row of candidates) {
       const searchable = [
         row.title,
         row.description,
@@ -316,25 +341,24 @@ export async function getDiscoveryCatalog(
         row.category.name,
         row.seller.city ?? "",
       ].join(" ");
-      if (matchesVietnameseKeyword(searchable, keyword)) {
+      if (!matchesVietnameseKeyword(searchable, keyword)) continue;
+
+      const matchesBrand =
+        !filters.brand ||
+        row.brandId === filters.brand ||
+        row.brand?.slug === filters.brand;
+      const matchesCategory =
+        !filters.category ||
+        row.categoryId === filters.category ||
+        row.category.slug === filters.category;
+
+      if (matchesBrand) {
         categoryCountMap.set(
           row.categoryId,
           (categoryCountMap.get(row.categoryId) ?? 0) + 1,
         );
       }
-    }
-
-    for (const row of brandCandidates) {
-      if (!row.brandId) continue;
-      const searchable = [
-        row.title,
-        row.description,
-        row.exchangePreference ?? "",
-        row.brand?.name ?? "",
-        row.category.name,
-        row.seller.city ?? "",
-      ].join(" ");
-      if (matchesVietnameseKeyword(searchable, keyword)) {
+      if (matchesCategory && row.brandId) {
         brandCountMap.set(
           row.brandId,
           (brandCountMap.get(row.brandId) ?? 0) + 1,
@@ -348,11 +372,13 @@ export async function getDiscoveryCatalog(
         where: whereForCategories,
         _count: { _all: true },
       }),
-      prisma.listing.groupBy({
-        by: ["brandId"],
-        where: whereForBrands,
-        _count: { _all: true },
-      }),
+      includeBrands
+        ? prisma.listing.groupBy({
+            by: ["brandId"],
+            where: whereForBrands,
+            _count: { _all: true },
+          })
+        : Promise.resolve([]),
     ]);
 
     for (const group of catGroups) {
@@ -392,11 +418,12 @@ export async function getHomeFeaturedData(): Promise<{
   latestListings: DiscoveryListingItem[];
 }> {
   const [catalog, rawExchange, rawLatest] = await Promise.all([
-    getDiscoveryCatalog(),
+    getDiscoveryCatalog(undefined, { includeBrands: false }),
     prisma.listing.findMany({
       where: {
         status: LISTING_STATUS.ACTIVE,
         allowExchange: true,
+        seller: { status: USER_STATUS.ACTIVE },
       },
       orderBy: { createdAt: "desc" },
       take: 10,
@@ -405,6 +432,7 @@ export async function getHomeFeaturedData(): Promise<{
     prisma.listing.findMany({
       where: {
         status: LISTING_STATUS.ACTIVE,
+        seller: { status: USER_STATUS.ACTIVE },
       },
       orderBy: { createdAt: "desc" },
       take: 10,
@@ -449,9 +477,9 @@ export async function searchActiveListings(
         ? { price: "desc" }
         : { createdAt: "desc" };
 
-  const skip = (filters.page - 1) * filters.limit;
-
   let total: number;
+  let totalPages: number;
+  let safePage: number;
   let rows: RawListingCardRow[];
 
   if (filters.q) {
@@ -473,30 +501,40 @@ export async function searchActiveListings(
       return matchesVietnameseKeyword(searchable, filters.q!);
     });
     total = matched.length;
+    totalPages = Math.max(1, Math.ceil(total / filters.limit));
+    safePage = Math.min(Math.max(1, filters.page), totalPages);
+    const skip = (safePage - 1) * filters.limit;
     rows = matched.slice(skip, skip + filters.limit);
   } else {
-    [total, rows] = await Promise.all([
-      prisma.listing.count({ where }),
-      prisma.listing.findMany({
-        where,
-        orderBy,
-        skip,
-        take: filters.limit,
-        select: LISTING_CARD_SELECT,
-      }),
-    ]);
+    total = await prisma.listing.count({ where });
+    totalPages = Math.max(1, Math.ceil(total / filters.limit));
+    safePage = Math.min(Math.max(1, filters.page), totalPages);
+    const skip = (safePage - 1) * filters.limit;
+    rows =
+      total === 0
+        ? []
+        : await prisma.listing.findMany({
+            where,
+            orderBy,
+            skip,
+            take: filters.limit,
+            select: LISTING_CARD_SELECT,
+          });
   }
 
   const statsMap = await getUsersReviewStatsMap(rows.map((r) => r.seller.id));
-  const totalPages = Math.max(1, Math.ceil(total / filters.limit));
+  const appliedFilters: DiscoveryFilterParams = {
+    ...filters,
+    page: safePage,
+  };
 
   return {
     items: rows.map((row) => mapRowToDiscoveryItem(row, statsMap)),
     total,
-    page: filters.page,
+    page: safePage,
     limit: filters.limit,
     totalPages,
-    appliedFilters: filters,
+    appliedFilters,
   };
 }
 
@@ -552,6 +590,7 @@ export async function getListingDetailById(
           phone: true,
           city: true,
           avatarUrl: true,
+          status: true,
           createdAt: true,
           shop: {
             select: {
@@ -597,22 +636,25 @@ export async function getListingDetailById(
     viewer && (viewer.role === ROLES.ADMIN || viewer.id === row.seller.id),
   );
 
+  const sellerActive = row.seller.status === USER_STATUS.ACTIVE;
   const canViewDetail =
-    isListingPubliclyVisible(status) ||
-    status === LISTING_STATUS.IN_TRANSACTION ||
-    status === LISTING_STATUS.SOLD ||
-    status === LISTING_STATUS.EXCHANGED ||
-    isOwnerOrAdmin;
+    isOwnerOrAdmin ||
+    (sellerActive &&
+      (isListingPubliclyVisible(status) ||
+        status === LISTING_STATUS.IN_TRANSACTION ||
+        status === LISTING_STATUS.SOLD ||
+        status === LISTING_STATUS.EXCHANGED));
 
   if (!canViewDetail) {
     return { listing: null, relatedListings: [] };
   }
 
-  const [relatedRows, soldCount, priceAgg, sellerStatsMap] = await Promise.all([
+  const [relatedRows, soldCount] = await Promise.all([
     prisma.listing.findMany({
       where: {
         categoryId: row.category.id,
         status: LISTING_STATUS.ACTIVE,
+        seller: { status: USER_STATUS.ACTIVE },
         id: { not: row.id },
       },
       orderBy: { createdAt: "desc" },
@@ -625,40 +667,14 @@ export async function getListingDetailById(
         status: { in: [LISTING_STATUS.SOLD, LISTING_STATUS.EXCHANGED] },
       },
     }),
-    prisma.listing.aggregate({
-      where: {
-        categoryId: row.category.id,
-        status: { in: [LISTING_STATUS.ACTIVE, LISTING_STATUS.SOLD, LISTING_STATUS.EXCHANGED] },
-      },
-      _min: { price: true },
-      _max: { price: true },
-      _avg: { price: true },
-      _count: { id: true },
-    }),
-    getUsersReviewStatsMap([row.seller.id]),
   ]);
 
-  const relatedStatsMap = await getUsersReviewStatsMap(
-    relatedRows.map((r) => r.seller.id),
-  );
-  const sellerStats = sellerStatsMap.get(row.seller.id);
-
-  let marketPriceRange: MarketPriceRange | null = null;
-  if (
-    priceAgg._count.id >= 2 &&
-    priceAgg._min.price !== null &&
-    priceAgg._max.price !== null &&
-    priceAgg._avg.price !== null
-  ) {
-    const avgPrice = Math.round(priceAgg._avg.price);
-    marketPriceRange = {
-      minPrice: priceAgg._min.price,
-      maxPrice: priceAgg._max.price,
-      avgPrice,
-      sampleCount: priceAgg._count.id,
-      isGoodDeal: row.price <= avgPrice,
-    };
-  }
+  // Gộp 1 lượt gọi duy nhất thống kê sao cho cả chủ tin và các tin tương tự
+  const combinedStatsMap = await getUsersReviewStatsMap([
+    row.seller.id,
+    ...relatedRows.map((r) => r.seller.id),
+  ]);
+  const sellerStats = combinedStatsMap.get(row.seller.id);
 
   const detail: DiscoveryListingDetail = {
     id: row.id,
@@ -686,18 +702,17 @@ export async function getListingDetailById(
       averageRating: sellerStats?.averageRating ?? 0,
       reviewCount: sellerStats?.reviewCount ?? 0,
       shop: row.seller.shop,
-      activeListingCount: row.seller._count.listings,
+      activeListingCount: sellerActive ? row.seller._count.listings : 0,
       soldListingCount: soldCount,
     },
-    marketPriceRange,
-    isAvailableForDeal: isListingAvailableForDeal(status),
+    isAvailableForDeal: isListingAvailableForDeal(status) && sellerActive,
     pendingPurchaseRequestCount: row._count.purchaseRequests,
     pendingExchangeOfferCount: row._count.offersAsTarget,
   };
 
   return {
     listing: detail,
-    relatedListings: relatedRows.map((r) => mapRowToDiscoveryItem(r, relatedStatsMap)),
+    relatedListings: relatedRows.map((r) => mapRowToDiscoveryItem(r, combinedStatsMap)),
   };
 }
 
@@ -713,6 +728,7 @@ export async function getListingsForComparison(
     where: {
       id: { in: ids },
       status: LISTING_STATUS.ACTIVE,
+      seller: { status: USER_STATUS.ACTIVE },
     },
     select: LISTING_CARD_SELECT,
   });
@@ -732,4 +748,23 @@ export async function getListingsForComparison(
   }
 
   return ordered;
+}
+
+/** Truy vấn gọn tối đa `take` tin đang mở bán để gợi ý cho trang /compare. */
+export async function getSuggestedCompareListings(
+  excludeIds: string[] = [],
+  take = 5,
+): Promise<DiscoveryListingItem[]> {
+  const rows = await prisma.listing.findMany({
+    where: {
+      status: LISTING_STATUS.ACTIVE,
+      seller: { status: USER_STATUS.ACTIVE },
+      ...(excludeIds.length > 0 ? { id: { notIn: excludeIds } } : {}),
+    },
+    orderBy: { createdAt: "desc" },
+    take,
+    select: LISTING_CARD_SELECT,
+  });
+  const statsMap = await getUsersReviewStatsMap(rows.map((r) => r.seller.id));
+  return rows.map((row) => mapRowToDiscoveryItem(row, statsMap));
 }

@@ -57,16 +57,17 @@ export function Pagination({
     return null;
   }
 
-  const visiblePages = getVisiblePages(currentPage, totalPages);
+  const safeCurrentPage = Math.min(Math.max(1, Math.floor(currentPage)), totalPages);
+  const visiblePages = getVisiblePages(safeCurrentPage, totalPages);
 
   return (
     <nav
       aria-label="Phân trang danh sách"
       className="mt-8 flex flex-wrap items-center justify-center gap-1.5"
     >
-      {currentPage > 1 ? (
+      {safeCurrentPage > 1 ? (
         <Link
-          href={buildPageUrl(basePath, currentPage - 1, searchParams)}
+          href={buildPageUrl(basePath, safeCurrentPage - 1, searchParams)}
           className="rounded-xl border border-[#e7dfd8] bg-white px-3 py-1.5 text-xs font-semibold text-[#3e2723] transition hover:border-[#7c4a2d] hover:text-[#7c4a2d]"
         >
           ← Trước
@@ -89,9 +90,9 @@ export function Pagination({
           <Link
             key={entry}
             href={buildPageUrl(basePath, entry, searchParams)}
-            aria-current={entry === currentPage ? "page" : undefined}
+            aria-current={entry === safeCurrentPage ? "page" : undefined}
             className={`min-w-8 rounded-xl px-3 py-1.5 text-center text-xs font-bold transition ${
-              entry === currentPage
+              entry === safeCurrentPage
                 ? "bg-[#7c4a2d] text-white shadow-xs"
                 : "border border-[#e7dfd8] bg-white text-[#3e2723] hover:border-[#7c4a2d] hover:text-[#7c4a2d]"
             }`}
@@ -101,9 +102,9 @@ export function Pagination({
         ),
       )}
 
-      {currentPage < totalPages ? (
+      {safeCurrentPage < totalPages ? (
         <Link
-          href={buildPageUrl(basePath, currentPage + 1, searchParams)}
+          href={buildPageUrl(basePath, safeCurrentPage + 1, searchParams)}
           className="rounded-xl border border-[#e7dfd8] bg-white px-3 py-1.5 text-xs font-semibold text-[#3e2723] transition hover:border-[#7c4a2d] hover:text-[#7c4a2d]"
         >
           Sau →
