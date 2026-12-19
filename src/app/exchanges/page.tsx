@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Container } from "@/components/layout";
 import { Card } from "@/components/ui";
@@ -9,6 +10,10 @@ import { getCurrentUser } from "@/lib/auth";
 import { ROLES } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: "Đề nghị trao đổi | Elade",
+  description: "Quản lý đề nghị, chỉnh sửa tiền bù và so sánh hai thiết bị trước khi trao đổi trên Elade.",
+};
 
 /**
  * Trang quản lý Đề nghị Trao đổi thiết bị (ExchangeOffer).
@@ -28,11 +33,11 @@ export default async function ExchangesPage() {
     return (
       <main className="py-10">
         <Container>
-          <Card className="mx-auto max-w-lg rounded-2xl p-6 text-center">
-            <h1 className="text-lg font-bold text-slate-900">
+          <Card className="mx-auto max-w-lg rounded-2xl border-border-subtle bg-surface p-6 text-center text-foreground">
+            <h1 className="text-lg font-bold">
               Tài khoản Quản trị viên không tham gia trao đổi
             </h1>
-            <p className="mt-2 text-sm text-slate-600">
+            <p className="mt-2 text-sm text-muted-foreground">
               Quản trị viên phụ trách kiểm duyệt tin đăng, xử lý báo cáo vi phạm và
               quản trị hệ thống.
             </p>
@@ -40,7 +45,7 @@ export default async function ExchangesPage() {
               href="/admin"
               className="mt-4 inline-flex rounded-xl bg-[#7c4a2d] px-4 py-2 text-xs font-bold text-white"
             >
-              Về trang Quản trị →
+              Về trang Quản trị
             </Link>
           </Card>
         </Container>
@@ -56,14 +61,14 @@ export default async function ExchangesPage() {
     <main className="py-8 sm:py-10">
       <Container>
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-extrabold tracking-tight text-[#222222]">
+          <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
             Đề nghị Trao đổi
           </h1>
           <Link
             href="/transactions"
-            className="inline-flex items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+            className="inline-flex items-center rounded-xl border border-border-subtle bg-surface px-4 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
           >
-            Xem Giao dịch &amp; Xác nhận 2 chiều →
+            Xem Giao dịch và xác nhận hai bên
           </Link>
         </div>
 
