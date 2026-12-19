@@ -1084,8 +1084,10 @@ describe.sequential("F07 — API trao đổi với database local", () => {
     expect(fresh).toHaveLength(1);expect(fresh[0].userId).toBe(owner);
     expect(fresh[0].title).toContain("chỉnh sửa");
     const afterEdit = await notifications();
+    const beforeNoop = await prisma.exchangeOffer.findUniqueOrThrow({ where: { id } });
     expect((await editOffer(patchRequest(proposer, { cashTopUp: 250_000 }), context(id))).status).toBe(200);
     expect(await notifications()).toEqual(afterEdit);
+    expect(await prisma.exchangeOffer.findUniqueOrThrow({ where: { id } })).toEqual(beforeNoop);
     const receiverHtml = renderToStaticMarkup(createElement(ExchangesWorkspace, {
       currentUserId: owner, currentUserRole: ROLES.USER, initialOffers: [data],
     }));
@@ -1258,6 +1260,184 @@ describe.sequential("F07 — API trao đổi với database local", () => {
     const collected = pages.flatMap((page) => page.items.map((offer: { id: string }) => offer.id));
     expect(collected).toEqual(ids.sort().reverse());
     expect(new Set(collected).size).toBe(3);
+  });
+
+  // TV7-10: API PATCH thật, xác minh cả HTTP, dữ liệu và thông báo sau mỗi nhánh.
+  it.each([0, 1, 2_147_483_646, 2_147_483_647])("TV7-10-CASH: chấp nhận đúng giá trị biên tiền bù %i", async (cashTopUp) => {
+    const { id, x, y } = await pair();
+    const original = await prisma.exchangeOffer.findUniqueOrThrow({ where: { id } });
+    const before = await notifications();
+    const response = await editOffer(patchRequest(proposer, { cashTopUp }), context(id));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const body = await response.json();
+    expect(body.data).toMatchObject({ id, cashTopUp, message: original.message, proposerId: proposer,
+      receiverId: owner, targetListingId: x, offeredListingId: y, status: EXCHANGE_OFFER_STATUS.PENDING, transaction: null });
+    expect(new Date(body.data.createdAt).getTime()).toBe(original.createdAt.getTime());
+    expect(JSON.stringify(body)).not.toContain("passwordHash");
+    expect((await prisma.exchangeOffer.findUniqueOrThrow({ where: { id } })).cashTopUp).toBe(cashTopUp);
+    const fresh = await notifications(before.map((item) => item.id));
+    expect(fresh).toHaveLength(1);
+    expect(fresh[0]).toMatchObject({ userId: owner, type: NOTIFICATION_TYPE.EXCHANGE_OFFER_RECEIVED,
+      link: "/exchanges", isRead: false });
+    expect(await listingStatus(x)).toBe(LISTING_STATUS.ACTIVE);
+    expect(await listingStatus(y)).toBe(LISTING_STATUS.ACTIVE);
+  });
+
+  it.each([
+    ["trắng", "   ", null], ["null", null, null], ["500 ký tự", "a".repeat(500), "a".repeat(500)],
+  ] as const)("TV7-10-MESSAGE: lời nhắn %s không ghi đè tiền bù", async (_label, message, expected) => {
+    const { id } = await pair();
+    // Dùng giá trị cũ khác để kiểm tra cả nhánh thực sự thay đổi và xóa lời nhắn.
+    await prisma.exchangeOffer.update({ where: { id }, data: { message: "Lời nhắn cũ" } });
+    const response = await editOffer(patchRequest(proposer, { message }), context(id));
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toMatchObject({ cashTopUp: 100_000, message: expected });
+    const persisted = await prisma.exchangeOffer.findUniqueOrThrow({ where: { id } });
+    expect(persisted).toMatchObject({ cashTopUp: 100_000, message: expected });
+  });
+
+  it.each([null, [], "không phải object", 123, { proposerId: "fake" }, { status: EXCHANGE_OFFER_STATUS.ACCEPTED },
+    { cashTopUp: true }, { message: {} }])("TV7-10-BODY: từ chối hình dạng JSON hoặc trường không hợp lệ %j", async (body) => {
+    const { id } = await pair();
+    const original = await prisma.exchangeOffer.findUniqueOrThrow({ where: { id } });
+    const before = await notifications();
+    const response = await editOffer(patchRequest(proposer, body), context(id));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("VALIDATION_ERROR");
+    expect(await prisma.exchangeOffer.findUniqueOrThrow({ where: { id } })).toEqual(original);
+    expect(await notifications()).toEqual(before);
+  });
+
+  it("TV7-10-404: ID không tồn tại trả NOT_FOUND và không làm lộ dữ liệu", async () => {
+    const before = await notifications();
+    const response = await editOffer(patchRequest(proposer, { cashTopUp: 0 }), context(`missing-${randomUUID()}`));
+    expect(response.status).toBe(404);
+    const body = await response.json();expect(body.error.code).toBe("NOT_FOUND");
+    expect(body).not.toHaveProperty("data");
+    expect(JSON.stringify(body)).not.toContain("passwordHash");
+    expect(await notifications()).toEqual(before);
+  });
+
+  it.each(["outsider", "admin", "invalid-cookie"] as const)("TV7-10-AUTH: %s không được chỉnh đề nghị", async (actor) => {
+    const { id } = await pair();
+    const original = await prisma.exchangeOffer.findUniqueOrThrow({ where: { id } });
+    const before = await notifications();
+    const req = patchRequest(actor === "admin" ? admin : outsider, { cashTopUp: 50 });
+    if (actor === "invalid-cookie") req.cookies.set(AUTH_COOKIE_NAME, "invalid-session");
+    const response = await editOffer(req, context(id));
+    expect(response.status).toBe(actor === "invalid-cookie" ? 401 : 403);
+    expect((await response.json()).error.code).toBe(actor === "invalid-cookie" ? "UNAUTHENTICATED" : "FORBIDDEN");
+    expect(await prisma.exchangeOffer.findUniqueOrThrow({ where: { id } })).toEqual(original);
+    expect(await notifications()).toEqual(before);
+  });
+
+  it.each(["proposer", "receiver"] as const)("TV7-10-LOCKED: chặn chỉnh sửa khi %s bị khóa", async (side) => {
+    const { id } = await pair();
+    const original = await prisma.exchangeOffer.findUniqueOrThrow({ where: { id } });
+    const before = await notifications();const lockedId = side === "proposer" ? proposer : owner;
+    await prisma.user.update({ where: { id: lockedId }, data: { status: USER_STATUS.LOCKED } });
+    try {
+      const response = await editOffer(patchRequest(proposer, { cashTopUp: 50 }), context(id));
+      expect(response.status).toBe(403);expect((await response.json()).error.code).toBe("FORBIDDEN");
+      expect(await prisma.exchangeOffer.findUniqueOrThrow({ where: { id } })).toEqual(original);
+      expect(await notifications()).toEqual(before);
+    } finally { await prisma.user.update({ where: { id: lockedId }, data: { status: USER_STATUS.ACTIVE } }); }
+  });
+
+  it.each(["accept", "reject"] as const)("TV7-10-TERMINAL: không sửa sau %s", async (action) => {
+    const { id } = await pair();
+    const handler = action === "accept" ? acceptOffer : rejectOffer;
+    expect((await handler(request(owner, {}), context(id))).status).toBe(200);
+    const original = await prisma.exchangeOffer.findUniqueOrThrow({ where: { id } });
+    const before = await notifications();
+    const response = await editOffer(patchRequest(proposer, { message: "Không được lưu" }), context(id));
+    expect(response.status).toBe(409);expect((await response.json()).error.code).toBe("CONFLICT");
+    expect(await prisma.exchangeOffer.findUniqueOrThrow({ where: { id } })).toEqual(original);
+    expect(await notifications()).toEqual(before);
+  });
+
+  it.each(["target-hidden", "offered-hidden", "target-no-exchange", "offered-new-owner", "target-new-owner"] as const)(
+    "TV7-10-LISTING: không chỉnh khi điều kiện thiết bị đổi thành %s", async (scenario) => {
+      const { id, x, y } = await pair();
+      if (scenario === "target-hidden" || scenario === "offered-hidden") {
+        await prisma.listing.update({ where: { id: scenario === "target-hidden" ? x : y }, data: { status: LISTING_STATUS.HIDDEN } });
+      } else if (scenario === "target-no-exchange") {
+        await prisma.listing.update({ where: { id: x }, data: { allowExchange: false } });
+      } else {
+        await prisma.listing.update({ where: { id: scenario === "target-new-owner" ? x : y }, data: { sellerId: outsider } });
+      }
+      const original = await prisma.exchangeOffer.findUniqueOrThrow({ where: { id } });
+      const before = await notifications();
+      const response = await editOffer(patchRequest(proposer, { cashTopUp: 50 }), context(id));
+      expect(response.status).toBe(409);expect((await response.json()).error.code).toBe("CONFLICT");
+      expect(await prisma.exchangeOffer.findUniqueOrThrow({ where: { id } })).toEqual(original);
+      expect(await notifications()).toEqual(before);
+      expect(await prisma.transaction.count({ where: { exchangeOfferId: id } })).toBe(0);
+    },
+  );
+
+  it.each(["cancel", "reject"] as const)("TV7-10-RACE: sửa song song với %s không hồi sinh đề nghị", async (action) => {
+    const { id, x, y } = await pair();
+    const handler = action === "cancel" ? cancelOffer : rejectOffer;
+    const actor = action === "cancel" ? proposer : owner;
+    const before = await notifications();
+    const [edited, closed] = await Promise.all([
+      editOffer(patchRequest(proposer, { cashTopUp: 222_000 }), context(id)), handler(request(actor, {}), context(id)),
+    ]);
+    expect(closed.status).toBe(200);expect([200, 409]).toContain(edited.status);
+    expect(await offerStatus(id)).toBe(action === "cancel" ? EXCHANGE_OFFER_STATUS.CANCELLED : EXCHANGE_OFFER_STATUS.REJECTED);
+    const persisted = await prisma.exchangeOffer.findUniqueOrThrow({ where: { id } });
+    expect(persisted.cashTopUp).toBe(edited.status === 200 ? 222_000 : 100_000);
+    expect(await notifications(before.map((item) => item.id))).toHaveLength(edited.status === 200 ? 2 : 1);
+    expect(await listingStatus(x)).toBe(LISTING_STATUS.ACTIVE);
+    expect(await listingStatus(y)).toBe(LISTING_STATUS.ACTIVE);
+    expect(await prisma.transaction.count({ where: { exchangeOfferId: id } })).toBe(0);
+  });
+
+  it("TV7-10-PARTIAL: hai PATCH khác trường cùng lúc giữ cả tiền bù và lời nhắn", async () => {
+    const { id } = await pair();const before = await notifications();
+    const responses = await Promise.all([
+      editOffer(patchRequest(proposer, { cashTopUp: 333_000 }), context(id)),
+      editOffer(patchRequest(proposer, { message: "Giữ phụ kiện gốc" }), context(id)),
+    ]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect(await prisma.exchangeOffer.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      cashTopUp: 333_000, message: "Giữ phụ kiện gốc", status: EXCHANGE_OFFER_STATUS.PENDING,
+    });
+    const fresh = await notifications(before.map((item) => item.id));
+    expect(fresh).toHaveLength(2);expect(fresh.every((item) => item.userId === owner)).toBe(true);
+  });
+
+  it.each([
+    [1_000_000, 2_000_000, 250_000, "cao hơn máy đem đổi 1.000.000 ₫", "thấp hơn giá máy mục tiêu 750.000 ₫"],
+    [2_000_000, 1_000_000, 0, "thấp hơn máy đem đổi 1.000.000 ₫", "cao hơn giá máy mục tiêu 1.000.000 ₫"],
+    [1_000_000, 1_000_000, 0, "Hai máy có cùng giá niêm yết", "bằng giá niêm yết máy mục tiêu"],
+  ] as const)("TV7-10-COMPARE: PATCH tiền bù cập nhật so sánh giá %i/%i/%i", async (offeredPrice, targetPrice, cashTopUp, priceText, cashText) => {
+    const { id, x, y } = await pair();
+    await prisma.listing.update({ where: { id: x }, data: { price: targetPrice } });
+    await prisma.listing.update({ where: { id: y }, data: { price: offeredPrice } });
+    const response = await editOffer(patchRequest(proposer, { cashTopUp }), context(id));
+    expect(response.status).toBe(200);
+    const offer = (await response.json()).data;
+    const html = renderToStaticMarkup(createElement(ExchangesWorkspace, {
+      currentUserId: owner, currentUserRole: ROLES.USER, initialOffers: [offer],
+    }));
+    expect(html).toContain(priceText);expect(html).toContain(cashText);
+    expect(html).toContain("tiền bù do hai bên thỏa thuận");
+  });
+
+  it("TV7-10-COMPARE-FALLBACK: cấu hình hỏng hoặc khóa nguy hiểm không làm hỏng thẻ đề nghị", async () => {
+    const { id, x, y } = await pair();
+    await prisma.listing.update({ where: { id: x }, data: { specsJson: "{" } });
+    await prisma.listing.update({ where: { id: y }, data: { specsJson: '{"ram":"8 GB","__proto__":"polluted","constructor":"polluted"}' } });
+    const response = await editOffer(patchRequest(proposer, { message: "Xem thông số trước khi nhận" }), context(id));
+    expect(response.status).toBe(200);
+    const html = renderToStaticMarkup(createElement(ExchangesWorkspace, {
+      currentUserId: owner, currentUserRole: ROLES.USER, initialOffers: [(await response.json()).data],
+    }));
+    expect(html).toContain("RAM");expect(html).toContain("8 GB");expect(html).toContain("Chưa cung cấp");
+    expect(html).not.toContain("polluted");expect(html).not.toContain("__proto__");
   });
 
 });
