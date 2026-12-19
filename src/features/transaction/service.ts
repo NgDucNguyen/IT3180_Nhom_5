@@ -251,6 +251,9 @@ export async function acceptPurchaseRequest(
       select: {
         id: true,
         proposerId: true,
+        receiverId: true,
+        targetListingId: true,
+        offeredListingId: true,
         targetListing: { select: { title: true } },
         offeredListing: { select: { title: true } },
       },
@@ -303,13 +306,22 @@ export async function acceptPurchaseRequest(
       tx,
     );
     await createNotifications(
-      competingExchangeOffers.map((offer) => ({
-        userId: offer.proposerId,
-        type: NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED,
-        title: "Đề nghị trao đổi bị từ chối tự động",
-        message: `Đề nghị đổi ${offer.offeredListing.title} lấy ${offer.targetListing.title} bị từ chối vì một thiết bị đã tham gia giao dịch mua khác.`,
-        link: "/exchanges",
-      })),
+      competingExchangeOffers
+        .map((offer) => {
+          // Thông báo đúng bên thứ 3 bị ảnh hưởng, tránh tự báo cho chính người bán vừa chấp nhận đơn mua
+          const recipientId =
+            offer.offeredListingId === req.listingId && offer.receiverId
+              ? offer.receiverId
+              : offer.proposerId;
+          return {
+            userId: recipientId,
+            type: NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED,
+            title: "Đề nghị trao đổi bị từ chối tự động",
+            message: `Đề nghị đổi ${offer.offeredListing.title} lấy ${offer.targetListing.title} bị từ chối vì một thiết bị đã tham gia giao dịch mua khác.`,
+            link: "/exchanges",
+          };
+        })
+        .filter((item) => item.userId !== sellerUserId),
       tx,
     );
 
@@ -1224,11 +1236,39 @@ export async function remindTransactionPartner(
       );
     }
 
-    const updated = await tx.transaction.update({
-      where: { id: current.id },
+    const reminderCutoff = new Date(
+      now.getTime() - TRANSACTION_TIMEOUT_MS.REMINDER_COOLDOWN,
+    );
+    const reminderUpdate = await tx.transaction.updateMany({
+      where: {
+        id: current.id,
+        status: TRANSACTION_STATUS.IN_PROGRESS,
+        OR: [
+          { lastRemindedAt: null },
+          { lastRemindedAt: { lt: reminderCutoff } },
+        ],
+      },
       data: { lastRemindedAt: now },
+    });
+    if (reminderUpdate.count !== 1) {
+      throw new TransactionServiceError(
+        "CONFLICT",
+        "Bạn vừa gửi lời nhắc gần đây. Vui lòng đợi đối tác phản hồi.",
+        409,
+      );
+    }
+
+    const updated = await tx.transaction.findUnique({
+      where: { id: current.id },
       select: TRANSACTION_SELECT,
     });
+    if (!updated) {
+      throw new TransactionServiceError(
+        "NOT_FOUND",
+        "Không tìm thấy giao dịch.",
+        404,
+      );
+    }
 
     const partnerId = isBuyer ? current.sellerId : current.buyerId;
     const actorName = isBuyer
@@ -1317,18 +1357,6 @@ export async function cancelTransactionByAdmin(
       );
     }
 
-    const cancelled = await tx.transaction.findUnique({
-      where: { id: row.id },
-      select: TRANSACTION_SELECT,
-    });
-    if (!cancelled) {
-      throw new TransactionServiceError(
-        "NOT_FOUND",
-        "Không tìm thấy giao dịch.",
-        404,
-      );
-    }
-
     if (row.listing.status === LISTING_STATUS.IN_TRANSACTION) {
       const nextMainStatus = resolveReopenListingStatus(row.listing.seller?.status);
       await tx.listing.updateMany({
@@ -1352,6 +1380,18 @@ export async function cancelTransactionByAdmin(
         },
         data: { status: nextSecondaryStatus },
       });
+    }
+
+    const cancelled = await tx.transaction.findUnique({
+      where: { id: row.id },
+      select: TRANSACTION_SELECT,
+    });
+    if (!cancelled) {
+      throw new TransactionServiceError(
+        "NOT_FOUND",
+        "Không tìm thấy giao dịch.",
+        404,
+      );
     }
 
     await recordAdminAudit(

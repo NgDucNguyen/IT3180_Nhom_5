@@ -1311,11 +1311,15 @@ describe("Cơ chế xử lý giao dịch treo / chưa xác nhận", () => {
 
     it("gửi thông báo nhắc đối tác và cập nhật lastRemindedAt", async () => {
       vi.spyOn(prisma, "$transaction").mockImplementation(async (cb) => cb(prisma));
-      vi.spyOn(prisma.transaction, "findUnique").mockResolvedValue(baseTx as never);
-      const txUpdate = vi.spyOn(prisma.transaction, "update").mockResolvedValue({
-        ...baseTx,
-        lastRemindedAt: new Date(),
-      } as never);
+      vi.spyOn(prisma.transaction, "findUnique")
+        .mockResolvedValueOnce(baseTx as never)
+        .mockResolvedValueOnce({
+          ...baseTx,
+          lastRemindedAt: new Date(),
+        } as never);
+      const txUpdateMany = vi
+        .spyOn(prisma.transaction, "updateMany")
+        .mockResolvedValue({ count: 1 });
       const notifCreate = vi
         .spyOn(prisma.notification, "create")
         .mockResolvedValue({ id: "notif-1" } as never);
@@ -1323,9 +1327,12 @@ describe("Cơ chế xử lý giao dịch treo / chưa xác nhận", () => {
       const updated = await remindTransactionPartner("buyer-1", baseTx.id);
 
       expect(updated.lastRemindedAt).toBeTruthy();
-      expect(txUpdate).toHaveBeenCalledWith(
+      expect(txUpdateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: baseTx.id },
+          where: expect.objectContaining({
+            id: baseTx.id,
+            status: TRANSACTION_STATUS.IN_PROGRESS,
+          }),
           data: { lastRemindedAt: expect.any(Date) },
         }),
       );
