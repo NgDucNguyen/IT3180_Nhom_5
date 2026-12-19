@@ -15,6 +15,7 @@ import { CONDITION, LISTING_STATUS, ROLES, TRANSACTION_STATUS, TRANSACTION_TYPE,
 import { getProfileStats } from "@/features/auth/profile-stats";
 import { readAuthInput, assertSameOrigin } from "@/features/auth/validation";
 import { readProfileUpdate } from "@/features/auth/profile-validation";
+import { resolveAuthRedirect } from "@/features/auth/redirect";
 
 vi.mock("bcryptjs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("bcryptjs")>();
@@ -40,6 +41,13 @@ beforeAll(() => { process.env.JWT_SECRET = randomUUID() + randomUUID(); });
 beforeEach(() => authRateLimiter.clear());
 
 describe("TV1 V2 - thu hồi phiên", () => {
+  it("TV1-07: next nội bộ giữ bộ lọc, ADMIN về admin, link ngoài hoặc mã hóa độc hại về khám phá", () => {
+    expect(resolveAuthRedirect("/notifications?unreadOnly=true")).toBe("/notifications?unreadOnly=true");
+    expect(resolveAuthRedirect("/profile", ROLES.ADMIN)).toBe("/admin");
+    for (const next of [null, "https://other.example", "//other.example", "/\\other.example", "/%5cother.example", "/%2f%2fother.example", "/login", "/a/..//other.example"]) {
+      expect(resolveAuthRedirect(next)).toBe("/listings");
+    }
+  });
   it("TV1-04: chặn Unicode vô hình, mật khẩu 4 emoji, Referer lạ và same-site thiếu Origin", async () => {
     for (const char of ["\u200b", "\u202e", "\0"]) {
       await expect(readAuthInput(request("register", { email, password, fullName: `Tên${char}` }), true)).rejects.toThrow();

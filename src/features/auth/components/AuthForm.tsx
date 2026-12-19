@@ -7,6 +7,7 @@ import { Container, EladeLogo } from "@/components/layout";
 import { Button, Card, Input } from "@/components/ui";
 import { notifyAuthChanged } from "@/features/cart";
 import { isValidPhoneNumber } from "@/features/auth/phone";
+import { resolveAuthRedirect } from "@/features/auth/redirect";
 
 export function AuthForm({
   mode,
@@ -40,6 +41,10 @@ export function AuthForm({
         setError("Mật khẩu xác nhận không khớp.");
         return;
       }
+      if (register && [...password].length < 8) {
+        setError("Mật khẩu cần ít nhất 8 ký tự.");
+        return;
+      }
       if (new TextEncoder().encode(password).length > 72) {
         setError("Mật khẩu quá dài, vui lòng rút ngắn lại.");
         return;
@@ -70,7 +75,8 @@ export function AuthForm({
         return;
       }
       notifyAuthChanged();
-      router.replace("/listings");
+      const payload = body as { data?: { role?: string } };
+      router.replace(resolveAuthRedirect(new URLSearchParams(window.location.search).get("next"), payload.data?.role));
       router.refresh();
     } catch {
       setError("Không thể kết nối máy chủ. Vui lòng thử lại.");
@@ -157,6 +163,7 @@ export function AuthForm({
                   <div className="relative">
                     <Input
                       id="password"
+                      className="pr-12"
                       name="password"
                       type={showPassword ? "text" : "password"}
                       label="Mật khẩu"
