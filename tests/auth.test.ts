@@ -29,6 +29,29 @@ function request(path: string, body?: unknown, session?: string) {
 }
 
 beforeAll(() => { process.env.JWT_SECRET = randomUUID() + randomUUID(); });
+
+describe("TV1 V2 - thu hồi phiên", () => {
+  it("TV1-01: đổi mật khẩu thu hồi phiên khác và đăng nhập lại dùng phiên bản mới", async () => {
+    const account = await prisma.user.create({ data: {
+      email: `revoke-${randomUUID()}@example.test`, fullName: "Thu hồi phiên",
+      passwordHash: await hash(password, 10),
+    }, select: { id: true, email: true } });
+    createdIds.push(account.id);
+    const oldCookie = `${AUTH_COOKIE_NAME}=${createSessionToken(account.id)}`;
+    const response = await changePassword(new NextRequest("http://localhost:3000/api/auth/password", {
+      method: "PATCH", headers: { Cookie: oldCookie, Origin: "http://localhost:3000" },
+      body: JSON.stringify({ currentPassword: password, newPassword: "NewPassword123!", confirmPassword: "NewPassword123!" }),
+    }));
+    expect(response.status).toBe(200);
+    expect((await me(request("me", undefined, oldCookie))).status).toBe(401);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: account.id }, select: { tokenVersion: true } })).tokenVersion).toBe(1);
+    const fresh = await login(request("login", { email: account.email, password: "NewPassword123!" }));
+    expect(fresh.status).toBe(200);
+    expect((await fresh.clone().json()).data).not.toHaveProperty("tokenVersion");
+    const freshCookie = fresh.headers.get("set-cookie")!.split(";")[0];
+    expect((await me(request("me", undefined, freshCookie))).status).toBe(200);
+  });
+});
 afterAll(async () => {
   await prisma.user.deleteMany({ where: { id: { in: createdIds } } });
   if (previousSecret === undefined) delete process.env.JWT_SECRET;

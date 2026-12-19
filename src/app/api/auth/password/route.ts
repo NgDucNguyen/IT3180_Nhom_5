@@ -28,7 +28,7 @@ export async function PATCH(request: NextRequest) {
     // Chỉ ghi nếu tài khoản còn hoạt động và hash vẫn là giá trị vừa xác minh.
     const { count } = await prisma.user.updateMany({
       where: { id: user.id, status: USER_STATUS.ACTIVE, passwordHash: account.passwordHash },
-      data: { passwordHash: await hash(newPassword, 10) },
+      data: { passwordHash: await hash(newPassword, 10), tokenVersion: { increment: 1 } },
     });
     if (count === 0) {
       throw new AuthError("CONFLICT", "Tài khoản vừa thay đổi. Vui lòng tải lại trang và thử lại.", 409);

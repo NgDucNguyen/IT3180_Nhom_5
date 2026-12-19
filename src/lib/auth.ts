@@ -38,11 +38,11 @@ export function assertAuthConfigured(): void {
   secret();
 }
 
-export function createSessionToken(userId: string): string {
+export function createSessionToken(userId: string, tokenVersion = 0): string {
   const now = Math.floor(Date.now() / 1000);
   const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
   const payload = Buffer.from(JSON.stringify({
-    sub: userId, iss: ISSUER, aud: AUDIENCE, iat: now, exp: now + SESSION_MAX_AGE,
+    sub: userId, tv: tokenVersion, iss: ISSUER, aud: AUDIENCE, iat: now, exp: now + SESSION_MAX_AGE,
   })).toString("base64url");
   const value = `${header}.${payload}`;
   return `${value}.${sign(value).toString("base64url")}`;
@@ -67,6 +67,7 @@ export function verifySessionToken(token: string): string | null {
     const claims = payload as Record<string, unknown>;
     const now = Math.floor(Date.now() / 1000);
     if (typeof claims.sub !== "string" || !claims.sub || claims.iss !== ISSUER || claims.aud !== AUDIENCE
+      || typeof claims.tv !== "number" || !Number.isSafeInteger(claims.tv) || claims.tv < 0
       || typeof claims.exp !== "number" || !Number.isSafeInteger(claims.exp) || claims.exp <= now
       || typeof claims.iat !== "number" || !Number.isSafeInteger(claims.iat) || claims.iat > now
       || claims.exp <= claims.iat || claims.exp - claims.iat > SESSION_MAX_AGE) return null;
@@ -100,7 +101,12 @@ export async function getCurrentUser(request?: NextRequest) {
   const id = verifySessionToken(token);
   if (!id) return null;
   // Đọc lại DB để khóa tài khoản hoặc đổi quyền có hiệu lực ngay với phiên cũ.
-  const user = await prisma.user.findUnique({ where: { id }, select: PUBLIC_USER_SELECT });
+  const account = await prisma.user.findUnique({ where: { id }, select: { ...PUBLIC_USER_SELECT, tokenVersion: true } });
+  // Payload chỉ được đọc sau khi chữ ký và cấu trúc JWT đã được xác minh.
+  const claims = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()) as { tv: number };
+  if (!account || claims.tv !== account.tokenVersion) return null;
+  const { tokenVersion: omitted, ...user } = account;
+  void omitted;
   if (!user) return null;
   if (user.status !== USER_STATUS.ACTIVE) {
     throw new AuthError("FORBIDDEN", "Tài khoản đã bị khóa.", 403);

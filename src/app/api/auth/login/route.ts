@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     assertSameOrigin(request);
     const { email, password } = await readAuthInput(request);
     const account = await prisma.user.findUnique({
-      where: { email }, select: { ...PUBLIC_USER_SELECT, passwordHash: true },
+      where: { email }, select: { ...PUBLIC_USER_SELECT, passwordHash: true, tokenVersion: true },
     });
     if (!account || !(await compare(password, account.passwordHash))) {
       throw new AuthError("UNAUTHENTICATED", "Email hoặc mật khẩu không đúng.", 401);
@@ -19,10 +19,10 @@ export async function POST(request: Request) {
     if (account.status !== USER_STATUS.ACTIVE) {
       throw new AuthError("FORBIDDEN", "Tài khoản đã bị khóa.", 403);
     }
-    const { passwordHash: omitted, ...user } = account;
+    const { passwordHash: omitted, tokenVersion, ...user } = account;
     void omitted;
     const response = ok(user);
-    setSessionCookie(response, createSessionToken(user.id));
+    setSessionCookie(response, createSessionToken(user.id, tokenVersion));
     return response;
   } catch (error) {
     return authErrorResponse(error);
