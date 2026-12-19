@@ -61,7 +61,7 @@
 
 ## 3. Chính sách và kết quả thực thi
 
-Tổng 27 dòng TC truy vết đủ 5/5 AC: 27 Pass, không còn ca Chưa chạy trong bảng chính.
+Kết quả lịch sử ngày 13/12/2026: tổng 27 dòng TC truy vết đủ 5/5 AC, 27 Pass trong bảng chính.
 TC-17.1.4-3 Pass theo hành vi giới hạn đã đặc tả: PATCH bị abort, UI vẫn điều hướng, GET xác nhận DB chưa đọc; không có nghĩa lỗi cập nhật lạc quan của TV4 đã được sửa.
 
 Chạy `npm.cmd run check` với DATABASE_URL trỏ CSDL kiểm thử riêng đã đồng bộ schema/seed.
@@ -69,7 +69,25 @@ Ngày chạy đối chiếu: 13/12/2026. Pass chỉ áp dụng các assertion đ
 không có test UI tự động trong file Vitest này.
 
 Không có TC xóa thông báo như chức năng đã triển khai: chính sách hiện tại giữ thông báo đã đọc,
-chưa có DELETE hay nút dọn. API đã hỗ trợ group/unreadOnly nhưng chuông TV4 chưa có điều khiển chọn bộ lọc.
+chưa có DELETE hay nút dọn. V2 có bộ lọc trên `/notifications`; chuông dẫn tới trang này, không có bộ lọc ngay trong dropdown.
 Ca lỗi PATCH một tin trên UI phản ánh giới hạn đã ghi trong đặc tả, không xác nhận trải nghiệm chịu lỗi đã hoàn thiện.
 UI được chạy bằng Chrome headless và fixture riêng. Ca GET mất mạng đợi Navbar khởi tạo phiên xong mới ngắt mạng, tránh nhầm lỗi tiền điều kiện với lỗi chuông.
 [Báo cáo thực thi chung](../UC-15-gui-yeu-cau-mua/evidence/test-execution.md) và [JSON trình duyệt](../UC-15-gui-yeu-cau-mua/evidence/browser-results.json).
+
+## 4. Hồi quy V2 - TV5-02..04 (19/12/2026)
+
+| Phạm vi | Kết quả mong đợi | Bằng chứng | Kết quả |
+|---|---|---|---|
+| group=transaction, unreadOnly và phân trang | Gộp purchase/exchange, loại chat; total theo lọc, unreadCount toàn bộ; chỉ dữ liệu của phiên | Vitest notification: `TV5-02: nhóm giao dịch gộp mua và trao đổi, giữ phân trang và phạm vi người nhận` | Pass |
+| group=moderation, đánh dấu một tin đã đọc | Đúng dữ liệu/total, unreadCount giảm đúng; không sửa thông báo người khác; unreadOnly=1 trả 400 | Vitest notification: `TV5-04: lọc kiểm duyệt kết hợp chưa đọc, số đếm và quyền sở hữu sau thao tác đọc` | Pass |
+| Các thông báo trùng createdAt | id DESC làm khóa phụ, không lặp giữa trang; trang vượt trả items rỗng, giữ total/unreadCount | Vitest notification: `TV5-04: phân trang thông báo trùng thời gian tạo có thứ tự ổn định và không lặp` | Pass |
+| Link /notifications, backslash và mã hóa độc hại | Cho phép /notifications và query hợp lệ; link ngoài/backslash/đường dẫn lạ về / | Vitest notification: `TC-17.1.3-1` và `TV5-04: phân trang thông báo trùng thời gian tạo có thứ tự ổn định và không lặp` | Pass |
+| Đứng yên ở tab hiển thị; sau đó ẩn và hiện lại | Tự refresh, ẩn dừng timer, hiện tải ngay, cleanup gỡ listener | Vitest scheduler: `tự cập nhật khi đứng yên; dừng khi tab ẩn và tải ngay khi trở lại` | Pass (logic polling) |
+| Tab ẩn từ đầu hoặc đang có request | Không gọi khi ẩn; abort request khi ẩn/cleanup | Vitest scheduler: `tab ẩn từ đầu không gọi API; hủy request khi ẩn hoặc cleanup` | Pass (logic polling) |
+| Request chậm hoặc lỗi mạng | Không gọi chồng, không mất lịch thử lại | Vitest scheduler: `request chậm không bị gọi chồng; lỗi mạng vẫn được thử lại` | Pass (logic polling) |
+| Trang /notifications Light/Dark | Bộ lọc, phân trang, đọc một/tất cả, loading/error, link từ chuông hoạt động đúng trên trình duyệt | Kiểm thử giao diện V2, chưa có ảnh mới | Chưa chạy |
+| Badge tại /transactions hoặc /chat | Tạo thông báo từ tài khoản khác, quan sát badge đổi; tab ẩn không gọi polling | Kiểm thử tích hợp trình duyệt V2; unit test scheduler chưa thay thế ca này | Chưa chạy |
+
+Đối chiếu V2: `npm.cmd run check` đạt 568/568 test trong 16 file; purchase 32/32, notification 17/17.
+Vitest tự dùng `prisma/test.db` và global setup đồng bộ schema/seed, tách khỏi `prisma/dev.db`.
+Kết quả tự động không nâng ảnh và kết quả UI ngày 13/12 thành bằng chứng UI V2.

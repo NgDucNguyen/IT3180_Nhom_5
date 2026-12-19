@@ -48,7 +48,9 @@ Luồng không chấp nhận/từ chối yêu cầu của người bán, không 
 4. Không đổi Listing, không chạm trạng thái cuối. Nếu thông báo lỗi, rollback phần đối soát và không trả danh sách thành công.
 5. Truy vấn count và items cùng điều kiện buyerId/status, sắp xếp createdAt giảm dần, rồi id giảm dần; dùng select DTO.
 6. Route GET `/api/purchase-requests` cung cấp cùng truy vấn phân trang cho hộp gửi. Tham số buyerId/mine không thay danh tính phiên.
-   `box=received` giữ mảng không phân trang phục vụ TV6 và đối soát theo chủ tin; không phải nguồn dữ liệu trực tiếp của page người mua.
+   `box=received` gọi `getPurchaseRequestPage(user.id, "received", filters)`, đối soát theo chủ tin và trả cùng cấu trúc phân trang.
+   Phạm vi hộp nhận là `listing.sellerId = user.id`; hộp gửi là `buyerId = user.id`, không theo ID tự truyền từ client.
+   `listPurchaseRequests(userId, box)` vẫn trả mảng cho nơi gọi service trực tiếp của TV6; không nhầm hợp đồng này với API GET.
 
 **S-2: Hủy yêu cầu mua**
 
@@ -106,7 +108,10 @@ PATCH không cần body hay buyerId.
 | 5 | `error` | Lỗi API | `{ code, message }`, no-store | `409 CONFLICT` |
 
 Page nhận object từ service; GET hộp gửi bọc `{ data: { items, page, limit, total } }`.
-GET box=received trả `{ data: DTO[] }` tương thích TV6. Không trả passwordHash.
+GET `box=received` cũng trả `{ data: { items, page, limit, total } }`, áp dụng `status`, thứ tự `createdAt DESC, id DESC` và `no-store`.
+`total` dùng cùng phạm vi người sở hữu/bộ lọc với items. Trang API vượt phạm vi trả items rỗng; Server Component điều chỉnh về trang hợp lệ.
+Không trả passwordHash. `buyer.phone = null` khi yêu cầu `PENDING`/`REJECTED`, ở cả API sent/received và service trả danh sách cho Server Component.
+Với `ACCEPTED`, DTO giữ phone đã select; che dữ liệu ở DTO không xóa phone gốc trong User.
 
 ## 9. Hậu điều kiện
 
