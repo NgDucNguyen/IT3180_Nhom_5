@@ -19,6 +19,7 @@ const userIds: string[] = [];
 let buyerId: string;
 let sellerId: string;
 let outsiderId: string;
+let adminId: string;
 let categoryId: string;
 let listingId: string;
 let completedTxId: string;
@@ -58,6 +59,20 @@ beforeAll(async () => {
     userIds.push(user.id);
   }
   [buyerId, sellerId, outsiderId] = userIds;
+
+  adminId = (
+    await prisma.user.create({
+      data: {
+        email: `review-admin-${suffix}@example.test`,
+        fullName: "Review Admin",
+        passwordHash: "fixture-hash",
+        role: ROLES.ADMIN,
+        status: USER_STATUS.ACTIVE,
+      },
+      select: { id: true },
+    })
+  ).id;
+  userIds.push(adminId);
 
   categoryId = (
     await prisma.category.create({
@@ -253,5 +268,50 @@ describe("Review API (/api/reviews)", () => {
     expect(body.data.totalCount).toBe(2);
     expect(body.data.averageRating).toBe(4);
     expect(body.data.items.some((item) => item.transactionType === "EXCHANGE")).toBe(true);
+  });
+
+  it("chặn ADMIN gửi đánh giá (403), yêu cầu rating là number (400) và phân trang GET /api/reviews", async () => {
+    const adminRes = await createReviewRoute(
+      makeRequest(
+        "/api/reviews",
+        "POST",
+        { transactionId: completedTxId, rating: 5 },
+        sessionCookie(adminId),
+      ),
+    );
+    expect(adminRes.status).toBe(403);
+
+    const stringRatingRes = await createReviewRoute(
+      makeRequest(
+        "/api/reviews",
+        "POST",
+        { transactionId: completedTxId, rating: "5" },
+        sessionCookie(sellerId),
+      ),
+    );
+    expect(stringRatingRes.status).toBe(400);
+
+    const pagedRes = await getReviewsRoute(
+      makeRequest(`/api/reviews?userId=${sellerId}&page=1&limit=1`),
+    );
+    expect(pagedRes.status).toBe(200);
+    const pagedBody = (await pagedRes.json()) as {
+      data: {
+        totalCount: number;
+        buyerCount: number;
+        sellerCount: number;
+        page: number;
+        limit: number;
+        totalPages: number;
+        items: Array<{ id: string }>;
+      };
+    };
+    expect(pagedBody.data.totalCount).toBe(2);
+    expect(pagedBody.data.buyerCount).toBe(2);
+    expect(pagedBody.data.sellerCount).toBe(0);
+    expect(pagedBody.data.page).toBe(1);
+    expect(pagedBody.data.limit).toBe(1);
+    expect(pagedBody.data.totalPages).toBe(2);
+    expect(pagedBody.data.items).toHaveLength(1);
   });
 });

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Container } from "@/components/layout";
@@ -25,6 +26,26 @@ export const dynamic = "force-dynamic";
 
 interface PublicUserPageProps {
   params: Promise<{ id: string }>;
+}
+
+export async function generateMetadata({
+  params,
+}: PublicUserPageProps): Promise<Metadata> {
+  const { id } = await params;
+  const user = await prisma.user.findUnique({
+    where: { id },
+    select: { fullName: true, city: true, role: true },
+  });
+  if (!user || user.role === ROLES.ADMIN) {
+    return {
+      title: "Không tìm thấy thành viên | Elade",
+      description: "Trang hồ sơ thành viên không tồn tại.",
+    };
+  }
+  return {
+    title: `${user.fullName} | Trang cá nhân Elade`,
+    description: `Xem tin đăng thiết bị điện tử và đánh giá uy tín của ${user.fullName}${user.city ? ` tại ${user.city}` : ""} trên Elade.`,
+  };
 }
 
 function formatJoinedDuration(createdAt: Date): string {

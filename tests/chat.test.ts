@@ -27,6 +27,7 @@ let listingId: string;
 let secondListingId: string;
 let pendingListingId: string;
 let lockedSellerListingId: string;
+let outsiderListingId: string;
 let conversationId: string;
 
 function sessionCookie(userId: string) {
@@ -166,6 +167,21 @@ beforeAll(async () => {
       select: { id: true },
     })
   ).id;
+
+  outsiderListingId = (
+    await prisma.listing.create({
+      data: {
+        sellerId: outsiderId,
+        categoryId,
+        title: "Tin của bên thứ 3 kiểm thử chống IDOR attachment",
+        description: "Không thuộc người mua hay người bán trong hội thoại.",
+        price: 12_000_000,
+        condition: CONDITION.LIKE_NEW,
+        status: LISTING_STATUS.ACTIVE,
+      },
+      select: { id: true },
+    })
+  ).id;
 });
 
 afterAll(async () => {
@@ -174,7 +190,17 @@ afterAll(async () => {
     where: { OR: [{ buyerId: { in: userIds } }, { sellerId: { in: userIds } }] },
   });
   await prisma.listing.deleteMany({
-    where: { id: { in: [listingId, secondListingId, pendingListingId, lockedSellerListingId] } },
+    where: {
+      id: {
+        in: [
+          listingId,
+          secondListingId,
+          pendingListingId,
+          lockedSellerListingId,
+          outsiderListingId,
+        ],
+      },
+    },
   });
   await prisma.category.deleteMany({ where: { id: categoryId } });
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
@@ -393,5 +419,77 @@ describe("Chat 1-1 API (/api/conversations)", () => {
     expect(body.data.messages).toHaveLength(150);
     expect(body.data.messages[0].content).toBe("Tin dài số 6");
     expect(body.data.messages[149].content).toBe("Tin dài số 155");
+  });
+
+  it("chặn IDOR đính kèm tin của bên thứ 3 (403) và tin chưa ACTIVE (409) khi gửi tin nhắn", async () => {
+    const outsiderRes = await sendMessageRoute(
+      makeRequest(
+        `/api/conversations/${conversationId}/messages`,
+        "POST",
+        { content: "Đính kèm tin người lạ", listingId: outsiderListingId },
+        sessionCookie(buyerId),
+      ),
+      { params: Promise.resolve({ id: conversationId }) },
+    );
+    expect(outsiderRes.status).toBe(403);
+
+    const pendingRes = await sendMessageRoute(
+      makeRequest(
+        `/api/conversations/${conversationId}/messages`,
+        "POST",
+        { content: "Đính kèm tin chờ duyệt", listingId: pendingListingId },
+        sessionCookie(buyerId),
+      ),
+      { params: Promise.resolve({ id: conversationId }) },
+    );
+    expect(pendingRes.status).toBe(409);
+  });
+
+  it("hỗ trợ phân trang cursor ?before=<id>&limit=50 để tải lịch sử cũ hơn 150 tin", async () => {
+    const page1Res = await getMessagesRoute(
+      makeRequest(
+        `/api/conversations/${conversationId}/messages?limit=50`,
+        "GET",
+        undefined,
+        sessionCookie(buyerId),
+      ),
+      { params: Promise.resolve({ id: conversationId }) },
+    );
+    expect(page1Res.status).toBe(200);
+    const page1Body = (await page1Res.json()) as {
+      data: {
+        messages: Array<{ id: string; content: string }>;
+        hasMore: boolean;
+        nextCursor: string | null;
+      };
+    };
+    expect(page1Body.data.messages).toHaveLength(50);
+    expect(page1Body.data.hasMore).toBe(true);
+    expect(page1Body.data.nextCursor).toBe(page1Body.data.messages[0].id);
+
+    const page2Res = await getMessagesRoute(
+      makeRequest(
+        `/api/conversations/${conversationId}/messages?before=${page1Body.data.nextCursor}&limit=50`,
+        "GET",
+        undefined,
+        sessionCookie(buyerId),
+      ),
+      { params: Promise.resolve({ id: conversationId }) },
+    );
+    expect(page2Res.status).toBe(200);
+    const page2Body = (await page2Res.json()) as {
+      data: {
+        messages: Array<{ id: string; content: string }>;
+        hasMore: boolean;
+        nextCursor: string | null;
+      };
+    };
+    expect(page2Body.data.messages).toHaveLength(50);
+    expect(page2Body.data.hasMore).toBe(true);
+    // Không trùng lặp giữa trang 1 và trang 2
+    const page1Ids = new Set(page1Body.data.messages.map((m) => m.id));
+    for (const msg of page2Body.data.messages) {
+      expect(page1Ids.has(msg.id)).toBe(false);
+    }
   });
 });

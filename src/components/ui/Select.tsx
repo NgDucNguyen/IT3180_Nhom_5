@@ -1,4 +1,4 @@
-import { forwardRef, type SelectHTMLAttributes } from "react";
+import { forwardRef, useId, type SelectHTMLAttributes } from "react";
 
 export interface SelectOption {
   value: string;
@@ -38,7 +38,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
     },
     ref,
   ) {
-    const selectId = id ?? rest.name;
+    const autoId = useId();
+    const selectId = id ?? rest.name ?? autoId;
     const hasError = Boolean(error);
 
     return (
