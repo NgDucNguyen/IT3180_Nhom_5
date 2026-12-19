@@ -70,12 +70,12 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
                 ? `${inputId}-helper`
                 : undefined
           }
-          className={`w-full rounded-xl border bg-white py-2.5 text-sm text-slate-900 transition placeholder:text-slate-400 focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 ${
+          className={`w-full rounded-xl border bg-white py-2.5 text-sm text-[#222222] transition placeholder:text-[#9a897c] focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-[#f6f4f2] disabled:text-[#8c7a6b] dark:bg-surface dark:text-foreground dark:placeholder:text-muted-foreground dark:disabled:bg-muted ${
             leftAddon ? "pl-9" : "pl-3.5"
           } ${rightAddon ? "pr-10" : "pr-3.5"} ${
             hasError
-              ? "border-rose-300 focus:border-rose-500 focus:ring-rose-500/20"
-              : "border-slate-300 focus:border-indigo-600 focus:ring-indigo-500/20"
+              ? "border-rose-300 focus:border-rose-500 focus:ring-rose-500/20 dark:border-rose-500/50"
+              : "border-[#dfd5cc] focus:border-[#7c4a2d] focus:ring-[#7c4a2d]/20 dark:border-border-strong dark:focus:border-primary"
           } ${className}`.trim()}
           {...rest}
         />

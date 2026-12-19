@@ -23,82 +23,63 @@ export interface NotificationListResponseDTO {
 }
 
 export interface NotificationVisualMeta {
-  icon: string;
   accentClass: string;
 }
 
 const NOTIFICATION_META_MAP: Record<NotificationType, NotificationVisualMeta> = {
   [NOTIFICATION_TYPE.PURCHASE_REQUEST_RECEIVED]: {
-    icon: "🛍️",
-    accentClass: "bg-[#f5ece4] text-[#7c4a2d]",
+    accentClass: "bg-[#f5ece4] text-[#7c4a2d] dark:bg-[#36271f] dark:text-[#e3a77c]",
   },
   [NOTIFICATION_TYPE.PURCHASE_REQUEST_ACCEPTED]: {
-    icon: "✅",
-    accentClass: "bg-emerald-50 text-emerald-700",
+    accentClass: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
   },
   [NOTIFICATION_TYPE.PURCHASE_REQUEST_REJECTED]: {
-    icon: "❌",
-    accentClass: "bg-rose-50 text-rose-700",
+    accentClass: "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300",
   },
   [NOTIFICATION_TYPE.PURCHASE_REQUEST_CANCELLED]: {
-    icon: "🚫",
-    accentClass: "bg-stone-100 text-stone-600",
+    accentClass: "bg-stone-100 text-stone-600 dark:bg-[#2d2420] dark:text-[#cbbdb2]",
   },
   [NOTIFICATION_TYPE.EXCHANGE_OFFER_RECEIVED]: {
-    icon: "🔄",
-    accentClass: "bg-violet-50 text-violet-700",
+    accentClass: "bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300",
   },
   [NOTIFICATION_TYPE.EXCHANGE_OFFER_ACCEPTED]: {
-    icon: "🤝",
-    accentClass: "bg-emerald-50 text-emerald-700",
+    accentClass: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
   },
   [NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED]: {
-    icon: "❌",
-    accentClass: "bg-rose-50 text-rose-700",
+    accentClass: "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300",
   },
   [NOTIFICATION_TYPE.EXCHANGE_OFFER_CANCELLED]: {
-    icon: "🚫",
-    accentClass: "bg-stone-100 text-stone-600",
+    accentClass: "bg-stone-100 text-stone-600 dark:bg-[#2d2420] dark:text-[#cbbdb2]",
   },
   [NOTIFICATION_TYPE.TRANSACTION_CONFIRMED_BY_PARTNER]: {
-    icon: "📝",
-    accentClass: "bg-sky-50 text-sky-700",
+    accentClass: "bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300",
   },
   [NOTIFICATION_TYPE.TRANSACTION_COMPLETED]: {
-    icon: "🎉",
-    accentClass: "bg-emerald-50 text-emerald-700",
+    accentClass: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
   },
   [NOTIFICATION_TYPE.TRANSACTION_CANCELLED]: {
-    icon: "⚠️",
-    accentClass: "bg-amber-50 text-amber-700",
+    accentClass: "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
   },
   [NOTIFICATION_TYPE.LISTING_APPROVED]: {
-    icon: "✅",
-    accentClass: "bg-emerald-50 text-emerald-700",
+    accentClass: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
   },
   [NOTIFICATION_TYPE.LISTING_REJECTED]: {
-    icon: "⛔",
-    accentClass: "bg-rose-50 text-rose-700",
+    accentClass: "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300",
   },
   [NOTIFICATION_TYPE.REPORT_RESOLVED]: {
-    icon: "🛡️",
-    accentClass: "bg-amber-50 text-amber-700",
+    accentClass: "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
   },
   [NOTIFICATION_TYPE.ACCOUNT_STATUS_CHANGED]: {
-    icon: "🔐",
-    accentClass: "bg-amber-50 text-amber-700",
+    accentClass: "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
   },
   [NOTIFICATION_TYPE.SHOP_VERIFICATION_CHANGED]: {
-    icon: "✓",
-    accentClass: "bg-emerald-50 text-emerald-700",
+    accentClass: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
   },
   [NOTIFICATION_TYPE.NEW_CHAT_MESSAGE]: {
-    icon: "💬",
-    accentClass: "bg-[#f5ece4] text-[#7c4a2d]",
+    accentClass: "bg-[#f5ece4] text-[#7c4a2d] dark:bg-[#36271f] dark:text-[#e3a77c]",
   },
   [NOTIFICATION_TYPE.REVIEW_RECEIVED]: {
-    icon: "⭐",
-    accentClass: "bg-amber-50 text-amber-600",
+    accentClass: "bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-300",
   },
 };
 
@@ -107,8 +88,7 @@ export function getNotificationVisualMeta(type: string): NotificationVisualMeta 
     return NOTIFICATION_META_MAP[type];
   }
   return {
-    icon: "🔔",
-    accentClass: "bg-[#f5ece4] text-[#7c4a2d]",
+    accentClass: "bg-[#f5ece4] text-[#7c4a2d] dark:bg-[#36271f] dark:text-[#e3a77c]",
   };
 }
 
@@ -119,7 +99,12 @@ export function resolveSafeNotificationLink(
     return "/";
   }
   const trimmed = link.trim();
-  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) {
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.startsWith("/\\") ||
+    /[\u0000-\u001f\u007f]/.test(trimmed)
+  ) {
     return "/";
   }
   return trimmed;

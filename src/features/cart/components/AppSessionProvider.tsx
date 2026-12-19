@@ -6,16 +6,16 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import {
   AUTH_CHANGED_EVENT,
   CART_CHANGED_EVENT,
-  notifyAuthChanged,
-  notifyCartChanged,
 } from "@/features/cart/events";
 import type { CartSummaryDTO, SessionUserDTO } from "@/features/cart/types";
+import { ROLES } from "@/lib/constants";
 
 interface ApiEnvelope<T> {
   data?: T;
@@ -60,6 +60,8 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUserDTO | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [cartListingIds, setCartListingIds] = useState<Set<string>>(new Set());
+  const userRef = useRef<SessionUserDTO | null>(null);
+  userRef.current = user;
 
   const fetchCartForUser = useCallback(async () => {
     try {
@@ -93,7 +95,9 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
       const body = (await response.json()) as ApiEnvelope<SessionUserDTO>;
       const currentUser = body.data ?? null;
       setUser(currentUser);
-      if (currentUser) {
+      userRef.current = currentUser;
+      // ADMIN không sử dụng tính năng Tin đã lưu nên không gọi thừa /api/cart
+      if (currentUser && currentUser.role !== ROLES.ADMIN) {
         await fetchCartForUser();
       } else {
         setCartListingIds(new Set());
@@ -107,6 +111,10 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
   }, [fetchCartForUser]);
 
   const refreshCart = useCallback(async () => {
+    if (!userRef.current || userRef.current.role === ROLES.ADMIN) {
+      setCartListingIds(new Set());
+      return;
+    }
     await fetchCartForUser();
   }, [fetchCartForUser]);
 
@@ -119,6 +127,7 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
       void refreshAll();
     };
     const onCartChanged = () => {
+      if (!userRef.current || userRef.current.role === ROLES.ADMIN) return;
       void fetchCartForUser();
     };
     window.addEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
@@ -158,7 +167,6 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
         next.add(listingId);
         return next;
       });
-      notifyCartChanged();
       return { ok: true };
     } catch {
       return {
@@ -198,7 +206,6 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
         next.delete(listingId);
         return next;
       });
-      notifyCartChanged();
       return { ok: true };
     } catch {
       return {
@@ -216,8 +223,8 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
       });
       if (!response.ok) return false;
       setUser(null);
+      userRef.current = null;
       setCartListingIds(new Set());
-      notifyAuthChanged();
       return true;
     } catch {
       return false;
