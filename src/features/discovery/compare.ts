@@ -79,19 +79,37 @@ export function buildCompareHref(ids: string[]): string {
  * Trích xuất đối tượng thông số kỹ thuật chuẩn hoá (key -> string) từ một tin đăng.
  * Ưu tiên dùng `specs` đã giải mã, hoặc giải mã an toàn từ `specsJson` (không crash nếu JSON hỏng).
  */
+const HIDDEN_COMPARE_SPEC_KEYS = new Set([
+  "conditiondetail",
+  "__proto__",
+  "constructor",
+  "prototype",
+]);
+
 function resolveSpecsMap(item: ComparisonListingInput): Record<string, string> {
   if (item.specs && typeof item.specs === "object") {
     const clean: Record<string, string> = {};
     for (const [k, v] of Object.entries(item.specs)) {
       const trimmedKey = k.trim();
       const trimmedValue = typeof v === "string" ? v.trim() : String(v ?? "").trim();
-      if (trimmedKey && trimmedValue) {
+      if (
+        trimmedKey &&
+        trimmedValue &&
+        !HIDDEN_COMPARE_SPEC_KEYS.has(trimmedKey.toLowerCase())
+      ) {
         clean[trimmedKey] = trimmedValue;
       }
     }
     return clean;
   }
-  return parseSpecsJson(item.specsJson);
+  const parsed = parseSpecsJson(item.specsJson);
+  const clean: Record<string, string> = {};
+  for (const [k, v] of Object.entries(parsed)) {
+    if (!HIDDEN_COMPARE_SPEC_KEYS.has(k.toLowerCase())) {
+      clean[k] = v;
+    }
+  }
+  return clean;
 }
 
 /**

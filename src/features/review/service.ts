@@ -31,8 +31,18 @@ export interface ReviewItem {
 export interface UserReviewSummary {
   averageRating: number;
   totalCount: number;
+  buyerCount: number;
+  sellerCount: number;
+  page: number;
+  limit: number;
+  totalPages: number;
   tagCounts: Array<{ tag: string; count: number }>;
   items: ReviewItem[];
+}
+
+export interface GetUserReviewSummaryOptions {
+  page?: number;
+  limit?: number;
 }
 
 export interface UserReviewStats {
@@ -157,53 +167,87 @@ export async function createReview(reviewerId: string, input: CreateReviewInput)
   };
 }
 
-/** Tổng hợp điểm sao chính xác trên toàn bộ dữ liệu (aggregate), thống kê thẻ nhận xét nhanh và tối đa 50 đánh giá mới nhất. */
-export async function getUserReviewSummary(userId: string): Promise<UserReviewSummary> {
-  const [aggregate, allTagRows, rows] = await Promise.all([
+/** Tổng hợp điểm sao chính xác trên toàn bộ dữ liệu (aggregate), thống kê thẻ nhận xét nhanh, đếm đúng từ người mua/bán và phân trang đánh giá. */
+export async function getUserReviewSummary(
+  userId: string,
+  options?: GetUserReviewSummaryOptions,
+): Promise<UserReviewSummary> {
+  const safeLimit =
+    typeof options?.limit === "number" && Number.isFinite(options.limit) && options.limit >= 1
+      ? Math.min(Math.floor(options.limit), 50)
+      : 50;
+  const requestedPage =
+    typeof options?.page === "number" && Number.isFinite(options.page) && options.page >= 1
+      ? Math.min(Math.floor(options.page), 10_000)
+      : 1;
+
+  const [aggregate, allMetaRows] = await Promise.all([
     prisma.review.aggregate({
       where: { revieweeId: userId },
       _avg: { rating: true },
       _count: { id: true },
     }),
     prisma.review.findMany({
-      where: { revieweeId: userId, tagsJson: { not: null } },
-      select: { tagsJson: true },
-    }),
-    prisma.review.findMany({
       where: { revieweeId: userId },
-      orderBy: { createdAt: "desc" },
-      take: 50,
       select: {
-        id: true,
-        transactionId: true,
-        rating: true,
         tagsJson: true,
-        comment: true,
-        createdAt: true,
-        reviewer: {
-          select: { id: true, fullName: true, avatarUrl: true },
-        },
-        transaction: {
-          select: {
-            buyerId: true,
-            type: true,
-            listing: { select: { id: true, title: true } },
-          },
-        },
+        reviewerId: true,
+        transaction: { select: { buyerId: true } },
       },
     }),
   ]);
 
   const totalCount = aggregate._count.id;
+  const totalPages = Math.max(1, Math.ceil(totalCount / safeLimit));
+  const safePage = Math.min(requestedPage, totalPages);
+  const skip = (safePage - 1) * safeLimit;
+
+  const rows =
+    totalCount === 0
+      ? []
+      : await prisma.review.findMany({
+          where: { revieweeId: userId },
+          orderBy: { createdAt: "desc" },
+          skip,
+          take: safeLimit,
+          select: {
+            id: true,
+            transactionId: true,
+            rating: true,
+            tagsJson: true,
+            comment: true,
+            createdAt: true,
+            reviewer: {
+              select: { id: true, fullName: true, avatarUrl: true },
+            },
+            transaction: {
+              select: {
+                buyerId: true,
+                type: true,
+                listing: { select: { id: true, title: true } },
+              },
+            },
+          },
+        });
+
   const averageRating =
     totalCount > 0 && aggregate._avg.rating !== null
       ? Math.round(aggregate._avg.rating * 10) / 10
       : 0;
 
   const tagMap = new Map<string, number>();
-  for (const tagRow of allTagRows) {
-    for (const tag of parseTagsJson(tagRow.tagsJson)) {
-      tagMap.set(tag, (tagMap.get(tag) ?? 0) + 1);
+  let buyerCount = 0;
+  let sellerCount = 0;
+  for (const metaRow of allMetaRows) {
+    if (metaRow.transaction.buyerId === metaRow.reviewerId) {
+      buyerCount += 1;
+    } else {
+      sellerCount += 1;
+    }
+    if (metaRow.tagsJson) {
+      for (const tag of parseTagsJson(metaRow.tagsJson)) {
+        tagMap.set(tag, (tagMap.get(tag) ?? 0) + 1);
+      }
     }
   }
 
@@ -227,7 +271,17 @@ export async function getUserReviewSummary(userId: string): Promise<UserReviewSu
     .map(([tag, count]) => ({ tag, count }))
     .sort((a, b) => b.count - a.count);
 
-  return { averageRating, totalCount, tagCounts, items };
+  return {
+    averageRating,
+    totalCount,
+    buyerCount,
+    sellerCount,
+    page: safePage,
+    limit: safeLimit,
+    totalPages,
+    tagCounts,
+    items,
+  };
 }
 
 /** Lấy thống kê sao hàng loạt theo danh sách userId để hiển thị trên thẻ tin đăng (tránh N+1). */

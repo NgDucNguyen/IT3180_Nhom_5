@@ -30,8 +30,12 @@ export async function POST(request: NextRequest) {
     assertSameOrigin(request);
     const user = await requireUser(request);
     const { listingId, initialMessage } = await parseCreateConversationInput(request);
-    const data = await getOrCreateConversation(user.id, listingId, initialMessage);
-    const response = ok(data, 201);
+    const { created, ...data } = await getOrCreateConversation(
+      user.id,
+      listingId,
+      initialMessage,
+    );
+    const response = ok(data, created ? 201 : 200);
     response.headers.set("Cache-Control", "no-store");
     return response;
   } catch (error) {

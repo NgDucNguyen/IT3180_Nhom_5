@@ -191,7 +191,7 @@ export function UserProfileTabs({
                   : "border border-[#e7dfd8] bg-[#faf7f4] text-[#57493f] hover:border-[#7c4a2d] hover:text-[#7c4a2d]"
               }`}
             >
-              Từ người mua ({buyerReviews.length})
+              Từ người mua ({reviewSummary.buyerCount ?? buyerReviews.length})
             </button>
             <button
               type="button"
@@ -202,7 +202,7 @@ export function UserProfileTabs({
                   : "border border-[#e7dfd8] bg-[#faf7f4] text-[#57493f] hover:border-[#7c4a2d] hover:text-[#7c4a2d]"
               }`}
             >
-              Từ người bán ({sellerReviews.length})
+              Từ người bán ({reviewSummary.sellerCount ?? sellerReviews.length})
             </button>
           </div>
         </div>

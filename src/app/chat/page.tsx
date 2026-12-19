@@ -30,7 +30,7 @@ export default async function ChatPage({ searchParams }: ChatPageProps) {
   const attachListingId =
     typeof resolvedParams.attach === "string" ? resolvedParams.attach : undefined;
 
-  const inbox = await listUserConversations(user.id);
+  const inbox = await listUserConversations(user.id, selectedId);
 
   return (
     <main className="py-6 sm:py-8">

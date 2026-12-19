@@ -1,14 +1,15 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { Container } from "@/components/layout";
 import {
-  EmptyState,
   ListingCard,
   PriceText,
   StatusBadge,
   UserAvatar,
+  formatPriceVnd,
 } from "@/components/ui";
 import {
-  AlertTriangleIcon,
   ExchangeSwapIcon,
   LocationPinIcon,
   StarIcon,
@@ -27,6 +28,31 @@ export const dynamic = "force-dynamic";
 
 interface ListingDetailPageProps {
   params: Promise<{ id: string }>;
+}
+
+export async function generateMetadata({
+  params,
+}: ListingDetailPageProps): Promise<Metadata> {
+  const { id } = await params;
+  const { listing } = await getListingDetailById(id);
+  if (!listing) {
+    return {
+      title: "Không tìm thấy tin đăng | Elade",
+      description: "Tin đăng thiết bị điện tử không tồn tại hoặc đã bị ẩn.",
+    };
+  }
+  return {
+    title: `${listing.title} - ${formatPriceVnd(listing.price)} | Elade`,
+    description: listing.description.slice(0, 160),
+  };
+}
+
+function maskPhoneForSsr(phone: string | null): string | null {
+  if (!phone) return null;
+  const clean = phone.trim();
+  if (!clean) return null;
+  if (clean.length <= 4) return "****";
+  return `${clean.slice(0, Math.min(6, clean.length - 4))}****`;
 }
 
 /**
@@ -51,19 +77,7 @@ export default async function ListingDetailPage({
   const { listing, relatedListings } = await getListingDetailById(id, { viewer });
 
   if (!listing) {
-    return (
-      <main className="py-14">
-        <Container>
-          <EmptyState
-            icon={<AlertTriangleIcon className="h-7 w-7" />}
-            title="Không tìm thấy tin đăng hoặc thiết bị đã bị ẩn"
-            description="Tin đăng bạn đang tìm không tồn tại, đang chờ kiểm duyệt hoặc đã được người bán gỡ khỏi danh sách công khai."
-            actionLabel="Quay lại Khám phá sản phẩm"
-            actionHref="/listings"
-          />
-        </Container>
-      </main>
-    );
+    notFound();
   }
 
   const conditionLabel =
@@ -359,7 +373,7 @@ export default async function ListingDetailPage({
                 isAvailableForDeal={listing.isAvailableForDeal}
                 sellerId={listing.seller.id}
                 sellerName={listing.seller.fullName}
-                sellerPhone={listing.seller.phone}
+                sellerPhoneMasked={maskPhoneForSsr(listing.seller.phone)}
               />
             </div>
           </div>

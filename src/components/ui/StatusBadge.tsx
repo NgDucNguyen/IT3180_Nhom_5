@@ -36,28 +36,34 @@ export interface StatusBadgeMeta {
 
 const TONE_STYLES: Record<BadgeTone, { badgeClass: string; dotClass: string }> = {
   success: {
-    badgeClass: "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20",
-    dotClass: "bg-emerald-500",
+    badgeClass:
+      "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-500/30",
+    dotClass: "bg-emerald-500 dark:bg-emerald-400",
   },
   warning: {
-    badgeClass: "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/25",
-    dotClass: "bg-amber-500",
+    badgeClass:
+      "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/25 dark:bg-amber-950/60 dark:text-amber-300 dark:ring-amber-500/30",
+    dotClass: "bg-amber-500 dark:bg-amber-400",
   },
   danger: {
-    badgeClass: "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20",
-    dotClass: "bg-rose-500",
+    badgeClass:
+      "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20 dark:bg-rose-950/60 dark:text-rose-300 dark:ring-rose-500/30",
+    dotClass: "bg-rose-500 dark:bg-rose-400",
   },
   info: {
-    badgeClass: "bg-[#f5ece4] text-[#7c4a2d] ring-1 ring-inset ring-[#7c4a2d]/20",
-    dotClass: "bg-[#7c4a2d]",
+    badgeClass:
+      "bg-[#f5ece4] text-[#7c4a2d] ring-1 ring-inset ring-[#7c4a2d]/20 dark:bg-[#36271f] dark:text-[#e3a77c] dark:ring-[#e3a77c]/25",
+    dotClass: "bg-[#7c4a2d] dark:bg-[#e3a77c]",
   },
   exchange: {
-    badgeClass: "bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-600/25",
-    dotClass: "bg-violet-500",
+    badgeClass:
+      "bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-600/25 dark:bg-violet-950/60 dark:text-violet-300 dark:ring-violet-500/30",
+    dotClass: "bg-violet-500 dark:bg-violet-400",
   },
   neutral: {
-    badgeClass: "bg-stone-100 text-stone-700 ring-1 ring-inset ring-stone-500/20",
-    dotClass: "bg-stone-400",
+    badgeClass:
+      "bg-stone-100 text-stone-700 ring-1 ring-inset ring-stone-500/20 dark:bg-[#2d2420] dark:text-[#cbbdb2] dark:ring-[#4a3b33]",
+    dotClass: "bg-stone-400 dark:bg-[#a69588]",
   },
 };
 
@@ -116,6 +122,8 @@ export function getStatusBadgeMeta(
     switch (status) {
       case TRANSACTION_STATUS.IN_PROGRESS:
         return createMeta("Đang giao dịch", "info");
+      case TRANSACTION_STATUS.DISPUTED:
+        return createMeta("Đang tranh chấp", "danger");
       case TRANSACTION_STATUS.COMPLETED:
         return createMeta("Giao dịch hoàn tất", "success");
       case TRANSACTION_STATUS.CANCELLED:
@@ -164,6 +172,8 @@ export function getStatusBadgeMeta(
       return createMeta("Đã hủy", "neutral");
     case TRANSACTION_STATUS.IN_PROGRESS:
       return createMeta("Đang thực hiện", "info");
+    case TRANSACTION_STATUS.DISPUTED:
+      return createMeta("Đang tranh chấp", "danger");
     case TRANSACTION_STATUS.COMPLETED:
       return createMeta("Hoàn tất", "success");
     case REPORT_STATUS.RESOLVED:

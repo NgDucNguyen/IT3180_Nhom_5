@@ -87,19 +87,28 @@ export function Navbar() {
     }
   }, [pathname]);
 
-  // Poll nhẹ số tin nhắn chat chưa đọc khi đã đăng nhập
+  // Poll nhẹ số tin nhắn chat chưa đọc khi đã đăng nhập (tắt trên /chat, bỏ qua ADMIN và khi tab ẩn)
   useEffect(() => {
-    if (!user) {
+    if (!user || user.role === ROLES.ADMIN) {
       setUnreadChatCount(0);
+      return;
+    }
+    if (pathname === "/chat" || pathname.startsWith("/chat/")) {
       return;
     }
 
     let cancelled = false;
+    let controller: AbortController | null = null;
+
     async function pollUnreadChat() {
+      if (typeof document !== "undefined" && document.hidden) return;
+      controller?.abort();
+      controller = new AbortController();
       try {
         const res = await fetch("/api/conversations?summary=1", {
           credentials: "same-origin",
           cache: "no-store",
+          signal: controller.signal,
         });
         if (!res.ok || cancelled) return;
         const payload = (await res.json()) as { data?: { totalUnread?: number } };
@@ -107,7 +116,7 @@ export function Navbar() {
           setUnreadChatCount(payload.data.totalUnread);
         }
       } catch {
-        // Bỏ qua lỗi mạng tạm thời
+        // Bỏ qua lỗi mạng tạm thời hoặc AbortError
       }
     }
 
@@ -116,9 +125,18 @@ export function Navbar() {
       void pollUnreadChat();
     }, 8000);
 
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        void pollUnreadChat();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+
     return () => {
       cancelled = true;
+      controller?.abort();
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [user, pathname]);
 
