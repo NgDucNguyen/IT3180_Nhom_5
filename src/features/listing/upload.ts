@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open, unlink } from "node:fs/promises";
+import { mkdir, open, readdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { LISTING_UPLOAD_CONFIG } from "@/lib/constants";
+import { prisma } from "@/lib/prisma";
 import { ListingError } from "./errors";
+import { listingImageUrls } from "./image-cleanup";
 
 const { MAX_FILES, MAX_FILE_SIZE_BYTES, ALLOWED_IMAGE_MIMES, PUBLIC_DIR_RELATIVE, PUBLIC_URL_PREFIX } =
   LISTING_UPLOAD_CONFIG;
@@ -72,7 +74,8 @@ export async function saveListingImages(files: File[]): Promise<string[]> {
     }
     const bytes = Buffer.from(await file.arrayBuffer());
     const mime = detectMime(bytes);
-    if (!mime || file.type !== mime) invalidUpload("Chỉ chấp nhận ảnh JPG, PNG hoặc WebP đúng định dạng.");
+    const normalizedType = file.type === "image/jpg" ? "image/jpeg" : file.type;
+    if (!mime || normalizedType !== mime) invalidUpload("Chỉ chấp nhận ảnh JPG, PNG hoặc WebP đúng định dạng.");
     return { bytes, filename: `${randomUUID()}.${EXTENSION_BY_MIME[mime]}` };
   }));
 
@@ -96,4 +99,74 @@ export async function saveListingImages(files: File[]): Promise<string[]> {
     throw error;
   }
   return images.map(({ filename }) => `${PUBLIC_URL_PREFIX}${filename}`);
+}
+
+const UUID_UPLOAD_FILE_REGEX =
+  /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.(?:jpg|png|webp)$/;
+const GC_THROTTLE_MS = 60 * 60 * 1000;
+let lastOrphanGcRunAt = 0;
+
+/**
+ * Dọn các tệp ảnh mồ côi trong `public/uploads/listings/` đã cũ hơn `maxAgeMs`
+ * và không còn được bất kỳ tin đăng nào trong CSDL tham chiếu.
+ */
+export async function cleanupOrphanListingImages(
+  maxAgeMs = 24 * 60 * 60 * 1000,
+): Promise<number> {
+  const directory = join(process.cwd(), PUBLIC_DIR_RELATIVE);
+  let entries: string[];
+  try {
+    entries = await readdir(directory);
+  } catch {
+    return 0;
+  }
+
+  const now = Date.now();
+  const candidates: Array<{ filename: string; fullPath: string }> = [];
+  for (const filename of entries) {
+    if (!UUID_UPLOAD_FILE_REGEX.test(filename)) continue;
+    const fullPath = join(directory, filename);
+    try {
+      const info = await stat(fullPath);
+      if (info.isFile() && now - info.mtimeMs >= maxAgeMs) {
+        candidates.push({ filename, fullPath });
+      }
+    } catch {
+      continue;
+    }
+  }
+  if (candidates.length === 0) return 0;
+
+  const referencedFiles = new Set<string>();
+  const rows = await prisma.listing.findMany({
+    where: { imagesJson: { contains: PUBLIC_URL_PREFIX } },
+    select: { imagesJson: true },
+  });
+  for (const row of rows) {
+    for (const url of listingImageUrls(row.imagesJson)) {
+      if (url.startsWith(PUBLIC_URL_PREFIX)) {
+        referencedFiles.add(url.slice(PUBLIC_URL_PREFIX.length));
+      }
+    }
+  }
+
+  let deleted = 0;
+  for (const { filename, fullPath } of candidates) {
+    if (referencedFiles.has(filename)) continue;
+    try {
+      await unlink(fullPath);
+      deleted += 1;
+    } catch {
+      continue;
+    }
+  }
+  return deleted;
+}
+
+/** Chạy dọn ảnh mồ côi nền tối đa 1 lần/giờ để không ảnh hưởng hiệu năng tải ảnh. */
+export function scheduleOrphanListingImageCleanup(): void {
+  const now = Date.now();
+  if (now - lastOrphanGcRunAt < GC_THROTTLE_MS) return;
+  lastOrphanGcRunAt = now;
+  void cleanupOrphanListingImages().catch(() => {});
 }

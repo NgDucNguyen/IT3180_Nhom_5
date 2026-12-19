@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFile, readdir, stat, unlink } from "node:fs/promises";
+import { readFile, readdir, stat, unlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
@@ -16,6 +16,10 @@ import { POST as create, GET as list } from "@/app/api/listings/route";
 import { DELETE as remove, PATCH as edit } from "@/app/api/listings/[id]/route";
 import { PATCH as hide } from "@/app/api/listings/[id]/hide/route";
 import { POST as upload } from "@/app/api/listings/upload/route";
+import { POST as relist } from "@/app/api/listings/[id]/relist/route";
+import { POST as bump } from "@/app/api/listings/[id]/bump/route";
+import { cleanupOrphanListingImages } from "@/features/listing/upload";
+import { BUMP_COOLDOWN_MS } from "@/features/listing/service";
 import type { ListingInput, SellerListing, SellerListingsResult } from "@/features/listing/types";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -967,4 +971,150 @@ describe.sequential("F03 / UC-08..09 — Hồi quy JSON và trang cuối", () =>
       } finally { guard.mockRestore(); }
     },
   );
+});
+
+describe("V2 Listing Hardening (TV2 takeover TV3)", () => {
+  it("chặn prototype key trong specsJson, > 25 keys, > 4096 bytes, mô tả > 5000, exchangePreference > 500 và Unicode ẩn", async () => {
+    const tooManySpecs: Record<string, string> = {};
+    for (let i = 0; i < 26; i++) tooManySpecs[`k${i}`] = "v";
+
+    const invalidCases: Array<Record<string, unknown>> = [
+      { ...input, specsJson: '{"constructor":"evil"}' },
+      { ...input, specsJson: '{"__proto__":"evil"}' },
+      { ...input, specsJson: JSON.stringify(tooManySpecs) },
+      { ...input, specsJson: JSON.stringify({ big: "a".repeat(4100) }) },
+      { ...input, description: "a".repeat(5001) },
+      { ...input, allowExchange: true, exchangePreference: "a".repeat(501) },
+      { ...input, title: "iPhone\u200B15 Pro Max" },
+    ];
+    for (const payload of invalidCases) {
+      await expectError(await create(request("", "POST", payload, cookie(ownerId))), 400, "VALIDATION_ERROR");
+    }
+  });
+
+  it("DELETE và PATCH /hide chấp nhận body 0-byte ReadableStream và chặn tràn INT32 page", async () => {
+    await expectError(
+      await list(request("?mine=true&page=100000000000&limit=20", "GET", undefined, cookie(ownerId))),
+      400,
+      "VALIDATION_ERROR",
+    );
+
+    const activeRow = await fixture(LISTING_STATUS.ACTIVE);
+    const emptyHideReq = new NextRequest(`http://localhost:3000/api/listings/${activeRow.id}/hide`, {
+      method: "PATCH",
+      headers: { origin: "http://localhost:3000", cookie: cookie(ownerId), "content-type": "application/json" },
+      body: new ReadableStream({ start(controller) { controller.close(); } }),
+    });
+    const hideRes = await hide(emptyHideReq, context(activeRow.id));
+    expect(hideRes.status).toBe(200);
+
+    const emptyDelReq = new NextRequest(`http://localhost:3000/api/listings/${activeRow.id}`, {
+      method: "DELETE",
+      headers: { origin: "http://localhost:3000", cookie: cookie(ownerId), "content-type": "application/json" },
+      body: new ReadableStream({ start(controller) { controller.close(); } }),
+    });
+    const delRes = await remove(emptyDelReq, context(activeRow.id));
+    expect(delRes.status).toBe(200);
+  });
+
+  it("vá bait-and-switch: sửa tin đang PENDING cũng từ chối PurchaseRequest và ExchangeOffer đang chờ", async () => {
+    const pendingListing = await fixture(LISTING_STATUS.PENDING);
+    const offeredListing = await prisma.listing.create({
+      data: {
+        ...input,
+        title: `Tin doi V2 ${randomUUID().slice(0, 8)}`,
+        sellerId: otherId,
+        status: LISTING_STATUS.ACTIVE,
+      },
+      select: { id: true },
+    });
+    const pr = await prisma.purchaseRequest.create({
+      data: { listingId: pendingListing.id, buyerId: otherId, offeredPrice: 100000, status: PURCHASE_REQUEST_STATUS.PENDING },
+      select: { id: true },
+    });
+    const eo = await prisma.exchangeOffer.create({
+      data: {
+        targetListingId: pendingListing.id,
+        offeredListingId: offeredListing.id,
+        proposerId: otherId,
+        receiverId: ownerId,
+        cashTopUp: 0,
+        status: EXCHANGE_OFFER_STATUS.PENDING,
+      },
+      select: { id: true },
+    });
+    const res = await edit(
+      request(`/${pendingListing.id}`, "PATCH", { title: "Đã thay đổi sang máy khác hoàn toàn" }, cookie(ownerId)),
+      context(pendingListing.id),
+    );
+    expect(res.status).toBe(200);
+    expect((await prisma.purchaseRequest.findUniqueOrThrow({ where: { id: pr.id }, select: { status: true } })).status)
+      .toBe(PURCHASE_REQUEST_STATUS.REJECTED);
+    expect((await prisma.exchangeOffer.findUniqueOrThrow({ where: { id: eo.id }, select: { status: true } })).status)
+      .toBe(EXCHANGE_OFFER_STATUS.REJECTED);
+  });
+
+  it("chống IDOR chiếm ảnh upload của người bán khác và dọn ảnh mồ côi quá hạn", async () => {
+    const upRes = await upload(uploadRequest([imageSamples[0]], ownerId));
+    expect(upRes.status).toBe(201);
+    const { data: upData }: { data: { urls: string[] } } = await upRes.json();
+    const victimUrl = upData.urls[0];
+    uploadPaths.push(join(process.cwd(), "public", victimUrl.slice(1)));
+
+    const hijackRes = await create(
+      request("", "POST", { ...input, imagesJson: JSON.stringify([victimUrl]) }, cookie(otherId)),
+    );
+    await expectError(hijackRes, 403, "FORBIDDEN");
+
+    const orphanName = `${randomUUID()}.jpg`;
+    const orphanPath = join(process.cwd(), LISTING_UPLOAD_CONFIG.PUBLIC_DIR_RELATIVE, orphanName);
+    await writeFile(orphanPath, imageSamples[0].bytes);
+    const oldTime = new Date(Date.now() - 48 * 60 * 60 * 1000);
+    await utimes(orphanPath, oldTime, oldTime);
+
+    const removedCount = await cleanupOrphanListingImages(24 * 60 * 60 * 1000);
+    expect(removedCount).toBeGreaterThanOrEqual(1);
+    await expect(stat(orphanPath)).rejects.toThrow();
+  });
+
+  it("API relist (SOLD/REJECTED) và bump (cooldown 24h) hoạt động đúng quy tắc trạng thái", async () => {
+    const activeRow = await fixture(LISTING_STATUS.ACTIVE);
+    const soldRow = await fixture(LISTING_STATUS.SOLD);
+    const rejectedRow = await fixture(LISTING_STATUS.REJECTED);
+
+    // Không cho relist tin đang ACTIVE
+    await expectError(
+      await relist(request(`/${activeRow.id}/relist`, "POST", undefined, cookie(ownerId)), context(activeRow.id)),
+      409,
+      "CONFLICT",
+    );
+
+    // Relist từ SOLD và REJECTED thành công
+    const relistSold = await relist(request(`/${soldRow.id}/relist`, "POST", undefined, cookie(ownerId)), context(soldRow.id));
+    expect(relistSold.status).toBe(201);
+    const relistRejected = await relist(request(`/${rejectedRow.id}/relist`, "POST", undefined, cookie(ownerId)), context(rejectedRow.id));
+    expect(relistRejected.status).toBe(201);
+
+    // Không cho bump tin không ACTIVE
+    await expectError(
+      await bump(request(`/${soldRow.id}/bump`, "POST", undefined, cookie(ownerId)), context(soldRow.id)),
+      409,
+      "CONFLICT",
+    );
+
+    // Trong vòng 24h -> chặn 429 RATE_LIMITED
+    await expectError(
+      await bump(request(`/${activeRow.id}/bump`, "POST", undefined, cookie(ownerId)), context(activeRow.id)),
+      429,
+      "RATE_LIMITED",
+    );
+
+    // Quá 24h -> đẩy tin thành công
+    const pastTime = new Date(Date.now() - BUMP_COOLDOWN_MS - 60_000);
+    await prisma.listing.update({ where: { id: activeRow.id }, data: { updatedAt: pastTime } });
+    const bumpOk = await bump(request(`/${activeRow.id}/bump`, "POST", undefined, cookie(ownerId)), context(activeRow.id));
+    expect(bumpOk.status).toBe(200);
+    const bumpedBody: { data: SellerListing } = await bumpOk.json();
+    expect(new Date(bumpedBody.data.updatedAt).getTime()).toBeGreaterThan(pastTime.getTime());
+  });
 });

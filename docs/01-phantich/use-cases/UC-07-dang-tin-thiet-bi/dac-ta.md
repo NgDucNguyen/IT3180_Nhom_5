@@ -1,6 +1,6 @@
 # Use Case: Đăng tin thiết bị
 
-> TV3 - BA Lead & Listing Owner. Nguồn thực thi: main a3de171 và nhánh feat/tv3-docs-and-business-fixes.
+> TV3 - BA Lead & Listing Owner. Nguồn thực thi: main a3de171, feat/tv3-docs-and-business-fixes và cập nhật V2 (TV2 tiếp quản trên nhánh `feat/tv2-v2-listing-takeover`).
 
 ## 1. Thông tin chung
 
@@ -298,4 +298,11 @@ stateDiagram-v2
 
 State dùng hằng hiện hành; không tạo trạng thái DELETED. Các state machine PR/EO đầy đủ nằm trong phân tích chung.
 
-Nguồn và truy vết: [service](../../../../src/features/listing/service.ts), [validation](../../../../src/features/listing/validation.ts), [upload](../../../../src/features/listing/upload.ts), [đóng yêu cầu chờ](../../../../src/features/listing/pending-interests.ts), [dọn ảnh](../../../../src/features/listing/image-cleanup.ts), [state helper TV2](../../../../src/lib/listing-state.ts), [mã F03 và alias](../../../specs/003-listing/spec.md), [test cases](../../../03-kiemthu/use-cases/UC-07-dang-tin-thiet-bi/test-cases.md), [API TV3](../../../02-thietke/_api-tv3-listing.md).
+- **Cập nhật V2 (`feat/tv2-v2-listing-takeover`):**
+  - Giới hạn payload chặt chẽ trong `validation.ts`: `description <= 5000` ký tự, `exchangePreference <= 500` ký tự, `specsJson <= 4096` byte và tối đa `25` khóa; chặn prototype keys (`__proto__`, `constructor`, `prototype`), khóa rỗng/điều khiển và ký tự Unicode ẩn (`[\p{Cc}\p{Cf}]`).
+  - Nạp sẵn danh mục/thương hiệu qua RSC (`initialCategories`/`initialBrands`) trong `ListingForm` để bỏ request fetch lặp khi mở trang `/listings/create`; bổ sung ranh giới `metadata`, `loading.tsx`, `error.tsx`.
+  - Chuyển phân giải catalog sang helper TV2 (`findOrCreateCatalogCategory`/`Brand`), giữ fallback so khớp tên hiển thị chuẩn hóa cho slug cũ và áp dụng quota tự tạo catalog mới tối đa `5 / 24h`.
+  - Truyền đầy đủ `exchangePreference` và `specsJson` vào tiền kiểm tự động Lớp 1 (`evaluateListingAutoModeration`).
+  - Chống IDOR ghim ảnh upload của người khác (`upload-registry.ts`), chấp nhận alias MIME `image/jpg`, giới hạn upload `40 file / 10 phút` và tự động dọn ảnh mồ côi quá `24h` (`cleanupOrphanListingImages`).
+
+Nguồn và truy vết: [service](../../../../src/features/listing/service.ts), [validation](../../../../src/features/listing/validation.ts), [upload](../../../../src/features/listing/upload.ts), [upload-registry](../../../../src/features/listing/upload-registry.ts), [đóng yêu cầu chờ](../../../../src/features/listing/pending-interests.ts), [dọn ảnh](../../../../src/features/listing/image-cleanup.ts), [state helper TV2](../../../../src/lib/listing-state.ts), [mã F03 và alias](../../../specs/003-listing/spec.md), [test cases](../../../03-kiemthu/use-cases/UC-07-dang-tin-thiet-bi/test-cases.md), [API TV3](../../../02-thietke/_api-tv3-listing.md).

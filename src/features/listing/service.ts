@@ -11,9 +11,14 @@ import {
 } from "@/lib/constants";
 import { assertListingTransition, isListingEditable } from "@/lib/listing-state";
 import { createNotification } from "@/lib/notifications";
-import { slugifyCatalogName } from "@/features/catalog/validation";
+import {
+  findOrCreateCatalogBrand,
+  findOrCreateCatalogCategory,
+  slugifyCatalogName,
+} from "@/features/catalog";
 import { ListingError } from "./errors";
 import { cleanupListingImages, listingImageUrls } from "./image-cleanup";
+import { assertListingImagesOwnership } from "./upload-registry";
 import { rejectPendingListingInterests } from "./pending-interests";
 import { isListingDeletable } from "./rules";
 import { getSellerListingFilters, validateListingImages } from "./validation";
@@ -38,8 +43,48 @@ function serializeListing(row: ListingRow): SellerListing {
     createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
 }
 
+const CUSTOM_CATALOG_WINDOW_MS = 24 * 60 * 60 * 1000;
+const MAX_CUSTOM_CATALOG_PER_DAY = 5;
+const globalForListingQuota = globalThis as unknown as {
+  customCatalogHistory?: Map<string, number[]>;
+};
+
+function getCustomCatalogHistory(): Map<string, number[]> {
+  if (!globalForListingQuota.customCatalogHistory) {
+    globalForListingQuota.customCatalogHistory = new Map();
+  }
+  return globalForListingQuota.customCatalogHistory;
+}
+
+export function resetCustomCatalogQuotaForTests(): void {
+  globalForListingQuota.customCatalogHistory?.clear();
+}
+
+function assertCustomCatalogQuota(sellerId: string): void {
+  const history = getCustomCatalogHistory();
+  const now = Date.now();
+  const recent = (history.get(sellerId) ?? []).filter((ts) => now - ts < CUSTOM_CATALOG_WINDOW_MS);
+  if (recent.length >= MAX_CUSTOM_CATALOG_PER_DAY) {
+    history.set(sellerId, recent);
+    throw new ListingError(
+      "RATE_LIMITED",
+      `Bạn chỉ được tự tạo tối đa ${MAX_CUSTOM_CATALOG_PER_DAY} danh mục hoặc thương hiệu mới mỗi 24 giờ.`,
+      429,
+    );
+  }
+}
+
+function recordCustomCatalogCreated(sellerId: string): void {
+  const history = getCustomCatalogHistory();
+  const now = Date.now();
+  const recent = (history.get(sellerId) ?? []).filter((ts) => now - ts < CUSTOM_CATALOG_WINDOW_MS);
+  recent.push(now);
+  history.set(sellerId, recent);
+}
+
 async function resolveAndAssertCatalogReferences(
   tx: Prisma.TransactionClient,
+  sellerId: string,
   input: Partial<ListingInput>,
 ): Promise<Omit<Partial<ListingInput>, "customCategoryName" | "customBrandName">> {
   const { customCategoryName, customBrandName, ...rest } = input;
@@ -47,17 +92,14 @@ async function resolveAndAssertCatalogReferences(
 
   if (customCategoryName) {
     const slug = slugifyCatalogName(customCategoryName);
-    const existing = (await tx.category.findMany({ select: { id: true, name: true, slug: true } }))
-      .find((row) => row.slug === slug || slugifyCatalogName(row.name.normalize("NFKC")) === slug);
-    const category = existing ?? await tx.category.upsert({
-      where: { slug },
-      update: {},
-      create: {
-        name: customCategoryName,
-        slug,
-      },
-      select: { id: true },
-    });
+    let existing = await tx.category.findUnique({ where: { slug }, select: { id: true } });
+    if (!existing) {
+      const allCategories = await tx.category.findMany({ select: { id: true, name: true } });
+      existing = allCategories.find((row) => slugifyCatalogName(row.name.normalize("NFKC")) === slug) ?? null;
+    }
+    if (!existing) assertCustomCatalogQuota(sellerId);
+    const category = existing ?? await findOrCreateCatalogCategory(tx, customCategoryName);
+    if (!existing) recordCustomCatalogCreated(sellerId);
     resolved.categoryId = category.id;
   } else if (resolved.categoryId) {
     const category = await tx.category.findUnique({ where: { id: resolved.categoryId }, select: { id: true } });
@@ -66,17 +108,14 @@ async function resolveAndAssertCatalogReferences(
 
   if (customBrandName) {
     const slug = slugifyCatalogName(customBrandName);
-    const existing = (await tx.brand.findMany({ select: { id: true, name: true, slug: true } }))
-      .find((row) => row.slug === slug || slugifyCatalogName(row.name.normalize("NFKC")) === slug);
-    const brand = existing ?? await tx.brand.upsert({
-      where: { slug },
-      update: {},
-      create: {
-        name: customBrandName,
-        slug,
-      },
-      select: { id: true },
-    });
+    let existing = await tx.brand.findUnique({ where: { slug }, select: { id: true } });
+    if (!existing) {
+      const allBrands = await tx.brand.findMany({ select: { id: true, name: true } });
+      existing = allBrands.find((row) => slugifyCatalogName(row.name.normalize("NFKC")) === slug) ?? null;
+    }
+    if (!existing) assertCustomCatalogQuota(sellerId);
+    const brand = existing ?? await findOrCreateCatalogBrand(tx, customBrandName);
+    if (!existing) recordCustomCatalogCreated(sellerId);
     resolved.brandId = brand.id;
   } else if (resolved.brandId) {
     const brand = await tx.brand.findUnique({ where: { id: resolved.brandId }, select: { id: true } });
@@ -97,7 +136,8 @@ async function getOwnedListing(tx: Prisma.TransactionClient, id: string, sellerI
 export async function createListing(sellerId: string, input: ListingInput): Promise<SellerListing> {
   const imagesJson = validateListingImages(input.imagesJson);
   return prisma.$transaction(async (tx) => {
-    const resolved = await resolveAndAssertCatalogReferences(tx, input);
+    await assertListingImagesOwnership(tx, sellerId, listingImageUrls(imagesJson), []);
+    const resolved = await resolveAndAssertCatalogReferences(tx, sellerId, input);
     const resolvedCategoryId = resolved.categoryId ?? input.categoryId;
 
     // Lớp 1: Kiểm duyệt tự động theo điểm rủi ro (tin sạch từ thành viên uy tín -> ACTIVE ngay; tin rủi ro -> PENDING)
@@ -108,6 +148,8 @@ export async function createListing(sellerId: string, input: ListingInput): Prom
       description: input.description,
       price: input.price,
       imagesJson,
+      exchangePreference: input.exchangePreference,
+      specsJson: input.specsJson,
     });
 
     const initialStatus =
@@ -196,11 +238,17 @@ export async function editListing(sellerId: string, id: string, input: Partial<L
     assertListingVersion(row, expectedUpdatedAt);
     const status = row.status as ListingStatus;
     if (!isListingEditable(status)) throw new ListingError("CONFLICT", "Không thể sửa tin đang giao dịch, đã bán hoặc đã trao đổi.", 409);
-    const resolved = await resolveAndAssertCatalogReferences(tx, input);
+    const resolved = await resolveAndAssertCatalogReferences(tx, sellerId, input);
     const updates = { ...resolved };
     // Giữ dữ liệu ảnh cũ khi người bán chỉ sửa thông tin khác của tin.
     if (updates.imagesJson !== undefined && updates.imagesJson !== row.imagesJson) {
       updates.imagesJson = validateListingImages(updates.imagesJson);
+      await assertListingImagesOwnership(
+        tx,
+        sellerId,
+        listingImageUrls(updates.imagesJson),
+        listingImageUrls(row.imagesJson),
+      );
     }
     // Khác định dạng/thứ tự khóa JSON không làm đổi nội dung, giữ dữ liệu gốc.
     if (updates.specsJson !== undefined && sameSpecsJson(updates.specsJson, row.specsJson)) {
@@ -220,7 +268,9 @@ export async function editListing(sellerId: string, id: string, input: Partial<L
     }
     if (!changed && nextStatus === status) return { listing: serializeListing(row), removedImages: [] as string[] };
     const listing = await updateOwnedListing(tx, row, { ...updates, status: nextStatus });
-    if (needsReview) await rejectPendingListingInterests(tx, row, "edited");
+    if (needsReview || (changed && status === LISTING_STATUS.PENDING)) {
+      await rejectPendingListingInterests(tx, row, "edited");
+    }
     const currentImages = new Set(listingImageUrls(listing.imagesJson));
     return { listing, removedImages: listingImageUrls(row.imagesJson).filter((url) => !currentImages.has(url)) };
   });
@@ -277,4 +327,116 @@ export async function deleteListing(sellerId: string, id: string, expectedUpdate
   }
   const imageCleanupPending = await cleanupListingImages(images);
   return { id, ...(imageCleanupPending ? { imageCleanupPending: true } : {}) };
+}
+
+export const BUMP_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Nhân bản một tin đã bán, đã trao đổi hoặc bị từ chối thành tin đăng mới
+ * (bắt buộc chạy lại qua kiểm duyệt tự động Lớp 1).
+ */
+export async function relistListing(
+  sellerId: string,
+  id: string,
+): Promise<SellerListing> {
+  return prisma.$transaction(async (tx) => {
+    const row = await getOwnedListing(tx, id, sellerId);
+    const status = row.status as ListingStatus;
+    if (
+      status !== LISTING_STATUS.SOLD &&
+      status !== LISTING_STATUS.EXCHANGED &&
+      status !== LISTING_STATUS.REJECTED
+    ) {
+      throw new ListingError(
+        "CONFLICT",
+        "Chỉ có thể đăng lại từ tin đã bán, đã trao đổi hoặc bị từ chối.",
+        409,
+      );
+    }
+
+    const moderation = await evaluateListingAutoModeration(tx, {
+      sellerId,
+      categoryId: row.categoryId,
+      title: row.title,
+      description: row.description,
+      price: row.price,
+      imagesJson: row.imagesJson,
+      exchangePreference: row.exchangePreference,
+      specsJson: row.specsJson,
+      excludeListingId: row.id,
+    });
+
+    const initialStatus =
+      moderation.decision === "AUTO_APPROVED"
+        ? LISTING_STATUS.ACTIVE
+        : LISTING_STATUS.PENDING;
+
+    const cloned = await tx.listing.create({
+      data: {
+        sellerId,
+        categoryId: row.categoryId,
+        brandId: row.brandId,
+        title: row.title,
+        description: row.description,
+        price: row.price,
+        condition: row.condition,
+        specsJson: row.specsJson,
+        imagesJson: row.imagesJson,
+        allowExchange: row.allowExchange,
+        exchangePreference: row.exchangePreference,
+        status: initialStatus,
+      },
+      select: SELLER_LISTING_SELECT,
+    });
+
+    if (initialStatus === LISTING_STATUS.ACTIVE) {
+      await createNotification(
+        {
+          userId: sellerId,
+          type: NOTIFICATION_TYPE.LISTING_APPROVED,
+          title: "Tin đăng lại đã được duyệt tự động",
+          message: `Tin "${cloned.title}" đạt tiêu chuẩn an toàn và đã hiển thị công khai trên Elade.`,
+          link: `/listings/${cloned.id}`,
+        },
+        tx,
+      );
+    }
+
+    return {
+      ...serializeListing(cloned),
+      moderation,
+    };
+  });
+}
+
+/**
+ * Đẩy tin đăng ACTIVE lên mới nhất, áp dụng cooldown 24 giờ để chống spam.
+ */
+export async function bumpListing(
+  sellerId: string,
+  id: string,
+): Promise<SellerListing> {
+  return prisma.$transaction(async (tx) => {
+    const row = await getOwnedListing(tx, id, sellerId);
+    if (row.status !== LISTING_STATUS.ACTIVE) {
+      throw new ListingError(
+        "CONFLICT",
+        "Chỉ có thể đẩy tin đang hiển thị công khai (ACTIVE).",
+        409,
+      );
+    }
+    const elapsedMs = Date.now() - row.updatedAt.getTime();
+    if (elapsedMs < BUMP_COOLDOWN_MS) {
+      const remainingHours = Math.max(
+        1,
+        Math.ceil((BUMP_COOLDOWN_MS - elapsedMs) / (60 * 60 * 1000)),
+      );
+      throw new ListingError(
+        "RATE_LIMITED",
+        `Tin đăng vừa được cập nhật/đẩy gần đây. Vui lòng thử lại sau khoảng ${remainingHours} giờ.`,
+        429,
+      );
+    }
+    return updateOwnedListing(tx, row, { updatedAt: new Date() });
+  });
 }
