@@ -9,6 +9,7 @@ import {
   ROLES,
   TRANSACTION_STATUS,
   TRANSACTION_TYPE,
+  USER_STATUS,
   type ExchangeOfferStatus,
   type ListingStatus,
 } from "@/lib/constants";
@@ -23,6 +24,7 @@ import {
   MAX_PENDING_OFFERS_PER_LISTING,
   validateCreateExchangeOffer,
 } from "./validation";
+import { runExchangeWrite } from "./write-queue";
 
 export class ExchangeError extends Error {
   constructor(
@@ -46,7 +48,7 @@ export function assertExchangeMember(user: { role: string }) {
  * tránh thêm trạng thái/schema chung. Đổi trạng thái và thông báo cùng tx.
  */
 export async function reconcileExpiredExchangeOffers(userId: string, now = new Date()) {
-  return prisma.$transaction(async (tx) => {
+  return runExchangeWrite(() => prisma.$transaction(async (tx) => {
     const expiredWhere: Prisma.ExchangeOfferWhereInput = {
       status: EXCHANGE_OFFER_STATUS.PENDING,
       createdAt: { lte: new Date(now.getTime() - EXCHANGE_PENDING_TTL_MS) },
@@ -78,7 +80,7 @@ export async function reconcileExpiredExchangeOffers(userId: string, now = new D
         link: "/exchanges",
       }))), tx);
     return transitioned.length;
-  });
+  }));
 }
 
 export function exchangeErrorResponse(error: unknown) {
@@ -147,6 +149,17 @@ export type ExchangeOfferDTO = Prisma.ExchangeOfferGetPayload<{
   select: typeof EXCHANGE_OFFER_SELECT;
 }>;
 
+/** Kiểm tra cả đối tác, kể cả khi người đó không trực tiếp gửi request hiện tại. */
+async function assertActiveParticipants(tx: Prisma.TransactionClient, proposerId: string, receiverId: string) {
+  const participants = await tx.user.findMany({
+    where: { id: { in: [proposerId, receiverId] } },
+    select: { id: true, status: true, role: true },
+  });
+  if (participants.length !== 2 || participants.some((user) => user.status !== USER_STATUS.ACTIVE || user.role === ROLES.ADMIN)) {
+    throw new ExchangeError("FORBIDDEN", "Cả hai tài khoản phải đang hoạt động để trao đổi thiết bị.", 403);
+  }
+}
+
 export async function parseExchangeOfferInput(request: Request) {
   let body: unknown;
   try {
@@ -206,7 +219,7 @@ export async function createExchangeOffer(
   },
 ) {
   await reconcileExpiredExchangeOffers(proposerId);
-  return prisma.$transaction(async (tx) => {
+  return runExchangeWrite(() => prisma.$transaction(async (tx) => {
     const [target, offered, existingPending, pendingCount] = await Promise.all([
       tx.listing.findUnique({
         where: { id: input.targetListingId },
@@ -263,6 +276,8 @@ export async function createExchangeOffer(
       throw new ExchangeError(check.code, check.message, status);
     }
 
+    await assertActiveParticipants(tx, proposerId, target.sellerId);
+
     if (pendingCount >= MAX_PENDING_OFFERS_PER_LISTING) {
       throw new ExchangeError("CONFLICT", "Mỗi thiết bị chỉ được có tối đa 5 đề nghị đang chờ. Hãy hủy hoặc chờ xử lý đề nghị cũ.", 409);
     }
@@ -288,7 +303,7 @@ export async function createExchangeOffer(
       link: "/exchanges",
     }, tx);
     return offer;
-  });
+  }));
 }
 
 /** Danh sách đề nghị trao đổi đã gửi (sent) hoặc đã nhận (received). */
@@ -332,7 +347,7 @@ export async function listExchangeOffersPage(userId: string, params: URLSearchPa
 /** Người nhận đồng ý trao đổi -> khóa đồng thời cả 2 thiết bị & sinh Transaction EXCHANGE. */
 export async function acceptExchangeOffer(receiverId: string, offerId: string) {
   await reconcileExpiredExchangeOffers(receiverId);
-  return prisma.$transaction(async (tx) => {
+  return runExchangeWrite(() => prisma.$transaction(async (tx) => {
     const offer = await tx.exchangeOffer.findUnique({
       where: { id: offerId },
       select: {
@@ -370,6 +385,8 @@ export async function acceptExchangeOffer(receiverId: string, offerId: string) {
         !offer.targetListing.allowExchange) {
       throw new ExchangeError("CONFLICT", "Thiết bị không còn đáp ứng điều kiện trao đổi.", 409);
     }
+
+    await assertActiveParticipants(tx, offer.proposerId, offer.receiverId);
 
     try {
       assertExchangeOfferTransition(
@@ -434,7 +451,7 @@ export async function acceptExchangeOffer(receiverId: string, offerId: string) {
     };
     const competingOffers = await tx.exchangeOffer.findMany({
       where: competingOfferWhere,
-      select: { id: true, proposerId: true,
+      select: { id: true, proposerId: true, receiverId: true,
         targetListing: { select: { title: true } }, offeredListing: { select: { title: true } } },
     });
     const competingPurchases = await tx.purchaseRequest.findMany({
@@ -481,10 +498,12 @@ export async function acceptExchangeOffer(receiverId: string, offerId: string) {
       message: `Đề nghị trao đổi thiết bị ${offer.targetListing.title} đã tạo giao dịch.`,
       link: "/transactions",
     }, tx);
-    // Một thông báo cho mỗi yêu cầu thực sự bị từ chối, cùng transaction khóa hai tin.
+    // Báo đối tác bên ngoài giao dịch chính, tránh chỉ báo lại người đang đổi máy.
+    const participants = new Set([offer.proposerId, offer.receiverId]);
     await createNotifications([
       ...competingOffers.map((item) => ({
-        userId: item.proposerId,
+        userId: participants.has(item.proposerId) && !participants.has(item.receiverId)
+          ? item.receiverId : item.proposerId,
         type: NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED,
         title: "Đề nghị trao đổi bị từ chối tự động",
         message: `Đề nghị đổi ${item.offeredListing.title} lấy ${item.targetListing.title} bị từ chối vì một thiết bị đã tham gia giao dịch khác.`,
@@ -499,7 +518,7 @@ export async function acceptExchangeOffer(receiverId: string, offerId: string) {
       })),
     ], tx);
     return transaction;
-  });
+  }));
 }
 
 /** Người nhận từ chối hoặc người đề nghị hủy đề nghị trao đổi PENDING. */
@@ -509,7 +528,7 @@ export async function updateExchangeOfferStatus(
   action: "reject" | "cancel",
 ) {
   await reconcileExpiredExchangeOffers(actorId);
-  return prisma.$transaction(async (tx) => {
+  return runExchangeWrite(() => prisma.$transaction(async (tx) => {
     const offer = await tx.exchangeOffer.findUnique({
       where: { id: offerId },
       select: { id: true, proposerId: true, receiverId: true, status: true, createdAt: true,
@@ -573,13 +592,13 @@ export async function updateExchangeOfferStatus(
       link: "/exchanges",
     }, tx);
     return tx.exchangeOffer.findUniqueOrThrow({ where: { id: offer.id }, select: EXCHANGE_OFFER_SELECT });
-  });
+  }));
 }
 
 /** Lấy danh sách thiết bị ACTIVE của user để chọn làm máy đem đi đổi. */
 export async function listMyExchangeableListings(userId: string) {
   return prisma.listing.findMany({
-    where: { sellerId: userId, status: LISTING_STATUS.ACTIVE },
+    where: { sellerId: userId, seller: { status: USER_STATUS.ACTIVE }, status: LISTING_STATUS.ACTIVE },
     orderBy: { createdAt: "desc" },
     select: { id: true, title: true, price: true, condition: true },
   });
@@ -588,7 +607,7 @@ export async function listMyExchangeableListings(userId: string) {
 /** Bộ chọn X trên trang trao đổi; chỉ gợi ý tin đang nhận trao đổi của người khác. */
 export async function listExchangeTargets(userId: string) {
   return prisma.listing.findMany({
-    where: { sellerId: { not: userId }, status: LISTING_STATUS.ACTIVE, allowExchange: true },
+    where: { sellerId: { not: userId }, seller: { status: USER_STATUS.ACTIVE }, status: LISTING_STATUS.ACTIVE, allowExchange: true },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50,
     select: { id: true, title: true },
   });
