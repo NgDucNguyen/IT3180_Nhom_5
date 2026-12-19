@@ -24,4 +24,13 @@
 | :--- | :---: | :--- | :--- | :--- | :--- | :---: | :---: |
 | **TC-18.2.1-1** | `AC-18.2.1` | Happy Path | Seller là chủ tin; request buyer `PENDING` | Chạy `rejectPurchaseRequest(sellerId, requestId)` | Request thành `REJECTED`; buyer nhận notification `PURCHASE_REQUEST_REJECTED`; listing không đổi. Route dự kiến trả `200 { data }`. | `Vitest` service | Pass |
 | **TC-18.2.2-1** | `AC-18.2.2` | Exception | Request đã `ACCEPTED` hoặc actor không phải chủ tin | Gọi rule reject với trạng thái/actor sai | Trả domain `409` hoặc `403`; không tạo notification. | `Vitest` rules | Pass |
-| **TC-18.2.2-2** | `AC-18.2.2` | Exception | Guest hoặc request ID không tồn tại | Gửi POST reject ở mức route | Dự kiến `401` hoặc `404` với error envelope chuẩn; chưa có test route-level xác minh. | `Vitest` route/API | Chưa chạy |
+| **TC-18.2.2-2** | `AC-18.2.2` | Exception | Guest hoặc request ID không tồn tại | Gửi POST reject ở mức route | Trả `401`, `403` (CSRF) hoặc `404` với error envelope chuẩn trên `prisma/test.db` thật. | `Vitest` SQLite route | Pass |
+
+## 3. Kiểm thử bổ sung Elade V2 (`tests/transaction-routes.test.ts` trên `prisma/test.db`)
+
+| Mã TC | Mã AC | Loại | Kịch bản kiểm thử | Kết quả mong đợi | Kết quả |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **TC-18-V2-01** | `AC-18.2.1` | Concurrency | Hai request `POST .../reject` gọi song song trên cùng request `PENDING` | Đúng 1 request trả `200`, 1 request trả `409`; DB giữ `REJECTED`. | Pass |
+| **TC-18-V2-02** | `AC-18.2.2` | Boundary | Request `PENDING` quá hạn TTL 7 ngày | `POST .../reject` trả `409` và DB thực sự chuyển `CANCELLED` (không rollback). | Pass |
+| **TC-18-V2-03** | `AC-18.1.3` | Security | Chấp nhận yêu cầu từ tài khoản người mua `LOCKED` | `POST .../accept` trả `403 FORBIDDEN`. | Pass |
+| **TC-18-V2-04** | `AC-18.1.2` | Alternative | Từ chối `ExchangeOffer` cạnh tranh khi tin bị khóa ở vai trò `offeredListingId` | Gửi thông báo cho đúng bên thứ 3 (`receiverId`), không tự báo cho người bán. | Pass |

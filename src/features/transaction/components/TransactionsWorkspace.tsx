@@ -1,42 +1,21 @@
 "use client";
 
-import Link from "next/link";
-import { useState } from "react";
-import {
-  Button,
-  Card,
-  ConfirmDialog,
-  EmptyState,
-  PriceText,
-  StatusBadge,
-  resolveListingImages,
-} from "@/components/ui";
-import {
-  BellIcon,
-  BoxPackageIcon,
-  CheckIcon,
-  ExchangeSwapIcon,
-  HandshakeIcon,
-  InboxTrayIcon,
-  ShoppingBagIcon,
-  StarIcon,
-} from "@/components/ui/Icons";
+import { useEffect, useState } from "react";
+import { ConfirmDialog, EmptyState } from "@/components/ui";
+import { HandshakeIcon, InboxTrayIcon } from "@/components/ui/Icons";
 import { ReviewModal } from "@/features/review/components/ReviewModal";
-import { evaluateTransactionDeadline } from "@/features/transaction/rules";
 import {
   PURCHASE_REQUEST_STATUS,
-  isTransactionStatus,
-  isTransactionType,
-  TRANSACTION_RESOLUTION_TYPE,
-  TRANSACTION_STATUS,
-  TRANSACTION_TIMEOUT_MS,
   TRANSACTION_TYPE,
-  type TransactionResolutionType,
   type TransactionStatus,
   type TransactionType,
 } from "@/lib/constants";
 import type { PurchaseRequestDTO } from "@/features/purchase/service";
 import type { TransactionDTO } from "@/features/transaction/service";
+import { DisputeModal } from "./DisputeModal";
+import { IncomingRequestCard } from "./IncomingRequestCard";
+import { TransactionCard } from "./TransactionCard";
+import { TransactionFilters } from "./TransactionFilters";
 
 export interface TransactionsWorkspaceProps {
   currentUserId: string;
@@ -44,29 +23,6 @@ export interface TransactionsWorkspaceProps {
   initialIncomingRequests: PurchaseRequestDTO[];
   initialTransactions: TransactionDTO[];
 }
-
-function formatRemainingDuration(ms: number): string {
-  const totalMinutes = Math.max(1, Math.ceil(ms / (60 * 1000)));
-  const days = Math.floor(totalMinutes / (24 * 60));
-  const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
-  const minutes = totalMinutes % 60;
-  if (days > 0) {
-    return hours > 0 ? `${days} ngày ${hours} giờ` : `${days} ngày`;
-  }
-  if (hours > 0) {
-    return minutes > 0 ? `${hours} giờ ${minutes} phút` : `${hours} giờ`;
-  }
-  return `${minutes} phút`;
-}
-
-const resolutionLabels: Record<TransactionResolutionType, string> = {
-  [TRANSACTION_RESOLUTION_TYPE.MUTUAL_CONFIRMED]: "Hai bên cùng xác nhận",
-  [TRANSACTION_RESOLUTION_TYPE.AUTO_COMPLETED]: "Tự động hoàn tất",
-  [TRANSACTION_RESOLUTION_TYPE.USER_CANCELLED]: "Thành viên hủy",
-  [TRANSACTION_RESOLUTION_TYPE.AUTO_CANCELLED]: "Tự động hủy",
-  [TRANSACTION_RESOLUTION_TYPE.ADMIN_CANCELLED]: "Admin hủy",
-  [TRANSACTION_RESOLUTION_TYPE.ADMIN_COMPLETED]: "Admin phân xử hoàn tất",
-};
 
 export function TransactionsWorkspace({
   currentUserId,
@@ -102,16 +58,30 @@ export function TransactionsWorkspace({
     listingTitle: string;
   } | null>(null);
   const [error, setError] = useState("");
+  const [dialogError, setDialogError] = useState("");
   const [notice, setNotice] = useState("");
+  const [nowMs, setNowMs] = useState<number | null>(null);
+
+  useEffect(() => {
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   async function refreshTransactions() {
-    const res = await fetch("/api/transactions", {
+    const res = await fetch("/api/transactions?page=1&limit=50", {
       credentials: "same-origin",
       cache: "no-store",
     });
     if (res.ok) {
-      const body = (await res.json()) as { data?: TransactionDTO[] };
-      if (body.data) setTransactions(body.data);
+      const body = (await res.json()) as {
+        data?: TransactionDTO[] | { items?: TransactionDTO[] };
+      };
+      if (Array.isArray(body.data)) {
+        setTransactions(body.data);
+      } else if (body.data?.items) {
+        setTransactions(body.data.items);
+      }
     }
   }
 
@@ -120,6 +90,7 @@ export function TransactionsWorkspace({
     const { id: requestId, action } = pendingRequestAction;
     setBusyId(requestId);
     setError("");
+    setDialogError("");
     try {
       const endpoint =
         action === "accept"
@@ -131,7 +102,7 @@ export function TransactionsWorkspace({
       });
       const body = (await res.json()) as { error?: { message?: string } };
       if (!res.ok) {
-        setError(
+        setDialogError(
           body.error?.message ??
             (action === "accept"
               ? "Không thể chấp nhận yêu cầu mua."
@@ -146,8 +117,14 @@ export function TransactionsWorkspace({
           cache: "no-store",
         });
         if (reqRes.ok) {
-          const reqBody = (await reqRes.json()) as { data?: PurchaseRequestDTO[] };
-          if (reqBody.data) setIncoming(reqBody.data);
+          const reqBody = (await reqRes.json()) as {
+            data?: PurchaseRequestDTO[] | { items?: PurchaseRequestDTO[] };
+          };
+          if (Array.isArray(reqBody.data)) {
+            setIncoming(reqBody.data);
+          } else if (reqBody.data?.items) {
+            setIncoming(reqBody.data.items);
+          }
         }
         await refreshTransactions();
         setTab("transactions");
@@ -161,8 +138,9 @@ export function TransactionsWorkspace({
         );
       }
       setPendingRequestAction(null);
+      setDialogError("");
     } catch {
-      setError("Không thể kết nối máy chủ.");
+      setDialogError("Không thể kết nối máy chủ.");
     } finally {
       setBusyId(null);
     }
@@ -173,6 +151,7 @@ export function TransactionsWorkspace({
     const txId = confirmTxId;
     setBusyId(txId);
     setError("");
+    setDialogError("");
     try {
       const res = await fetch(`/api/transactions/${txId}/confirm`, {
         method: "PATCH",
@@ -183,15 +162,16 @@ export function TransactionsWorkspace({
         error?: { message?: string };
       };
       if (!res.ok || !body.data) {
-        setError(body.error?.message ?? "Không thể xác nhận giao dịch.");
+        setDialogError(body.error?.message ?? "Không thể xác nhận giao dịch.");
         return;
       }
       setTransactions((prev) =>
         prev.map((item) => (item.id === txId ? body.data! : item)),
       );
       setConfirmTxId(null);
+      setDialogError("");
     } catch {
-      setError("Không thể kết nối máy chủ.");
+      setDialogError("Không thể kết nối máy chủ.");
     } finally {
       setBusyId(null);
     }
@@ -229,11 +209,12 @@ export function TransactionsWorkspace({
   async function handleCancelTransaction() {
     if (!cancelTxId || busyId) return;
     if (cancellationPartnerConfirmed && !cancelReason.trim()) {
-      setError("Vui lòng nhập lý do vì đối tác đã xác nhận giao dịch.");
+      setDialogError("Vui lòng nhập lý do vì đối tác đã xác nhận giao dịch.");
       return;
     }
     setBusyId(cancelTxId);
     setError("");
+    setDialogError("");
     try {
       const res = await fetch(`/api/transactions/${cancelTxId}/cancel`, {
         method: "PATCH",
@@ -246,7 +227,7 @@ export function TransactionsWorkspace({
         error?: { message?: string };
       };
       if (!res.ok || !body.data) {
-        setError(body.error?.message ?? "Không thể hủy giao dịch.");
+        setDialogError(body.error?.message ?? "Không thể hủy giao dịch.");
         return;
       }
       setTransactions((prev) =>
@@ -254,8 +235,9 @@ export function TransactionsWorkspace({
       );
       setCancelTxId(null);
       setCancelReason("");
+      setDialogError("");
     } catch {
-      setError("Không thể kết nối máy chủ.");
+      setDialogError("Không thể kết nối máy chủ.");
     } finally {
       setBusyId(null);
     }
@@ -264,11 +246,12 @@ export function TransactionsWorkspace({
   async function handleDisputeTransaction() {
     if (!disputeTxId || busyId) return;
     if (!disputeReason.trim()) {
-      setError("Vui lòng nhập lý do báo tranh chấp.");
+      setDialogError("Vui lòng nhập lý do báo tranh chấp.");
       return;
     }
     setBusyId(disputeTxId);
     setError("");
+    setDialogError("");
     setNotice("");
     try {
       const res = await fetch(`/api/transactions/${disputeTxId}/dispute`, {
@@ -282,7 +265,7 @@ export function TransactionsWorkspace({
         error?: { message?: string };
       };
       if (!res.ok || !body.data) {
-        setError(body.error?.message ?? "Không thể báo tranh chấp.");
+        setDialogError(body.error?.message ?? "Không thể báo tranh chấp.");
         return;
       }
       setTransactions((prev) =>
@@ -290,9 +273,10 @@ export function TransactionsWorkspace({
       );
       setDisputeTxId(null);
       setDisputeReason("");
+      setDialogError("");
       setNotice("Đã báo tranh chấp. Giao dịch được đóng băng để Admin xử lý.");
     } catch {
-      setError("Không thể kết nối máy chủ.");
+      setDialogError("Không thể kết nối máy chủ.");
     } finally {
       setBusyId(null);
     }
@@ -332,15 +316,21 @@ export function TransactionsWorkspace({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e7dfd8] bg-white p-2 shadow-2xs">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e7dfd8] bg-white p-2 shadow-2xs dark:border-[#362b25] dark:bg-[#1e1815]">
+        <div
+          role="tablist"
+          aria-label="Phân loại đơn và giao dịch"
+          className="flex flex-wrap items-center gap-1.5"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === "transactions"}
             onClick={() => setTab("transactions")}
             className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
               tab === "transactions"
-                ? "bg-[#7c4a2d] text-white"
-                : "text-[#57493f] hover:bg-[#faf7f4]"
+                ? "bg-[#7c4a2d] text-white dark:bg-[#a4643f]"
+                : "text-[#57493f] hover:bg-[#faf7f4] dark:text-[#cbbdb2] dark:hover:bg-[#27201c]"
             }`}
           >
             <HandshakeIcon className="h-4 w-4 shrink-0" />
@@ -349,11 +339,13 @@ export function TransactionsWorkspace({
 
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === "incoming"}
             onClick={() => setTab("incoming")}
             className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
               tab === "incoming"
-                ? "bg-[#7c4a2d] text-white"
-                : "text-[#57493f] hover:bg-[#faf7f4]"
+                ? "bg-[#7c4a2d] text-white dark:bg-[#a4643f]"
+                : "text-[#57493f] hover:bg-[#faf7f4] dark:text-[#cbbdb2] dark:hover:bg-[#27201c]"
             }`}
           >
             <InboxTrayIcon className="h-4 w-4 shrink-0" />
@@ -367,7 +359,7 @@ export function TransactionsWorkspace({
       {error && (
         <div
           role="alert"
-          className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
+          className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-200"
         >
           {error}
         </div>
@@ -376,7 +368,7 @@ export function TransactionsWorkspace({
       {notice && (
         <div
           role="status"
-          className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
+          className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-200"
         >
           {notice}
         </div>
@@ -393,171 +385,43 @@ export function TransactionsWorkspace({
               actionHref="/listings/create"
             />
           ) : (
-            incoming.map((req) => {
-              const images = resolveListingImages(undefined, req.listing.imagesJson);
-              const isPending = req.status === PURCHASE_REQUEST_STATUS.PENDING;
-              const isBusy = busyId === req.id;
-
-              return (
-                <Card
-                  key={req.id}
-                  className="rounded-2xl border-[#e7dfd8] p-4 shadow-2xs"
-                >
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-                    <Link
-                      href={`/listings/${req.listingId}`}
-                      className="h-20 w-full shrink-0 overflow-hidden rounded-xl bg-[#f6f4f2] sm:w-28"
-                    >
-                      <img
-                        src={images[0]}
-                        alt={req.listing.title}
-                        className="h-full w-full object-cover"
-                      />
-                    </Link>
-
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <StatusBadge status={req.status} entity="purchaseRequest" />
-                        <span className="text-xs text-[#6b5e55]">
-                          Người mua:{" "}
-                          <Link
-                            href={`/users/${req.buyer.id}`}
-                            className="font-bold text-[#3e2723] hover:text-[#7c4a2d]"
-                          >
-                            {req.buyer.fullName}
-                          </Link>
-                          {req.buyer.phone ? ` · ${req.buyer.phone}` : ""}
-                        </span>
-                      </div>
-                      <h3 className="line-clamp-1 text-sm font-bold text-[#222222]">
-                        <Link
-                          href={`/listings/${req.listingId}`}
-                          className="hover:text-[#7c4a2d]"
-                        >
-                          {req.listing.title}
-                        </Link>
-                      </h3>
-                      <p className="text-xs text-[#57493f]">
-                        Giá đề nghị:{" "}
-                        <PriceText amount={req.offeredPrice} size="sm" /> · Niêm yết:{" "}
-                        <PriceText amount={req.listing.price} size="sm" />
-                      </p>
-                      {req.message && (
-                        <p className="rounded-lg bg-[#faf7f4] px-2.5 py-1 text-xs text-[#57493f]">
-                          Lời nhắn: &ldquo;{req.message}&rdquo;
-                        </p>
-                      )}
-                    </div>
-
-                    {isPending && (
-                      <div className="flex shrink-0 flex-wrap gap-2">
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          disabled={isBusy}
-                          onClick={() =>
-                            setPendingRequestAction({
-                              id: req.id,
-                              action: "accept",
-                              title: req.listing.title,
-                            })
-                          }
-                        >
-                          <span className="inline-flex items-center gap-1">
-                            <CheckIcon className="h-3.5 w-3.5 shrink-0" />
-                            Chấp nhận &amp; Khóa máy
-                          </span>
-                        </Button>
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          disabled={isBusy}
-                          onClick={() =>
-                            setPendingRequestAction({
-                              id: req.id,
-                              action: "reject",
-                              title: req.listing.title,
-                            })
-                          }
-                        >
-                          Từ chối
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </Card>
-              );
-            })
+            incoming.map((req) => (
+              <IncomingRequestCard
+                key={req.id}
+                request={req}
+                isBusy={busyId === req.id}
+                onAccept={(item) => {
+                  setDialogError("");
+                  setPendingRequestAction({
+                    id: item.id,
+                    action: "accept",
+                    title: item.listing.title,
+                  });
+                }}
+                onReject={(item) => {
+                  setDialogError("");
+                  setPendingRequestAction({
+                    id: item.id,
+                    action: "reject",
+                    title: item.listing.title,
+                  });
+                }}
+              />
+            ))
           )}
         </div>
       )}
 
       {tab === "transactions" && (
         <div key="tx-list" className="animate-elade-fade-up space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            {[
-              { id: "all" as const, label: "Tất cả giao dịch", icon: null },
-              {
-                id: "buyer" as const,
-                label: "Đơn tôi đi mua",
-                icon: <ShoppingBagIcon className="h-3.5 w-3.5 shrink-0" />,
-              },
-              {
-                id: "seller" as const,
-                label: "Đơn tôi bán",
-                icon: <BoxPackageIcon className="h-3.5 w-3.5 shrink-0" />,
-              },
-            ].map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTxFilter(item.id)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                  txFilter === item.id
-                    ? "bg-[#3e2723] text-white"
-                    : "bg-white text-[#57493f] ring-1 ring-[#e7dfd8] hover:bg-[#faf7f4]"
-                }`}
-              >
-                {item.icon}
-                <span>{item.label}</span>
-              </button>
-            ))}
-
-            <select
-              aria-label="Lọc theo loại giao dịch"
-              value={typeFilter}
-              onChange={(event) => {
-                const value = event.target.value;
-                setTypeFilter(
-                  value === "" || isTransactionType(value) ? value : "",
-                );
-              }}
-              className="rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-[#3e2723] ring-1 ring-[#e7dfd8]"
-            >
-              <option value="">Mọi loại giao dịch</option>
-              <option value={TRANSACTION_TYPE.PURCHASE}>Mua bán</option>
-              <option value={TRANSACTION_TYPE.EXCHANGE}>Trao đổi</option>
-            </select>
-
-            <select
-              aria-label="Lọc theo trạng thái giao dịch"
-              value={statusFilter}
-              onChange={(event) => {
-                const value = event.target.value;
-                setStatusFilter(
-                  value === "" || isTransactionStatus(value) ? value : "",
-                );
-              }}
-              className="rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-[#3e2723] ring-1 ring-[#e7dfd8]"
-            >
-              <option value="">Mọi trạng thái</option>
-              <option value={TRANSACTION_STATUS.IN_PROGRESS}>
-                Đang thực hiện
-              </option>
-              <option value={TRANSACTION_STATUS.COMPLETED}>Hoàn tất</option>
-              <option value={TRANSACTION_STATUS.CANCELLED}>Đã hủy</option>
-            </select>
-          </div>
+          <TransactionFilters
+            roleFilter={txFilter}
+            typeFilter={typeFilter}
+            statusFilter={statusFilter}
+            onRoleChange={setTxFilter}
+            onTypeChange={setTypeFilter}
+            onStatusChange={setStatusFilter}
+          />
 
           {filteredTx.length === 0 ? (
             <EmptyState
@@ -568,333 +432,41 @@ export function TransactionsWorkspace({
               actionHref="/listings"
             />
           ) : (
-            filteredTx.map((tx) => {
-              const amIBuyer = tx.buyerId === currentUserId;
-              const myConfirmed = amIBuyer ? tx.buyerConfirmed : tx.sellerConfirmed;
-              const otherConfirmed = amIBuyer
-                ? tx.sellerConfirmed
-                : tx.buyerConfirmed;
-              const inProgress = tx.status === TRANSACTION_STATUS.IN_PROGRESS;
-              const disputed = tx.status === TRANSACTION_STATUS.DISPUTED;
-              const completed = tx.status === TRANSACTION_STATUS.COMPLETED;
-              const isBusy = busyId === tx.id;
-              const cover = resolveListingImages(undefined, tx.listing.imagesJson)[0];
-              const myReview = tx.reviews?.find(
-                (r) => r.reviewerId === currentUserId,
-              );
-              const partnerName = amIBuyer
-                ? tx.seller.fullName
-                : tx.buyer.fullName;
-              const deadlineInfo = evaluateTransactionDeadline({
-                status: tx.status,
-                buyerConfirmed: tx.buyerConfirmed,
-                sellerConfirmed: tx.sellerConfirmed,
-                createdAt: tx.createdAt,
-                firstConfirmedAt: tx.firstConfirmedAt,
-              });
-              const recentlyReminded = Boolean(
-                tx.lastRemindedAt &&
-                  Date.now() - new Date(tx.lastRemindedAt).getTime() <
-                    TRANSACTION_TIMEOUT_MS.REMINDER_COOLDOWN,
-              );
-
-              return (
-                <Card
-                  key={tx.id}
-                  className="rounded-2xl border-[#e7dfd8] p-4 shadow-2xs sm:p-5"
-                >
-                  <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-                    <div className="flex gap-3.5">
-                      <Link
-                        href={`/listings/${tx.listingId}`}
-                        className="hidden h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-[#f6f4f2] sm:block"
-                      >
-                        <img
-                          src={cover}
-                          alt={tx.listing.title}
-                          className="h-full w-full object-cover"
-                        />
-                      </Link>
-
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          {disputed ? (
-                            <span className="rounded-full bg-rose-100 px-2.5 py-1 text-[11px] font-bold text-rose-800">
-                              Đang tranh chấp
-                            </span>
-                          ) : (
-                            <StatusBadge status={tx.status} entity="transaction" />
-                          )}
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                              amIBuyer
-                                ? "bg-[#f5ece4] text-[#7c4a2d]"
-                                : "bg-emerald-50 text-emerald-700"
-                            }`}
-                          >
-                            {amIBuyer ? "Vai trò: Người mua" : "Vai trò: Người bán"}
-                          </span>
-                          <span className="inline-flex items-center gap-1 rounded-md bg-[#faf7f4] px-2 py-0.5 text-[11px] font-semibold text-[#57493f]">
-                            {tx.type === TRANSACTION_TYPE.EXCHANGE ? (
-                              <>
-                                <ExchangeSwapIcon className="h-3 w-3 shrink-0" />
-                                Trao đổi
-                              </>
-                            ) : (
-                              <>
-                                <ShoppingBagIcon className="h-3 w-3 shrink-0" />
-                                Mua bán
-                              </>
-                            )}
-                          </span>
-                          <span className="text-[11px] text-[#8c7a6b]">
-                            {new Date(tx.createdAt).toLocaleDateString("vi-VN")}
-                          </span>
-                        </div>
-
-                        <h3 className="text-base font-extrabold text-[#222222]">
-                          <Link
-                            href={`/listings/${tx.listingId}`}
-                            className="hover:text-[#7c4a2d]"
-                          >
-                            {tx.listing.title}
-                          </Link>
-                        </h3>
-
-                        {tx.secondaryListing && (
-                          <p className="flex flex-wrap items-center gap-1 text-xs font-medium text-violet-700">
-                            <ExchangeSwapIcon className="h-3.5 w-3.5 shrink-0" />
-                            <span>Đổi kèm thiết bị:</span>{" "}
-                            <Link
-                              href={`/listings/${tx.secondaryListing.id}`}
-                              className="underline"
-                            >
-                              {tx.secondaryListing.title}
-                            </Link>
-                            {tx.exchangeOffer && tx.exchangeOffer.cashTopUp > 0 && (
-                              <>
-                                {" · Bù thêm "}
-                                <PriceText
-                                  amount={tx.exchangeOffer.cashTopUp}
-                                  size="sm"
-                                />
-                              </>
-                            )}
-                          </p>
-                        )}
-
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#6b5e55]">
-                          <span>
-                            Người bán:{" "}
-                            <Link
-                              href={`/users/${tx.seller.id}`}
-                              className="font-bold text-[#3e2723] hover:text-[#7c4a2d]"
-                            >
-                              {tx.seller.fullName}
-                            </Link>
-                            {tx.seller.phone ? ` (${tx.seller.phone})` : ""}
-                          </span>
-                          <span>
-                            Người mua:{" "}
-                            <Link
-                              href={`/users/${tx.buyer.id}`}
-                              className="font-bold text-[#3e2723] hover:text-[#7c4a2d]"
-                            >
-                              {tx.buyer.fullName}
-                            </Link>
-                            {tx.buyer.phone ? ` (${tx.buyer.phone})` : ""}
-                          </span>
-                          {tx.purchaseRequest && (
-                            <span>
-                              Giá thỏa thuận:{" "}
-                              <PriceText
-                                amount={tx.purchaseRequest.offeredPrice}
-                                size="sm"
-                              />
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-3 pt-0.5 text-[11px]">
-                          <span
-                            className={
-                              tx.buyerConfirmed
-                                ? "inline-flex items-center gap-1 font-semibold text-emerald-700"
-                                : "inline-flex items-center gap-1 text-[#8c7a6b]"
-                            }
-                          >
-                            {tx.buyerConfirmed ? (
-                              <>
-                                <CheckIcon className="h-3 w-3 shrink-0" />
-                                Người mua đã xác nhận
-                              </>
-                            ) : (
-                              "○ Chờ Người mua xác nhận"
-                            )}
-                          </span>
-                          <span
-                            className={
-                              tx.sellerConfirmed
-                                ? "inline-flex items-center gap-1 font-semibold text-emerald-700"
-                                : "inline-flex items-center gap-1 text-[#8c7a6b]"
-                            }
-                          >
-                            {tx.sellerConfirmed ? (
-                              <>
-                                <CheckIcon className="h-3 w-3 shrink-0" />
-                                Người bán đã xác nhận
-                              </>
-                            ) : (
-                              "○ Chờ Người bán xác nhận"
-                            )}
-                          </span>
-                        </div>
-
-                        {inProgress && deadlineInfo.action === "WAIT_BOTH" && (
-                          <p className="rounded-lg bg-amber-50/80 px-2.5 py-1 text-[11px] font-medium text-amber-800">
-                            Tự động hủy và mở lại tin nếu chưa bên nào xác nhận sau:{" "}
-                            <strong>
-                              còn {formatRemainingDuration(deadlineInfo.remainingMs)}
-                            </strong>
-                          </p>
-                        )}
-                        {inProgress && deadlineInfo.action === "WAIT_PARTNER" && (
-                          <p className="rounded-lg bg-sky-50/80 px-2.5 py-1 text-[11px] font-medium text-sky-800">
-                            Tự động hoàn tất nếu đối tác không phản hồi sau:{" "}
-                            <strong>
-                              còn {formatRemainingDuration(deadlineInfo.remainingMs)}
-                            </strong>
-                          </p>
-                        )}
-                        {disputed && (
-                          <div className="max-w-2xl rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900">
-                            <p className="font-bold">
-                              Đếm ngược đã tạm dừng trong khi Admin xử lý tranh chấp.
-                            </p>
-                            {tx.disputeReason && (
-                              <p className="mt-1">Lý do: {tx.disputeReason}</p>
-                            )}
-                          </div>
-                        )}
-                        {tx.resolutionType && (
-                          <div className="max-w-2xl rounded-lg bg-[#faf7f4] px-3 py-2 text-xs text-[#57493f]">
-                            <strong>
-                              Kết quả:{" "}
-                              {resolutionLabels[
-                                tx.resolutionType as TransactionResolutionType
-                              ] ?? tx.resolutionType}
-                            </strong>
-                            {tx.resolutionReason && (
-                              <p className="mt-1">
-                                Lý do: {tx.resolutionReason}
-                              </p>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
-                      {inProgress && (
-                        <>
-                          {!myConfirmed ? (
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              disabled={isBusy}
-                              onClick={() => setConfirmTxId(tx.id)}
-                            >
-                              {isBusy ? (
-                                "Đang xác nhận..."
-                              ) : (
-                                <span className="inline-flex items-center gap-1">
-                                  <CheckIcon className="h-3.5 w-3.5 shrink-0" />
-                                  {otherConfirmed
-                                    ? "Xác nhận & Hoàn tất"
-                                    : "Xác nhận phần của tôi"}
-                                </span>
-                              )}
-                            </Button>
-                          ) : (
-                            <>
-                              <span className="rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
-                                Bạn đã xác nhận · Chờ bên kia
-                              </span>
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                disabled={isBusy || recentlyReminded}
-                                onClick={() => void handleRemindPartner(tx.id)}
-                              >
-                                <span className="inline-flex items-center gap-1">
-                                  <BellIcon className="h-3.5 w-3.5 shrink-0" />
-                                  {recentlyReminded
-                                    ? "Đã nhắc gần đây"
-                                    : "Nhắc đối tác"}
-                                </span>
-                              </Button>
-                            </>
-                          )}
-
-                          <Button
-                            variant="danger"
-                            size="sm"
-                            disabled={isBusy}
-                            onClick={() => setCancelTxId(tx.id)}
-                          >
-                            Hủy giao dịch
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            disabled={isBusy}
-                            onClick={() => {
-                              setDisputeTxId(tx.id);
-                              setDisputeReason("");
-                            }}
-                          >
-                            Báo tranh chấp
-                          </Button>
-                        </>
-                      )}
-
-                      {completed &&
-                        (myReview ? (
-                          <span className="inline-flex items-center gap-1 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-700 ring-1 ring-amber-200">
-                            <StarIcon filled className="h-3.5 w-3.5 shrink-0 text-amber-500" />
-                            Đã đánh giá ({myReview.rating}/5)
-                          </span>
-                        ) : (
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            onClick={() =>
-                              setReviewTarget({
-                                transactionId: tx.id,
-                                partnerName,
-                                listingTitle: tx.listing.title,
-                              })
-                            }
-                          >
-                            <span className="inline-flex items-center gap-1.5">
-                              <StarIcon filled className="h-3.5 w-3.5 shrink-0" />
-                              Đánh giá đối tác
-                            </span>
-                          </Button>
-                        ))}
-                    </div>
-                  </div>
-                </Card>
-              );
-            })
+            filteredTx.map((tx) => (
+              <TransactionCard
+                key={tx.id}
+                transaction={tx}
+                currentUserId={currentUserId}
+                nowMs={nowMs}
+                isBusy={busyId === tx.id}
+                onConfirmClick={(id) => {
+                  setDialogError("");
+                  setConfirmTxId(id);
+                }}
+                onRemindClick={(id) => void handleRemindPartner(id)}
+                onCancelClick={(id) => {
+                  setDialogError("");
+                  setCancelReason("");
+                  setCancelTxId(id);
+                }}
+                onDisputeClick={(id) => {
+                  setDialogError("");
+                  setDisputeReason("");
+                  setDisputeTxId(id);
+                }}
+                onReviewClick={setReviewTarget}
+              />
+            ))
           )}
         </div>
       )}
 
-      {/* ConfirmDialog cho Chấp nhận / Từ chối yêu cầu mua */}
       <ConfirmDialog
         open={Boolean(pendingRequestAction)}
-        onClose={() => setPendingRequestAction(null)}
+        onClose={() => {
+          setPendingRequestAction(null);
+          setDialogError("");
+        }}
         onConfirm={() => void handleConfirmedRequestAction()}
         title={
           pendingRequestAction?.action === "accept"
@@ -915,11 +487,23 @@ export function TransactionsWorkspace({
           pendingRequestAction?.action === "accept" ? "primary" : "danger"
         }
         isLoading={Boolean(busyId)}
-      />
+      >
+        {dialogError ? (
+          <p
+            role="alert"
+            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-200"
+          >
+            {dialogError}
+          </p>
+        ) : undefined}
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={Boolean(confirmTxId)}
-        onClose={() => setConfirmTxId(null)}
+        onClose={() => {
+          setConfirmTxId(null);
+          setDialogError("");
+        }}
         onConfirm={() => void handleConfirmTransaction()}
         title="Xác nhận hoàn tất giao dịch?"
         description={
@@ -929,11 +513,24 @@ export function TransactionsWorkspace({
         }
         confirmLabel="Xác nhận giao dịch"
         isLoading={Boolean(busyId)}
-      />
+      >
+        {dialogError ? (
+          <p
+            role="alert"
+            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-200"
+          >
+            {dialogError}
+          </p>
+        ) : undefined}
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={Boolean(cancelTxId)}
-        onClose={() => setCancelTxId(null)}
+        onClose={() => {
+          setCancelTxId(null);
+          setCancelReason("");
+          setDialogError("");
+        }}
         onConfirm={() => void handleCancelTransaction()}
         title="Hủy giao dịch đang tiến hành?"
         description={
@@ -948,7 +545,7 @@ export function TransactionsWorkspace({
         isLoading={Boolean(busyId)}
       >
         <div className="space-y-3">
-          <p>
+          <p className="dark:text-[#cbbdb2]">
             {cancellationPartnerConfirmed
               ? "Đối tác đã xác nhận. Cần nêu rõ lý do trước khi hủy."
               : "Bạn có thể cung cấp lý do để đối tác nắm được việc hủy giao dịch."}
@@ -959,47 +556,39 @@ export function TransactionsWorkspace({
             maxLength={500}
             rows={3}
             aria-label="Lý do hủy giao dịch"
-            className="w-full rounded-xl border border-[#d8cec5] bg-white p-3 text-sm text-[#3e2723] outline-none focus:border-[#7c4a2d]"
+            className="w-full rounded-xl border border-[#d8cec5] bg-white p-3 text-sm text-[#3e2723] outline-none focus:border-[#7c4a2d] dark:border-[#4a3b33] dark:bg-[#14100e] dark:text-[#f5efe9] dark:focus:border-[#e3a77c]"
             placeholder="Nhập lý do hủy (tối đa 500 ký tự)"
           />
           {cancellationPartnerConfirmed && !cancelReason.trim() && (
-            <p className="text-rose-700">Lý do bắt buộc khi đối tác đã xác nhận.</p>
+            <p className="text-rose-700 dark:text-rose-300">
+              Lý do bắt buộc khi đối tác đã xác nhận.
+            </p>
           )}
-        </div>
-      </ConfirmDialog>
-
-      <ConfirmDialog
-        open={Boolean(disputeTxId)}
-        onClose={() => setDisputeTxId(null)}
-        onConfirm={() => void handleDisputeTransaction()}
-        title="Báo tranh chấp giao dịch?"
-        description="Giao dịch sẽ bị đóng băng, tạm dừng bộ đếm tự động và chuyển Admin xử lý."
-        confirmLabel="Gửi báo cáo"
-        confirmVariant="danger"
-        isLoading={Boolean(busyId)}
-      >
-        <div className="space-y-3">
-          <p>
-            Hãy nêu rõ vấn đề để Admin xem xét. Sau khi gửi, hai bên không thể
-            xác nhận, hủy hoặc nhắc đối tác cho đến khi có kết quả xử lý.
-          </p>
-          <textarea
-            value={disputeReason}
-            onChange={(event) => setDisputeReason(event.target.value)}
-            maxLength={500}
-            rows={4}
-            required
-            aria-label="Lý do báo tranh chấp"
-            className="w-full rounded-xl border border-[#d8cec5] bg-white p-3 text-sm text-[#3e2723] outline-none focus:border-[#7c4a2d]"
-            placeholder="Bắt buộc, tối đa 500 ký tự"
-          />
-          {disputingTransaction && (
-            <p className="text-[11px] text-[#6b5e55]">
-              Giao dịch: {disputingTransaction.listing.title}
+          {dialogError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-200"
+            >
+              {dialogError}
             </p>
           )}
         </div>
       </ConfirmDialog>
+
+      <DisputeModal
+        open={Boolean(disputeTxId)}
+        listingTitle={disputingTransaction?.listing.title}
+        reason={disputeReason}
+        errorMessage={dialogError}
+        isLoading={Boolean(busyId)}
+        onReasonChange={setDisputeReason}
+        onClose={() => {
+          setDisputeTxId(null);
+          setDisputeReason("");
+          setDialogError("");
+        }}
+        onConfirm={() => void handleDisputeTransaction()}
+      />
 
       {reviewTarget && (
         <ReviewModal

@@ -48,9 +48,10 @@ Mỗi thành viên xác nhận độc lập; giao dịch chỉ hoàn tất khi c
   2. `POST /api/transactions/[id]/remind` kiểm tra người gọi thuộc giao dịch, trạng thái `IN_PROGRESS`, đối tác chưa xác nhận và đã qua cooldown 12 giờ từ `lastRemindedAt`.
   3. Cập nhật `lastRemindedAt` và gửi notification tới đối tác trong cùng transaction. Cooldown được lưu trên Transaction, dùng chung cho hai thành viên.
 - **S-4: Tự hoàn tất 72 giờ**
-  1. Trước khi liệt kê giao dịch ở `/transactions` hoặc một số lượt đọc Admin, hệ thống chạy `reconcileExpiredTransactions()`.
-  2. Nếu đúng một bên xác nhận và `now >= firstConfirmedAt + 72 giờ`, Transaction được tự hoàn tất, hai cờ được đặt `true`, listing chuyển `SOLD`/`EXCHANGED` và `resolutionType=AUTO_COMPLETED`.
-  3. Đây là lazy reconciliation khi có lượt đọc phù hợp, không phải timer nền đảm bảo chạy chính xác đúng thời điểm.
+  1. Trước khi liệt kê giao dịch ở `/transactions` hoặc một số lượt đọc Admin, hệ thống chạy `reconcileExpiredTransactions(now, { userId, batchSize: 50 })`.
+  2. Ngoài ra, trước khi ghi trong `confirmTransaction` và `remindTransactionPartner`, hệ thống đối soát deadline ngay trong transaction DB (`reconcileTransactionRowInTx`). Nếu đã quá hạn 72 giờ (1/2) hoặc 7 ngày (0/2), hệ thống tự hoàn tất/tự hủy, commit rồi mới trả `409 CONFLICT` để chặn hồi sinh hoặc lật ngược giao dịch quá hạn.
+  3. Thao tác nhắc đối tác khóa nguyên tử `lastRemindedAt` bằng `updateMany` kèm điều kiện `OR: [{ lastRemindedAt: null }, { lastRemindedAt: { lt: cutoff } }]`.
+  4. `GET /api/transactions` hỗ trợ phân trang chuẩn `?page=1&limit=20` thông qua `getPagination`, trả `{ data: { items, page, limit, total } }`.
 
 ## 6. Luồng sự kiện thay thế / ngoại lệ
 

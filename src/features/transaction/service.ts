@@ -12,11 +12,13 @@ import {
   TRANSACTION_STATUS,
   TRANSACTION_TIMEOUT_MS,
   TRANSACTION_TYPE,
+  USER_STATUS,
   type ListingStatus,
   type PurchaseRequestStatus,
   type TransactionStatus,
   type TransactionType,
 } from "@/lib/constants";
+import { PURCHASE_REQUEST_TTL_MS } from "@/features/purchase/policy";
 import { recordAdminAudit } from "@/lib/audit-log";
 import {
   createNotification,
@@ -88,6 +90,7 @@ const TRANSACTION_SELECT = {
       price: true,
       status: true,
       imagesJson: true,
+      seller: { select: { status: true } },
     },
   },
   secondaryListing: {
@@ -97,6 +100,7 @@ const TRANSACTION_SELECT = {
       price: true,
       status: true,
       imagesJson: true,
+      seller: { select: { status: true } },
     },
   },
   buyer: {
@@ -125,12 +129,18 @@ export type TransactionDTO = Prisma.TransactionGetPayload<{
   select: typeof TRANSACTION_SELECT;
 }>;
 
+/** Kiểm tra yêu cầu mua đã vượt quá thời hạn 7 ngày chờ phản hồi hay chưa. */
+function isPurchaseRequestExpired(createdAt?: Date | null, nowMs: number = Date.now()): boolean {
+  if (!createdAt) return false;
+  return nowMs - createdAt.getTime() > PURCHASE_REQUEST_TTL_MS;
+}
+
 /** Người bán chấp nhận yêu cầu mua -> khóa tin & tạo Transaction IN_PROGRESS. */
 export async function acceptPurchaseRequest(
   sellerUserId: string,
   requestId: string,
 ) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const req = await tx.purchaseRequest.findUnique({
       where: { id: requestId },
       select: {
@@ -138,6 +148,8 @@ export async function acceptPurchaseRequest(
         listingId: true,
         buyerId: true,
         status: true,
+        createdAt: true,
+        buyer: { select: { status: true } },
         listing: {
           select: { id: true, sellerId: true, status: true, title: true },
         },
@@ -163,6 +175,20 @@ export async function acceptPurchaseRequest(
     if (!check.ok) {
       throw new TransactionServiceError(check.code, check.message, check.status);
     }
+    if (req.buyer?.status && req.buyer.status !== USER_STATUS.ACTIVE) {
+      throw new TransactionServiceError(
+        "FORBIDDEN",
+        "Người mua đã bị khóa tài khoản.",
+        403,
+      );
+    }
+    if (isPurchaseRequestExpired(req.createdAt)) {
+      await tx.purchaseRequest.updateMany({
+        where: { id: req.id, status: PURCHASE_REQUEST_STATUS.PENDING },
+        data: { status: PURCHASE_REQUEST_STATUS.CANCELLED },
+      });
+      return { expired: true as const };
+    }
     if (req.transaction) {
       throw new TransactionServiceError(
         "CONFLICT",
@@ -183,10 +209,17 @@ export async function acceptPurchaseRequest(
       );
     }
 
-    await tx.purchaseRequest.update({
-      where: { id: req.id },
+    const acceptedRequest = await tx.purchaseRequest.updateMany({
+      where: { id: req.id, status: PURCHASE_REQUEST_STATUS.PENDING },
       data: { status: PURCHASE_REQUEST_STATUS.ACCEPTED },
     });
+    if (acceptedRequest.count !== 1) {
+      throw new TransactionServiceError(
+        "CONFLICT",
+        "Yêu cầu mua vừa được cập nhật. Vui lòng tải lại.",
+        409,
+      );
+    }
 
     const competingRequests = await tx.purchaseRequest.findMany({
       where: {
@@ -218,6 +251,9 @@ export async function acceptPurchaseRequest(
       select: {
         id: true,
         proposerId: true,
+        receiverId: true,
+        targetListingId: true,
+        offeredListingId: true,
         targetListing: { select: { title: true } },
         offeredListing: { select: { title: true } },
       },
@@ -270,18 +306,36 @@ export async function acceptPurchaseRequest(
       tx,
     );
     await createNotifications(
-      competingExchangeOffers.map((offer) => ({
-        userId: offer.proposerId,
-        type: NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED,
-        title: "Đề nghị trao đổi bị từ chối tự động",
-        message: `Đề nghị đổi ${offer.offeredListing.title} lấy ${offer.targetListing.title} bị từ chối vì một thiết bị đã tham gia giao dịch mua khác.`,
-        link: "/exchanges",
-      })),
+      competingExchangeOffers
+        .map((offer) => {
+          // Thông báo đúng bên thứ 3 bị ảnh hưởng, tránh tự báo cho chính người bán vừa chấp nhận đơn mua
+          const recipientId =
+            offer.offeredListingId === req.listingId && offer.receiverId
+              ? offer.receiverId
+              : offer.proposerId;
+          return {
+            userId: recipientId,
+            type: NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED,
+            title: "Đề nghị trao đổi bị từ chối tự động",
+            message: `Đề nghị đổi ${offer.offeredListing.title} lấy ${offer.targetListing.title} bị từ chối vì một thiết bị đã tham gia giao dịch mua khác.`,
+            link: "/exchanges",
+          };
+        })
+        .filter((item) => item.userId !== sellerUserId),
       tx,
     );
 
-    return transaction;
+    return { expired: false as const, transaction };
   });
+
+  if (result.expired) {
+    throw new TransactionServiceError(
+      "CONFLICT",
+      "Yêu cầu mua đã quá hạn 7 ngày và đã tự động hủy.",
+      409,
+    );
+  }
+  return result.transaction;
 }
 
 /** Người bán từ chối yêu cầu mua đang PENDING. */
@@ -289,13 +343,14 @@ export async function rejectPurchaseRequest(
   sellerUserId: string,
   requestId: string,
 ) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const req = await tx.purchaseRequest.findUnique({
       where: { id: requestId },
       select: {
         id: true,
         buyerId: true,
         status: true,
+        createdAt: true,
         listing: { select: { sellerId: true } },
       },
     });
@@ -316,12 +371,29 @@ export async function rejectPurchaseRequest(
     if (!check.ok) {
       throw new TransactionServiceError(check.code, check.message, check.status);
     }
+    if (isPurchaseRequestExpired(req.createdAt)) {
+      await tx.purchaseRequest.updateMany({
+        where: { id: req.id, status: PURCHASE_REQUEST_STATUS.PENDING },
+        data: { status: PURCHASE_REQUEST_STATUS.CANCELLED },
+      });
+      return { expired: true as const };
+    }
 
-    const rejectedRequest = await tx.purchaseRequest.update({
-      where: { id: req.id },
+    const rejectedUpdate = await tx.purchaseRequest.updateMany({
+      where: { id: req.id, status: PURCHASE_REQUEST_STATUS.PENDING },
       data: { status: PURCHASE_REQUEST_STATUS.REJECTED },
-      select: { id: true, status: true },
     });
+    if (rejectedUpdate.count !== 1) {
+      throw new TransactionServiceError(
+        "CONFLICT",
+        "Yêu cầu mua vừa được cập nhật. Vui lòng tải lại.",
+        409,
+      );
+    }
+    const rejectedRequest = {
+      id: req.id,
+      status: PURCHASE_REQUEST_STATUS.REJECTED,
+    };
     await createNotification(
       {
         userId: req.buyerId,
@@ -332,8 +404,36 @@ export async function rejectPurchaseRequest(
       },
       tx,
     );
-    return rejectedRequest;
+    return { expired: false as const, rejectedRequest };
   });
+
+  if (result.expired) {
+    throw new TransactionServiceError(
+      "CONFLICT",
+      "Yêu cầu mua đã quá hạn 7 ngày và đã tự động hủy.",
+      409,
+    );
+  }
+  return result.rejectedRequest;
+}
+
+function buildUserTransactionWhere(
+  userId: string,
+  role: "all" | "buyer" | "seller" = "all",
+  type?: TransactionType,
+  status?: TransactionStatus,
+): Prisma.TransactionWhereInput {
+  const roleFilter: Prisma.TransactionWhereInput =
+    role === "buyer"
+      ? { buyerId: userId }
+      : role === "seller"
+        ? { sellerId: userId }
+        : { OR: [{ buyerId: userId }, { sellerId: userId }] };
+  return {
+    ...roleFilter,
+    ...(type ? { type } : {}),
+    ...(status ? { status } : {}),
+  };
 }
 
 /** Lịch sử & đơn giao dịch của user theo vai trò buyer, seller hoặc all. */
@@ -342,27 +442,54 @@ export async function listUserTransactions(
   role: "all" | "buyer" | "seller" = "all",
   type?: TransactionType,
   status?: TransactionStatus,
+  limit = 100,
 ) {
-  // Tự động đối soát các giao dịch quá hạn (0/2 sau 7 ngày -> hủy; 1/2 sau 72h -> hoàn tất)
-  await reconcileExpiredTransactions();
+  // Chỉ đối soát giao dịch quá hạn của user hiện tại theo batch để tránh quét toàn DB
+  await reconcileExpiredTransactions(new Date(), { userId, batchSize: 50 });
 
-  const roleFilter: Prisma.TransactionWhereInput =
-    role === "buyer"
-      ? { buyerId: userId }
-      : role === "seller"
-        ? { sellerId: userId }
-        : { OR: [{ buyerId: userId }, { sellerId: userId }] };
-  const where: Prisma.TransactionWhereInput = {
-    ...roleFilter,
-    ...(type ? { type } : {}),
-    ...(status ? { status } : {}),
-  };
+  const where = buildUserTransactionWhere(userId, role, type, status);
 
   return prisma.transaction.findMany({
     where,
     orderBy: { createdAt: "desc" },
+    take: Math.max(1, Math.min(limit, 100)),
     select: TRANSACTION_SELECT,
   });
+}
+
+/** Phân trang lịch sử & đơn giao dịch của user theo chuẩn API V2. */
+export async function listUserTransactionsPaginated(params: {
+  userId: string;
+  role?: "all" | "buyer" | "seller";
+  type?: TransactionType;
+  status?: TransactionStatus;
+  page: number;
+  limit: number;
+  skip: number;
+}) {
+  await reconcileExpiredTransactions(new Date(), {
+    userId: params.userId,
+    batchSize: 50,
+  });
+
+  const where = buildUserTransactionWhere(
+    params.userId,
+    params.role ?? "all",
+    params.type,
+    params.status,
+  );
+  const [items, total] = await Promise.all([
+    prisma.transaction.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip: params.skip,
+      take: params.limit,
+      select: TRANSACTION_SELECT,
+    }),
+    prisma.transaction.count({ where }),
+  ]);
+
+  return { items, page: params.page, limit: params.limit, total };
 }
 
 function assertParticipantAndInProgress(
@@ -386,9 +513,180 @@ function assertParticipantAndInProgress(
   }
 }
 
+/**
+ * Xác định trạng thái mở lại của tin khi giao dịch bị hủy:
+ * nếu chủ tin đang bị khóa (LOCKED), chuyển IN_TRANSACTION -> ACTIVE -> HIDDEN để tránh tin hiện lại công khai.
+ */
+function resolveReopenListingStatus(sellerStatus?: string | null): ListingStatus {
+  assertListingTransition(LISTING_STATUS.IN_TRANSACTION, LISTING_STATUS.ACTIVE);
+  if (sellerStatus === USER_STATUS.LOCKED) {
+    assertListingTransition(LISTING_STATUS.ACTIVE, LISTING_STATUS.HIDDEN);
+    return LISTING_STATUS.HIDDEN;
+  }
+  return LISTING_STATUS.ACTIVE;
+}
+
+type ReconcilableTransactionRow = {
+  id: string;
+  type: string;
+  listingId: string;
+  secondaryListingId: string | null;
+  buyerId: string;
+  sellerId: string;
+  buyerConfirmed: boolean;
+  sellerConfirmed: boolean;
+  firstConfirmedAt: Date | null;
+  status: string;
+  createdAt: Date;
+  listing: { title: string; status: string; seller?: { status?: string | null } | null };
+  secondaryListing?: {
+    title: string;
+    status: string;
+    seller?: { status?: string | null } | null;
+  } | null;
+};
+
+type ExpiredReconcileOutcome = "AUTO_CANCELLED" | "AUTO_COMPLETED" | null;
+
+/**
+ * Đánh giá và xử lý tự động ngay bên trong transaction DB nếu giao dịch đã quá hạn.
+ * Trả về hành động đã thực hiện để caller commit rồi ném 409 CONFLICT (tránh rollback).
+ */
+async function reconcileTransactionRowInTx(
+  tx: Prisma.TransactionClient,
+  row: ReconcilableTransactionRow,
+  now: Date = new Date(),
+): Promise<ExpiredReconcileOutcome> {
+  if (!row.createdAt) return null;
+  const decision = evaluateTransactionDeadline(row, now);
+
+  if (decision.action === "AUTO_CANCEL") {
+    const updated = await tx.transaction.updateMany({
+      where: {
+        id: row.id,
+        status: TRANSACTION_STATUS.IN_PROGRESS,
+        buyerConfirmed: false,
+        sellerConfirmed: false,
+      },
+      data: {
+        status: TRANSACTION_STATUS.CANCELLED,
+        resolutionType: TRANSACTION_RESOLUTION_TYPE.AUTO_CANCELLED,
+        resolutionReason:
+          "Tự động hủy sau 7 ngày vì không bên nào xác nhận giao dịch.",
+      },
+    });
+    if (updated.count !== 1) return null;
+
+    const reopenMainStatus = resolveReopenListingStatus(row.listing.seller?.status);
+    await tx.listing.updateMany({
+      where: { id: row.listingId, status: LISTING_STATUS.IN_TRANSACTION },
+      data: { status: reopenMainStatus },
+    });
+    if (row.type === TRANSACTION_TYPE.EXCHANGE && row.secondaryListingId) {
+      const reopenSecondaryStatus = resolveReopenListingStatus(
+        row.secondaryListing?.seller?.status,
+      );
+      await tx.listing.updateMany({
+        where: {
+          id: row.secondaryListingId,
+          status: LISTING_STATUS.IN_TRANSACTION,
+        },
+        data: { status: reopenSecondaryStatus },
+      });
+    }
+
+    await createNotifications(
+      [row.buyerId, row.sellerId].map((userId) => ({
+        userId,
+        type: NOTIFICATION_TYPE.TRANSACTION_CANCELLED,
+        title: "Giao dịch tự động hủy do quá hạn",
+        message: `Giao dịch "${row.listing.title}" đã tự động hủy sau 7 ngày chưa có bên nào xác nhận. Thiết bị đã được mở khóa.`,
+        link: "/transactions",
+      })),
+      tx,
+    );
+    return "AUTO_CANCELLED";
+  }
+
+  if (decision.action === "AUTO_COMPLETE") {
+    const nextListingStatus = getListingStatusOnComplete(
+      row.type as TransactionType,
+    );
+    const updated = await tx.transaction.updateMany({
+      where: {
+        id: row.id,
+        status: TRANSACTION_STATUS.IN_PROGRESS,
+        OR: [
+          { buyerConfirmed: true, sellerConfirmed: false },
+          { buyerConfirmed: false, sellerConfirmed: true },
+        ],
+      },
+      data: {
+        buyerConfirmed: true,
+        sellerConfirmed: true,
+        status: TRANSACTION_STATUS.COMPLETED,
+        completedAt: now,
+        resolutionType: TRANSACTION_RESOLUTION_TYPE.AUTO_COMPLETED,
+        resolutionReason:
+          "Tự động hoàn tất sau 72 giờ vì đối tác không phản hồi xác nhận.",
+      },
+    });
+    if (updated.count !== 1) return null;
+
+    await tx.listing.updateMany({
+      where: { id: row.listingId, status: LISTING_STATUS.IN_TRANSACTION },
+      data: { status: nextListingStatus },
+    });
+    if (row.type === TRANSACTION_TYPE.EXCHANGE && row.secondaryListingId) {
+      await tx.listing.updateMany({
+        where: {
+          id: row.secondaryListingId,
+          status: LISTING_STATUS.IN_TRANSACTION,
+        },
+        data: { status: nextListingStatus },
+      });
+    }
+
+    await createNotifications(
+      [row.buyerId, row.sellerId].map((userId) => ({
+        userId,
+        type: NOTIFICATION_TYPE.TRANSACTION_COMPLETED,
+        title: "Giao dịch đã tự động hoàn tất",
+        message: `Giao dịch "${row.listing.title}" đã tự động hoàn tất sau 72 giờ chờ đối tác xác nhận. Bạn có thể đánh giá đối tác ngay.`,
+        link: "/transactions",
+      })),
+      tx,
+    );
+    return "AUTO_COMPLETED";
+  }
+
+  return null;
+}
+
+function throwExpiredTransactionError(outcome: Exclude<ExpiredReconcileOutcome, null>): never {
+  throw new TransactionServiceError(
+    "CONFLICT",
+    outcome === "AUTO_CANCELLED"
+      ? "Giao dịch đã quá hạn 7 ngày không có bên nào xác nhận nên đã tự động hủy."
+      : "Giao dịch đã quá hạn 72 giờ chờ đối tác nên đã tự động hoàn tất.",
+    409,
+  );
+}
+
 /** Một bên xác nhận hoàn tất giao dịch; đủ 2 bên -> COMPLETED + SOLD/EXCHANGED. */
 export async function confirmTransaction(actorId: string, transactionId: string) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
+    const precheck = await tx.transaction.findUnique({
+      where: { id: transactionId },
+      select: TRANSACTION_SELECT,
+    });
+    if (precheck) {
+      const expired = await reconcileTransactionRowInTx(tx, precheck, new Date());
+      if (expired) {
+        return { expired };
+      }
+    }
+
     const buyerConfirmation = await tx.transaction.updateMany({
       where: {
         id: transactionId,
@@ -433,7 +731,7 @@ export async function confirmTransaction(actorId: string, transactionId: string)
           sellerConfirmed: current.sellerConfirmed,
         })
       ) {
-        return current;
+        return { expired: null, transaction: current };
       }
 
       throw new TransactionServiceError(
@@ -489,8 +787,11 @@ export async function confirmTransaction(actorId: string, transactionId: string)
         tx,
       );
       return {
-        ...row,
-        firstConfirmedAt,
+        expired: null,
+        transaction: {
+          ...row,
+          firstConfirmedAt,
+        },
       };
     }
 
@@ -599,17 +900,22 @@ export async function confirmTransaction(actorId: string, transactionId: string)
       })),
       tx,
     );
-    return completed;
+    return { expired: null, transaction: completed };
   });
+
+  if (result.expired) {
+    throwExpiredTransactionError(result.expired);
+  }
+  return result.transaction;
 }
 
-/** Hủy giao dịch IN_PROGRESS và mở lại thiết bị về ACTIVE. */
+/** Hủy giao dịch IN_PROGRESS và mở lại thiết bị về ACTIVE (hoặc HIDDEN nếu chủ tin bị khóa). */
 export async function cancelTransaction(
   actorId: string,
   transactionId: string,
   reason?: string | null,
 ) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const current = await tx.transaction.findUnique({
       where: { id: transactionId },
       select: TRANSACTION_SELECT,
@@ -622,6 +928,10 @@ export async function cancelTransaction(
       );
     }
     assertParticipantAndInProgress(actorId, current);
+    const expired = await reconcileTransactionRowInTx(tx, current, new Date());
+    if (expired) {
+      return { expired };
+    }
     const isBuyer = actorId === current.buyerId;
     const otherConfirmed = isBuyer
       ? current.sellerConfirmed
@@ -696,16 +1006,15 @@ export async function cancelTransaction(
     }
 
     if (current.listing.status === LISTING_STATUS.IN_TRANSACTION) {
-      assertListingTransition(
-        current.listing.status as ListingStatus,
-        LISTING_STATUS.ACTIVE,
+      const nextMainStatus = resolveReopenListingStatus(
+        current.listing.seller?.status,
       );
       const listingUpdate = await tx.listing.updateMany({
         where: {
           id: current.listingId,
           status: LISTING_STATUS.IN_TRANSACTION,
         },
-        data: { status: LISTING_STATUS.ACTIVE },
+        data: { status: nextMainStatus },
       });
       if (listingUpdate.count !== 1) {
         throw new TransactionServiceError(
@@ -721,16 +1030,15 @@ export async function cancelTransaction(
       current.secondaryListingId &&
       current.secondaryListing?.status === LISTING_STATUS.IN_TRANSACTION
     ) {
-      assertListingTransition(
-        current.secondaryListing.status as ListingStatus,
-        LISTING_STATUS.ACTIVE,
+      const nextSecondaryStatus = resolveReopenListingStatus(
+        current.secondaryListing.seller?.status,
       );
       const secondaryListingUpdate = await tx.listing.updateMany({
         where: {
           id: current.secondaryListingId,
           status: LISTING_STATUS.IN_TRANSACTION,
         },
-        data: { status: LISTING_STATUS.ACTIVE },
+        data: { status: nextSecondaryStatus },
       });
       if (secondaryListingUpdate.count !== 1) {
         throw new TransactionServiceError(
@@ -765,8 +1073,13 @@ export async function cancelTransaction(
       },
       tx,
     );
-    return cancelled;
+    return { expired: null, transaction: cancelled };
   });
+
+  if (result.expired) {
+    throwExpiredTransactionError(result.expired);
+  }
+  return result.transaction;
 }
 
 /** Thành viên báo tranh chấp để đóng băng mọi thao tác và bộ đếm tự động. */
@@ -775,7 +1088,7 @@ export async function disputeTransaction(
   transactionId: string,
   reason: string,
 ) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const row = await tx.transaction.findUnique({
       where: { id: transactionId },
       select: TRANSACTION_SELECT,
@@ -788,6 +1101,10 @@ export async function disputeTransaction(
       );
     }
     assertParticipantAndInProgress(actorId, row);
+    const expired = await reconcileTransactionRowInTx(tx, row, new Date());
+    if (expired) {
+      return { expired };
+    }
 
     const reasonCheck = checkDisputeReason(reason);
     if (!reasonCheck.ok) {
@@ -856,24 +1173,47 @@ export async function disputeTransaction(
       },
       tx,
     );
-    return updated;
+    return { expired: null, transaction: updated };
   });
+
+  if (result.expired) {
+    throwExpiredTransactionError(result.expired);
+  }
+  return result.transaction;
+}
+
+export interface ReconcileOptions {
+  /** Giới hạn phạm vi đối soát theo thành viên hiện tại để giảm tải truy vấn. */
+  userId?: string;
+  /** Giới hạn số giao dịch xử lý mỗi lượt (mặc định 50, tối đa 200). */
+  batchSize?: number;
 }
 
 /**
  * Tự động xử lý các giao dịch IN_PROGRESS bị quá hạn xác nhận (Lazy Reconciliation):
- * - 0/2 bên xác nhận quá 7 ngày -> tự hủy (CANCELLED) & mở khóa tin về ACTIVE.
+ * - 0/2 bên xác nhận quá 7 ngày -> tự hủy (CANCELLED) & mở khóa tin về ACTIVE (hoặc HIDDEN nếu chủ bị khóa).
  * - 1/2 bên đã xác nhận quá 72 giờ mà bên kia không phản hồi -> tự hoàn tất (COMPLETED) & chốt SOLD/EXCHANGED.
  */
-export async function reconcileExpiredTransactions(now: Date = new Date()) {
+export async function reconcileExpiredTransactions(
+  now: Date = new Date(),
+  options: ReconcileOptions = {},
+) {
   const threshold72h = new Date(
     now.getTime() - TRANSACTION_TIMEOUT_MS.SINGLE_CONFIRMED_AUTO_COMPLETE,
   );
+  const take = Math.max(1, Math.min(options.batchSize ?? 50, 200));
   const candidates = await prisma.transaction.findMany({
     where: {
       status: TRANSACTION_STATUS.IN_PROGRESS,
       createdAt: { lte: threshold72h },
+      ...(options.userId
+        ? {
+            OR: [{ buyerId: options.userId }, { sellerId: options.userId }],
+          }
+        : {}),
     },
+    orderBy: { createdAt: "asc" },
+    take,
     select: {
       id: true,
       type: true,
@@ -886,8 +1226,12 @@ export async function reconcileExpiredTransactions(now: Date = new Date()) {
       firstConfirmedAt: true,
       status: true,
       createdAt: true,
-      listing: { select: { title: true, status: true } },
-      secondaryListing: { select: { title: true, status: true } },
+      listing: {
+        select: { title: true, status: true, seller: { select: { status: true } } },
+      },
+      secondaryListing: {
+        select: { title: true, status: true, seller: { select: { status: true } } },
+      },
     },
   });
 
@@ -896,104 +1240,12 @@ export async function reconcileExpiredTransactions(now: Date = new Date()) {
 
   for (const row of candidates) {
     const decision = evaluateTransactionDeadline(row, now);
-    if (decision.action === "AUTO_CANCEL") {
-      const done = await prisma.$transaction(async (tx) => {
-        const updated = await tx.transaction.updateMany({
-          where: {
-            id: row.id,
-            status: TRANSACTION_STATUS.IN_PROGRESS,
-            buyerConfirmed: false,
-            sellerConfirmed: false,
-          },
-          data: {
-            status: TRANSACTION_STATUS.CANCELLED,
-            resolutionType: TRANSACTION_RESOLUTION_TYPE.AUTO_CANCELLED,
-            resolutionReason:
-              "Tự động hủy sau 7 ngày vì không bên nào xác nhận giao dịch.",
-          },
-        });
-        if (updated.count !== 1) return false;
-
-        await tx.listing.updateMany({
-          where: { id: row.listingId, status: LISTING_STATUS.IN_TRANSACTION },
-          data: { status: LISTING_STATUS.ACTIVE },
-        });
-        if (row.type === TRANSACTION_TYPE.EXCHANGE && row.secondaryListingId) {
-          await tx.listing.updateMany({
-            where: {
-              id: row.secondaryListingId,
-              status: LISTING_STATUS.IN_TRANSACTION,
-            },
-            data: { status: LISTING_STATUS.ACTIVE },
-          });
-        }
-
-        await createNotifications(
-          [row.buyerId, row.sellerId].map((userId) => ({
-            userId,
-            type: NOTIFICATION_TYPE.TRANSACTION_CANCELLED,
-            title: "Giao dịch tự động hủy do quá hạn",
-            message: `Giao dịch "${row.listing.title}" đã tự động hủy sau 7 ngày chưa có bên nào xác nhận. Thiết bị đã được mở bán trở lại.`,
-            link: "/transactions",
-          })),
-          tx,
-        );
-        return true;
-      });
-      if (done) autoCancelledCount += 1;
-    } else if (decision.action === "AUTO_COMPLETE") {
-      const nextListingStatus = getListingStatusOnComplete(
-        row.type as TransactionType,
+    if (decision.action === "AUTO_CANCEL" || decision.action === "AUTO_COMPLETE") {
+      const outcome = await prisma.$transaction((tx) =>
+        reconcileTransactionRowInTx(tx, row, now),
       );
-      const done = await prisma.$transaction(async (tx) => {
-        const updated = await tx.transaction.updateMany({
-          where: {
-            id: row.id,
-            status: TRANSACTION_STATUS.IN_PROGRESS,
-            OR: [
-              { buyerConfirmed: true, sellerConfirmed: false },
-              { buyerConfirmed: false, sellerConfirmed: true },
-            ],
-          },
-          data: {
-            buyerConfirmed: true,
-            sellerConfirmed: true,
-            status: TRANSACTION_STATUS.COMPLETED,
-            completedAt: now,
-            resolutionType: TRANSACTION_RESOLUTION_TYPE.AUTO_COMPLETED,
-            resolutionReason:
-              "Tự động hoàn tất sau 72 giờ vì đối tác không phản hồi xác nhận.",
-          },
-        });
-        if (updated.count !== 1) return false;
-
-        await tx.listing.updateMany({
-          where: { id: row.listingId, status: LISTING_STATUS.IN_TRANSACTION },
-          data: { status: nextListingStatus },
-        });
-        if (row.type === TRANSACTION_TYPE.EXCHANGE && row.secondaryListingId) {
-          await tx.listing.updateMany({
-            where: {
-              id: row.secondaryListingId,
-              status: LISTING_STATUS.IN_TRANSACTION,
-            },
-            data: { status: nextListingStatus },
-          });
-        }
-
-        await createNotifications(
-          [row.buyerId, row.sellerId].map((userId) => ({
-            userId,
-            type: NOTIFICATION_TYPE.TRANSACTION_COMPLETED,
-            title: "Giao dịch đã tự động hoàn tất",
-            message: `Giao dịch "${row.listing.title}" đã tự động hoàn tất sau 72 giờ chờ đối tác xác nhận. Bạn có thể đánh giá đối tác ngay.`,
-            link: "/transactions",
-          })),
-          tx,
-        );
-        return true;
-      });
-      if (done) autoCompletedCount += 1;
+      if (outcome === "AUTO_CANCELLED") autoCancelledCount += 1;
+      if (outcome === "AUTO_COMPLETED") autoCompletedCount += 1;
     }
   }
 
@@ -1005,7 +1257,7 @@ export async function remindTransactionPartner(
   actorId: string,
   transactionId: string,
 ) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const current = await tx.transaction.findUnique({
       where: { id: transactionId },
       select: TRANSACTION_SELECT,
@@ -1018,6 +1270,10 @@ export async function remindTransactionPartner(
       );
     }
     assertParticipantAndInProgress(actorId, current);
+    const expired = await reconcileTransactionRowInTx(tx, current, new Date());
+    if (expired) {
+      return { expired };
+    }
 
     const isBuyer = actorId === current.buyerId;
     const partnerConfirmed = isBuyer
@@ -1044,11 +1300,39 @@ export async function remindTransactionPartner(
       );
     }
 
-    const updated = await tx.transaction.update({
-      where: { id: current.id },
+    const reminderCutoff = new Date(
+      now.getTime() - TRANSACTION_TIMEOUT_MS.REMINDER_COOLDOWN,
+    );
+    const reminderUpdate = await tx.transaction.updateMany({
+      where: {
+        id: current.id,
+        status: TRANSACTION_STATUS.IN_PROGRESS,
+        OR: [
+          { lastRemindedAt: null },
+          { lastRemindedAt: { lt: reminderCutoff } },
+        ],
+      },
       data: { lastRemindedAt: now },
+    });
+    if (reminderUpdate.count !== 1) {
+      throw new TransactionServiceError(
+        "CONFLICT",
+        "Bạn vừa gửi lời nhắc gần đây. Vui lòng đợi đối tác phản hồi.",
+        409,
+      );
+    }
+
+    const updated = await tx.transaction.findUnique({
+      where: { id: current.id },
       select: TRANSACTION_SELECT,
     });
+    if (!updated) {
+      throw new TransactionServiceError(
+        "NOT_FOUND",
+        "Không tìm thấy giao dịch.",
+        404,
+      );
+    }
 
     const partnerId = isBuyer ? current.sellerId : current.buyerId;
     const actorName = isBuyer
@@ -1066,8 +1350,13 @@ export async function remindTransactionPartner(
       tx,
     );
 
-    return updated;
+    return { expired: null, transaction: updated };
   });
+
+  if (result.expired) {
+    throwExpiredTransactionError(result.expired);
+  }
+  return result.transaction;
 }
 
 /** Quản trị viên hủy giao dịch treo/tranh chấp -> CANCELLED, mở lại tin về ACTIVE và ghi nhật ký. */
@@ -1132,6 +1421,31 @@ export async function cancelTransactionByAdmin(
       );
     }
 
+    if (row.listing.status === LISTING_STATUS.IN_TRANSACTION) {
+      const nextMainStatus = resolveReopenListingStatus(row.listing.seller?.status);
+      await tx.listing.updateMany({
+        where: { id: row.listingId, status: LISTING_STATUS.IN_TRANSACTION },
+        data: { status: nextMainStatus },
+      });
+    }
+
+    if (
+      row.type === TRANSACTION_TYPE.EXCHANGE &&
+      row.secondaryListingId &&
+      row.secondaryListing?.status === LISTING_STATUS.IN_TRANSACTION
+    ) {
+      const nextSecondaryStatus = resolveReopenListingStatus(
+        row.secondaryListing.seller?.status,
+      );
+      await tx.listing.updateMany({
+        where: {
+          id: row.secondaryListingId,
+          status: LISTING_STATUS.IN_TRANSACTION,
+        },
+        data: { status: nextSecondaryStatus },
+      });
+    }
+
     const cancelled = await tx.transaction.findUnique({
       where: { id: row.id },
       select: TRANSACTION_SELECT,
@@ -1142,35 +1456,6 @@ export async function cancelTransactionByAdmin(
         "Không tìm thấy giao dịch.",
         404,
       );
-    }
-
-    if (row.listing.status === LISTING_STATUS.IN_TRANSACTION) {
-      assertListingTransition(
-        row.listing.status as ListingStatus,
-        LISTING_STATUS.ACTIVE,
-      );
-      await tx.listing.updateMany({
-        where: { id: row.listingId, status: LISTING_STATUS.IN_TRANSACTION },
-        data: { status: LISTING_STATUS.ACTIVE },
-      });
-    }
-
-    if (
-      row.type === TRANSACTION_TYPE.EXCHANGE &&
-      row.secondaryListingId &&
-      row.secondaryListing?.status === LISTING_STATUS.IN_TRANSACTION
-    ) {
-      assertListingTransition(
-        row.secondaryListing.status as ListingStatus,
-        LISTING_STATUS.ACTIVE,
-      );
-      await tx.listing.updateMany({
-        where: {
-          id: row.secondaryListingId,
-          status: LISTING_STATUS.IN_TRANSACTION,
-        },
-        data: { status: LISTING_STATUS.ACTIVE },
-      });
     }
 
     await recordAdminAudit(

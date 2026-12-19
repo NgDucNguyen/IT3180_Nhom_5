@@ -29,3 +29,12 @@
 | **TC-19.2.4-1** | `AC-19.2.4` | Boundary | Một bên xác nhận; `now = firstConfirmedAt + 72 giờ - 1 ms` | Gọi `evaluateTransactionDeadline(now)` | Kỳ vọng `WAIT_PARTNER`, chưa đổi status/listing; biên ngay trước hạn chưa được test trực tiếp. | `Vitest` boundary | Chưa chạy |
 | **TC-19.2.5-1** | `AC-19.2.5` | Boundary | Một bên xác nhận; thời gian vượt `firstConfirmedAt + 72 giờ` | Chạy rule và `reconcileExpiredTransactions(now)` | Rule trả `AUTO_COMPLETE`; service đặt hai cờ true, `COMPLETED/AUTO_COMPLETED`, chốt listing `SOLD` hoặc `EXCHANGED`, gửi notification hai bên. | `Vitest` rules/service | Pass |
 | **TC-19.2.5-2** | `AC-19.2.5` | Boundary | Một bên xác nhận; `now = firstConfirmedAt + 72 giờ` chính xác | Chạy reconciliation | Kỳ vọng auto-complete tại ngưỡng `>= 72 giờ`; exact boundary chưa được test trực tiếp. | `Vitest` boundary | Chưa chạy |
+
+## 3. Kiểm thử bổ sung Elade V2 (`tests/transaction-routes.test.ts` trên `prisma/test.db`)
+
+| Mã TC | Mã AC | Loại | Kịch bản kiểm thử | Kết quả mong đợi | Kết quả |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **TC-19-V2-01** | `AC-19.2.1` | Security | Gọi `POST .../remind` thiếu phiên, sai `Origin` (CSRF) hoặc ID không tồn tại | Trả đúng `401`, `403`, `404`. | Pass |
+| **TC-19-V2-02** | `AC-19.2.2` | Concurrency | Hai request `POST .../remind` gọi song song trên cùng giao dịch | Khóa nguyên tử `lastRemindedAt`: đúng 1 trả `200`, 1 trả `409`. | Pass |
+| **TC-19-V2-03** | `AC-19.2.5` | Boundary | Gọi `remind` trên giao dịch 0/2 quá 7 ngày | Trả `409` và tự động hủy (`AUTO_CANCELLED`). | Pass |
+| **TC-19-V2-04** | `AC-19.1.5` | API | `GET /api/transactions?page=1&limit=2` và tham số biên `?page=0.5`, `?page=1e20` | Trả `{ items, page, limit, total }` chuẩn; biên không gây `500` (`1e20` trả `400`). | Pass |
