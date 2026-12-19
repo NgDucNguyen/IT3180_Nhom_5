@@ -8,6 +8,7 @@ import * as notificationHelpers from "@/lib/notifications";
 import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
 import { POST as createOffer, GET as listOffers } from "@/app/api/exchange-offers/route";
 import { runExchangeWrite } from "@/features/exchange/write-queue";
+import { PATCH as editOffer } from "@/app/api/exchange-offers/[id]/route";
 import { POST as acceptOffer } from "@/app/api/exchange-offers/[id]/accept/route";
 import { POST as rejectOffer } from "@/app/api/exchange-offers/[id]/reject/route";
 import { POST as cancelOffer } from "@/app/api/exchange-offers/[id]/cancel/route";
@@ -1060,6 +1061,82 @@ describe.sequential("F07 — API trao đổi với database local", () => {
     expect(rejected[0].userId).toBe(outsider);
   });
 
+  function patchRequest(userId: string | undefined, body: unknown, raw?: string, origin = "http://localhost") {
+    return new NextRequest("http://localhost/api/exchange-offers/edit", {
+      method: "PATCH", headers: { "Content-Type": "application/json", origin,
+        ...(userId ? { cookie: `${AUTH_COOKIE_NAME}=${createSessionToken(userId)}` } : {}) },
+      body: raw ?? JSON.stringify(body),
+    });
+  }
+
+  it("V2-04: sửa tiền bù/lời nhắn, báo người nhận và giữ nguyên hạn, thiết bị", async () => {
+    const { id, x, y } = await pair();
+    const original = await prisma.exchangeOffer.findUniqueOrThrow({ where: { id } });
+    const before = await notifications();
+    const response = await editOffer(patchRequest(proposer, { cashTopUp: 250_000, message: "  Hẹn gặp chiều nay  " }), context(id));
+    expect(response.status).toBe(200);
+    const data = (await response.json()).data;
+    expect(data).toMatchObject({ id, cashTopUp: 250_000, message: "Hẹn gặp chiều nay", status: EXCHANGE_OFFER_STATUS.PENDING });
+    expect(new Date(data.createdAt).getTime()).toBe(original.createdAt.getTime());
+    expect(await listingStatus(x)).toBe(LISTING_STATUS.ACTIVE);
+    expect(await listingStatus(y)).toBe(LISTING_STATUS.ACTIVE);
+    const fresh = await notifications(before.map((item) => item.id));
+    expect(fresh).toHaveLength(1);expect(fresh[0].userId).toBe(owner);
+    expect(fresh[0].title).toContain("chỉnh sửa");
+    const afterEdit = await notifications();
+    expect((await editOffer(patchRequest(proposer, { cashTopUp: 250_000 }), context(id))).status).toBe(200);
+    expect(await notifications()).toEqual(afterEdit);
+
+  });
+
+  it("V2-04: chặn sửa sai người, thiếu phiên, khác nguồn và đề nghị đã kết thúc", async () => {
+    const { id } = await pair();
+    expect((await editOffer(patchRequest(undefined, { cashTopUp: 1 }), context(id))).status).toBe(401);
+    expect((await editOffer(patchRequest(owner, { cashTopUp: 1 }), context(id))).status).toBe(403);
+    expect((await editOffer(patchRequest(proposer, { cashTopUp: 1 }, undefined, "https://outside.example"), context(id))).status).toBe(403);
+    expect((await cancelOffer(request(proposer, {}), context(id))).status).toBe(200);
+    const before = await notifications();
+    expect((await editOffer(patchRequest(proposer, { cashTopUp: 1 }), context(id))).status).toBe(409);
+    expect(await notifications()).toEqual(before);
+  });
+
+  it.each([{ cashTopUp: -1 }, { cashTopUp: 1.5 }, { cashTopUp: 2_147_483_648 },
+    { cashTopUp: "1" }, { cashTopUp: null }, { message: 123 }, { message: "x".repeat(501) }, {}, { offeredListingId: "fake" }])(
+    "V2-04: chỉnh sửa từ chối dữ liệu sai %j", async (input) => {
+      const { id } = await pair();const before = await notifications();
+      expect((await editOffer(patchRequest(proposer, input), context(id))).status).toBe(400);
+      expect(await notifications()).toEqual(before);
+    });
+
+  it("V2-04: JSON hỏng bị từ chối và lỗi thông báo hoàn tác chỉnh sửa", async () => {
+    const { id } = await pair();
+    expect((await editOffer(patchRequest(proposer, {}, "{"), context(id))).status).toBe(400);
+    const before = await notifications();
+    const spy = vi.spyOn(notificationHelpers, "createNotification").mockRejectedValueOnce(new Error("V2 rollback test"));
+    try {
+      expect((await editOffer(patchRequest(proposer, { cashTopUp: 987_000 }), context(id))).status).toBe(500);
+      expect((await prisma.exchangeOffer.findUniqueOrThrow({ where: { id } })).cashTopUp).toBe(100_000);
+      expect(await notifications()).toEqual(before);
+    } finally { spy.mockRestore(); }
+  });
+
+  it("V2-04: chỉnh sửa hết hạn bị chặn và không kéo dài hạn 7 ngày", async () => {
+    const { id } = await pair();
+    await prisma.exchangeOffer.update({ where: { id }, data: { createdAt: new Date(Date.now() - EXCHANGE_PENDING_TTL_MS - 1000) } });
+    expect((await editOffer(patchRequest(proposer, { cashTopUp: 1 }), context(id))).status).toBe(409);
+    expect(await offerStatus(id)).toBe(EXCHANGE_OFFER_STATUS.CANCELLED);
+  });
+
+  it("V2-04: sửa và chấp nhận cùng lúc không sửa được đề nghị đã chấp nhận", async () => {
+    const { id } = await pair();
+    const [accepted, edited] = await Promise.all([
+      acceptOffer(request(owner, {}), context(id)), editOffer(patchRequest(proposer, { cashTopUp: 200_000 }), context(id)),
+    ]);
+    expect(accepted.status).toBe(200);expect([200, 409]).toContain(edited.status);
+    expect(await offerStatus(id)).toBe(EXCHANGE_OFFER_STATUS.ACCEPTED);
+    expect(await prisma.transaction.count({ where: { exchangeOfferId: id } })).toBe(1);
+    expect((await editOffer(patchRequest(proposer, { cashTopUp: 300_000 }), context(id))).status).toBe(409);
+  });
 
 });
 

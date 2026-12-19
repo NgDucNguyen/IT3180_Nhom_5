@@ -23,6 +23,8 @@ import {
   EXCHANGE_PENDING_TTL_MS,
   MAX_PENDING_OFFERS_PER_LISTING,
   validateCreateExchangeOffer,
+  validateExchangeOfferChanges,
+  type ExchangeOfferChanges,
 } from "./validation";
 import { runExchangeWrite } from "./write-queue";
 
@@ -156,6 +158,15 @@ async function assertActiveParticipants(tx: Prisma.TransactionClient, proposerId
   if (participants.length !== 2 || participants.some((user) => user.status !== USER_STATUS.ACTIVE || user.role === ROLES.ADMIN)) {
     throw new ExchangeError("FORBIDDEN", "Cả hai tài khoản phải đang hoạt động để trao đổi thiết bị.", 403);
   }
+}
+
+export async function parseExchangeOfferChanges(request: Request) {
+  let body: unknown;
+  try { body = await request.json(); }
+  catch { throw new ExchangeError("VALIDATION_ERROR", "Nội dung JSON không hợp lệ.", 400); }
+  const result = validateExchangeOfferChanges(body);
+  if (!result.valid) throw new ExchangeError("VALIDATION_ERROR", result.message, 400);
+  return result.data;
 }
 
 export async function parseExchangeOfferInput(request: Request) {
@@ -587,6 +598,47 @@ export async function updateExchangeOfferStatus(
       message: action === "reject"
         ? `Người nhận đã từ chối đề nghị đổi ${offer.offeredListing.title} lấy ${offer.targetListing.title} của bạn.`
         : `Người gửi đã hủy đề nghị đổi ${offer.offeredListing.title} lấy ${offer.targetListing.title}.`,
+      link: "/exchanges",
+    }, tx);
+    return tx.exchangeOffer.findUniqueOrThrow({ where: { id: offer.id }, select: EXCHANGE_OFFER_SELECT });
+  }));
+}
+
+/** Chỉnh thỏa thuận còn hiệu lực; thời gian chỉnh sửa không gia hạn đề nghị. */
+export async function editExchangeOffer(proposerId: string, offerId: string, changes: ExchangeOfferChanges) {
+  const validated = validateExchangeOfferChanges(changes);
+  if (!validated.valid) throw new ExchangeError("VALIDATION_ERROR", validated.message, 400);
+  await reconcileExpiredExchangeOffers(proposerId);
+  return runExchangeWrite(() => prisma.$transaction(async (tx) => {
+    const offer = await tx.exchangeOffer.findUnique({ where: { id: offerId }, select: EXCHANGE_OFFER_SELECT });
+    if (!offer) throw new ExchangeError("NOT_FOUND", "Không tìm thấy đề nghị trao đổi.", 404);
+    if (offer.proposerId !== proposerId) {
+      throw new ExchangeError("FORBIDDEN", "Chỉ người gửi được chỉnh sửa đề nghị trao đổi.", 403);
+    }
+    const cutoff = new Date(Date.now() - EXCHANGE_PENDING_TTL_MS);
+    if (offer.status !== EXCHANGE_OFFER_STATUS.PENDING || offer.createdAt <= cutoff || offer.transaction) {
+      throw new ExchangeError("CONFLICT", "Chỉ chỉnh sửa được đề nghị đang chờ và còn hiệu lực. Vui lòng tải lại.", 409);
+    }
+    await assertActiveParticipants(tx, offer.proposerId, offer.receiverId);
+    if (offer.targetListing.sellerId !== offer.receiverId || offer.offeredListing.sellerId !== proposerId
+      || offer.targetListing.status !== LISTING_STATUS.ACTIVE || offer.offeredListing.status !== LISTING_STATUS.ACTIVE
+      || !offer.targetListing.allowExchange) {
+      throw new ExchangeError("CONFLICT", "Một thiết bị không còn đáp ứng điều kiện trao đổi.", 409);
+    }
+    const next = validated.data;
+    if ((next.cashTopUp === undefined || next.cashTopUp === offer.cashTopUp)
+      && (next.message === undefined || next.message === offer.message)) return offer;
+    const updated = await tx.exchangeOffer.updateMany({
+      where: { id: offer.id, proposerId, status: EXCHANGE_OFFER_STATUS.PENDING,
+        createdAt: { gt: cutoff }, updatedAt: offer.updatedAt },
+      data: next,
+    });
+    if (updated.count !== 1) throw new ExchangeError("CONFLICT", "Đề nghị vừa thay đổi. Vui lòng tải lại trước khi chỉnh sửa.", 409);
+    await createNotification({
+      userId: offer.receiverId,
+      type: NOTIFICATION_TYPE.EXCHANGE_OFFER_RECEIVED,
+      title: "Đề nghị trao đổi đã được chỉnh sửa",
+      message: `Người gửi đã cập nhật thỏa thuận đổi ${offer.offeredListing.title} lấy ${offer.targetListing.title}. Vui lòng xem lại tiền bù và lời nhắn trước khi quyết định.`,
       link: "/exchanges",
     }, tx);
     return tx.exchangeOffer.findUniqueOrThrow({ where: { id: offer.id }, select: EXCHANGE_OFFER_SELECT });
