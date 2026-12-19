@@ -39,7 +39,8 @@ export async function readProfileUpdate(request: Request): Promise<ProfileUpdate
   }
   const update: ProfileUpdate = {};
   if ("fullName" in input) {
-    if (typeof input.fullName !== "string" || input.fullName.trim().length < 2 || input.fullName.trim().length > 100) {
+    if (typeof input.fullName !== "string" || input.fullName.trim().length < 2 || input.fullName.trim().length > 100
+      || /[\p{Cc}\p{Cf}]/u.test(input.fullName)) {
       throw new AuthError("VALIDATION_ERROR", "Họ tên cần từ 2 đến 100 ký tự.", 400);
     }
     update.fullName = input.fullName.trim();
@@ -55,7 +56,8 @@ export async function readProfileUpdate(request: Request): Promise<ProfileUpdate
     update.phone = phone || null;
   }
   if ("city" in input) {
-    if (typeof input.city !== "string" || input.city.trim().length < 2 || input.city.trim().length > 60) {
+    if (typeof input.city !== "string" || input.city.trim().length < 2 || input.city.trim().length > 60
+      || /[\p{Cc}\p{Cf}]/u.test(input.city)) {
       throw new AuthError("VALIDATION_ERROR", "Khu vực cần từ 2 đến 60 ký tự.", 400);
     }
     update.city = input.city.trim();

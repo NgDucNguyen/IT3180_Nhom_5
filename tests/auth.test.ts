@@ -13,7 +13,8 @@ import { GET as me, PATCH as updateProfile } from "@/app/api/auth/me/route";
 import { AUTH_COOKIE_NAME, createSessionToken, verifySessionToken, requireAdmin, assertAuthConfigured } from "@/lib/auth";
 import { CONDITION, LISTING_STATUS, ROLES, TRANSACTION_STATUS, TRANSACTION_TYPE, USER_STATUS } from "@/lib/constants";
 import { getProfileStats } from "@/features/auth/profile-stats";
-import { readAuthInput } from "@/features/auth/validation";
+import { readAuthInput, assertSameOrigin } from "@/features/auth/validation";
+import { readProfileUpdate } from "@/features/auth/profile-validation";
 
 vi.mock("bcryptjs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("bcryptjs")>();
@@ -39,6 +40,23 @@ beforeAll(() => { process.env.JWT_SECRET = randomUUID() + randomUUID(); });
 beforeEach(() => authRateLimiter.clear());
 
 describe("TV1 V2 - thu hồi phiên", () => {
+  it("TV1-04: chặn Unicode vô hình, mật khẩu 4 emoji, Referer lạ và same-site thiếu Origin", async () => {
+    for (const char of ["\u200b", "\u202e", "\0"]) {
+      await expect(readAuthInput(request("register", { email, password, fullName: `Tên${char}` }), true)).rejects.toThrow();
+      for (const key of ["fullName", "city"]) {
+        await expect(readProfileUpdate(request("me", { [key]: `Tên${char}` }))).rejects.toThrow();
+      }
+    }
+    await expect(readAuthInput(request("register", { email, password: "😀😀😀😀", fullName: "Hợp lệ" }), true)).rejects.toThrow();
+    await expect(readAuthInput(request("register", { email, password, fullName: "Hợp lệ", phone: null }), true)).resolves.toMatchObject({ phone: null });
+    const badHeaders: Record<string, string>[] = [{ Referer: "https://other.example/page" }, { "Sec-Fetch-Site": "same-site" }, { Referer: "invalid" }];
+    for (const headers of badHeaders) {
+      expect(() => assertSameOrigin(new Request("http://localhost:3000/api/auth/login", { headers }))).toThrow();
+    }
+    expect(() => assertSameOrigin(new Request("http://localhost:3000/api/auth/login", {
+      headers: { Referer: "http://localhost:3000/login", "Sec-Fetch-Site": "same-origin" },
+    }))).not.toThrow();
+  });
   it("TV1-03: sliding window chặn theo IP hoặc email, hết cửa sổ và reset cho phép lại", async () => {
     const limiter = new AuthRateLimiter();
     for (let i = 0; i < 10; i++) limiter.check("login", "ip-a", "a@test.vn", i);
