@@ -1015,4 +1015,19 @@ describe.sequential("F07 — API trao đổi với database local", () => {
     }
   });
 
+  it("V2-01: hai bên đối soát hết hạn cùng lúc đều thành công, chỉ báo mỗi bên một lần", async () => {
+    const { id } = await pair();
+    const now = new Date();
+    await prisma.exchangeOffer.update({ where: { id }, data: { createdAt: new Date(now.getTime() - EXCHANGE_PENDING_TTL_MS) } });
+    const before = await notifications();
+    const counts = await Promise.all([
+      reconcileExpiredExchangeOffers(owner, now), reconcileExpiredExchangeOffers(proposer, now),
+    ]);
+    expect(counts.sort()).toEqual([0, 1]);
+    const fresh = await notifications(before.map((item) => item.id));
+    expect(fresh.filter((item) => item.type === NOTIFICATION_TYPE.EXCHANGE_OFFER_CANCELLED)).toHaveLength(2);
+    expect(await offerStatus(id)).toBe(EXCHANGE_OFFER_STATUS.CANCELLED);
+  });
+
+
 });

@@ -59,14 +59,17 @@ export async function reconcileExpiredExchangeOffers(userId: string, now = new D
         offeredListing: { select: { title: true } } },
     });
     if (expired.length === 0) return 0;
-    const cancelled = await tx.exchangeOffer.updateMany({
-      where: { ...expiredWhere, id: { in: expired.map((offer) => offer.id) } },
-      data: { status: EXCHANGE_OFFER_STATUS.CANCELLED },
-    });
-    if (cancelled.count !== expired.length) {
-      throw new ExchangeError("CONFLICT", "Đề nghị vừa được xử lý. Vui lòng tải lại.", 409);
+    const transitioned: typeof expired = [];
+    for (const offer of expired) {
+      const cancelled = await tx.exchangeOffer.updateMany({
+        where: { ...expiredWhere, id: offer.id },
+        data: { status: EXCHANGE_OFFER_STATUS.CANCELLED },
+      });
+      // Tab khác hoặc luồng nghiệp vụ khác đã xử lý: bỏ qua, không báo lặp.
+      if (cancelled.count === 1) transitioned.push(offer);
     }
-    await createNotifications(expired.flatMap((offer) =>
+    if (!transitioned.length) return 0;
+    await createNotifications(transitioned.flatMap((offer) =>
       [offer.proposerId, offer.receiverId].map((userId) => ({
         userId,
         type: NOTIFICATION_TYPE.EXCHANGE_OFFER_CANCELLED,
@@ -74,7 +77,7 @@ export async function reconcileExpiredExchangeOffers(userId: string, now = new D
         message: `Đề nghị đổi ${offer.offeredListing.title} lấy ${offer.targetListing.title} đã tự hủy sau 7 ngày chưa phản hồi.`,
         link: "/exchanges",
       }))), tx);
-    return cancelled.count;
+    return transitioned.length;
   });
 }
 
