@@ -33,6 +33,7 @@ import type {
   listAdminReports,
   listAdminUsers,
 } from "@/features/admin/service";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { CatalogTab } from "@/features/admin/components/CatalogTab";
 
 export type AdminListingItem = Awaited<ReturnType<typeof listAdminListings>>[number];
@@ -156,6 +157,14 @@ export function AdminDashboard({
   const auditLimit = 10;
 
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<null | {
+    title: string;
+    description: string;
+    confirmLabel: string;
+    confirmVariant: "primary" | "danger";
+    run: () => Promise<void>;
+  }>(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -258,9 +267,12 @@ export function AdminDashboard({
     stats?.transactionsByStatus[TRANSACTION_STATUS.COMPLETED] ?? 0;
   const txnInProgress =
     stats?.transactionsByStatus[TRANSACTION_STATUS.IN_PROGRESS] ?? 0;
+  const txnDisputed =
+    stats?.transactionsByStatus[TRANSACTION_STATUS.DISPUTED] ?? 0;
   const txnCancelled =
     stats?.transactionsByStatus[TRANSACTION_STATUS.CANCELLED] ?? 0;
-  const totalTxnsForChart = txnCompleted + txnInProgress + txnCancelled;
+  const totalTxnsForChart =
+    txnCompleted + txnInProgress + txnDisputed + txnCancelled;
 
   const reportPending =
     stats?.reportsByStatus[REPORT_STATUS.PENDING] ?? pendingReportCount;
@@ -639,8 +651,8 @@ export function AdminDashboard({
           </p>
         </Card>
 
-        <Card className="rounded-2xl border-indigo-200/80 bg-indigo-50/50 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-indigo-700">
+        <Card className="rounded-2xl border-[#e7dfd8] bg-[#faf7f4] p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[#7c4a2d]">
             Người dùng &amp; Shop
           </p>
           <p className="mt-1 text-2xl font-extrabold text-slate-900">
@@ -685,7 +697,7 @@ export function AdminDashboard({
               count:
                 (listingStatusCounts[LISTING_STATUS.SOLD] ?? 0) +
                 (listingStatusCounts[LISTING_STATUS.EXCHANGED] ?? 0),
-              barClass: "bg-indigo-500",
+              barClass: "bg-[#7c4a2d]",
             },
             {
               label: "Từ chối",
@@ -723,7 +735,7 @@ export function AdminDashboard({
             {
               label: "Đang xử lý",
               count: txnInProgress,
-              barClass: "bg-indigo-500",
+              barClass: "bg-[#7c4a2d]",
             },
             {
               label: "Đã hủy",
@@ -794,7 +806,7 @@ export function AdminDashboard({
           onClick={() => setTab("listings")}
           className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
             tab === "listings"
-              ? "bg-indigo-600 text-white"
+              ? "bg-[#7c4a2d] text-white"
               : "text-slate-600 hover:bg-slate-50"
           }`}
         >
@@ -811,7 +823,7 @@ export function AdminDashboard({
           onClick={() => setTab("reports")}
           className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
             tab === "reports"
-              ? "bg-indigo-600 text-white"
+              ? "bg-[#7c4a2d] text-white"
               : "text-slate-600 hover:bg-slate-50"
           }`}
         >
@@ -828,7 +840,7 @@ export function AdminDashboard({
           onClick={() => setTab("transactions")}
           className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
             tab === "transactions"
-              ? "bg-indigo-600 text-white"
+              ? "bg-[#7c4a2d] text-white"
               : "text-slate-600 hover:bg-slate-50"
           }`}
         >
@@ -845,7 +857,7 @@ export function AdminDashboard({
           onClick={() => setTab("users")}
           className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
             tab === "users"
-              ? "bg-indigo-600 text-white"
+              ? "bg-[#7c4a2d] text-white"
               : "text-slate-600 hover:bg-slate-50"
           }`}
         >
@@ -857,7 +869,7 @@ export function AdminDashboard({
           onClick={() => setTab("catalog")}
           className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
             tab === "catalog"
-              ? "bg-indigo-600 text-white"
+              ? "bg-[#7c4a2d] text-white"
               : "text-slate-600 hover:bg-slate-50"
           }`}
         >
@@ -869,7 +881,7 @@ export function AdminDashboard({
           onClick={() => setTab("audit")}
           className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
             tab === "audit"
-              ? "bg-indigo-600 text-white"
+              ? "bg-[#7c4a2d] text-white"
               : "text-slate-600 hover:bg-slate-50"
           }`}
         >
@@ -922,7 +934,7 @@ export function AdminDashboard({
                 onClick={() => setListingFilter(item.id)}
                 className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                   listingFilter === item.id
-                    ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                    ? "border-[#7c4a2d] bg-[#f5ece4] text-[#7c4a2d]"
                     : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                 }`}
               >
@@ -975,7 +987,7 @@ export function AdminDashboard({
                       <h3 className="text-base font-bold text-slate-900">
                         <Link
                           href={`/listings/${item.id}`}
-                          className="hover:text-indigo-600"
+                          className="hover:text-[#7c4a2d]"
                         >
                           {item.title}
                         </Link>
@@ -1032,7 +1044,7 @@ export function AdminDashboard({
                           size="sm"
                           variant="danger"
                           disabled={busyKey === `listing:${item.id}`}
-                          onClick={() => handleModerateListing(item.id, "reject")}
+                          onClick={() => setConfirmAction({ title: item.status === LISTING_STATUS.PENDING ? "T? ch?i tin ??ng" : "G? tin ??ng", description: `X?c nh?n ${item.status === LISTING_STATUS.PENDING ? "t? ch?i" : "g?"} tin "${item.title}"?`, confirmLabel: item.status === LISTING_STATUS.PENDING ? "T? ch?i" : "G? tin", confirmVariant: "danger", run: () => handleModerateListing(item.id, "reject") })}
                         >
                           {item.status === LISTING_STATUS.PENDING
                             ? "Từ chối"
@@ -1064,7 +1076,7 @@ export function AdminDashboard({
                 onClick={() => setReportFilter(item.id)}
                 className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                   reportFilter === item.id
-                    ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                    ? "border-[#7c4a2d] bg-[#f5ece4] text-[#7c4a2d]"
                     : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                 }`}
               >
@@ -1107,7 +1119,7 @@ export function AdminDashboard({
                         <span className="text-slate-500">Tin bị báo cáo:</span>
                         <Link
                           href={`/listings/${report.listing.id}`}
-                          className="font-bold text-slate-900 hover:text-indigo-600"
+                          className="font-bold text-slate-900 hover:text-[#7c4a2d]"
                         >
                           {report.listing.title}
                         </Link>
@@ -1129,7 +1141,7 @@ export function AdminDashboard({
                         </p>
                       )}
                       {report.adminNote && (
-                        <p className="mt-2 rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-2 text-xs text-indigo-800">
+                        <p className="mt-2 rounded-xl border border-[#e7dfd8] bg-[#faf7f4] px-3 py-2 text-xs text-[#57493f]">
                           <strong>Ghi chú Admin:</strong> {report.adminNote}
                         </p>
                       )}
@@ -1148,7 +1160,7 @@ export function AdminDashboard({
                                 [report.id]: e.target.value,
                               }))
                             }
-                            className="h-9 rounded-xl border border-slate-300 px-3 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
+                            className="h-9 rounded-xl border border-slate-300 px-3 text-xs text-slate-800 focus:border-[#7c4a2d] focus:outline-none"
                           />
 
                           <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
@@ -1261,7 +1273,7 @@ export function AdminDashboard({
                       <h3 className="text-base font-bold text-slate-900">
                         <Link
                           href={`/listings/${tx.listing.id}`}
-                          className="hover:text-indigo-600"
+                          className="hover:text-[#7c4a2d]"
                         >
                           {tx.listing.title}
                         </Link>
@@ -1329,13 +1341,13 @@ export function AdminDashboard({
                             [tx.id]: e.target.value,
                           }))
                         }
-                        className="h-9 flex-1 rounded-xl border border-slate-300 px-3 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
+                        className="h-9 flex-1 rounded-xl border border-slate-300 px-3 text-xs text-slate-800 focus:border-[#7c4a2d] focus:outline-none"
                       />
                     {tx.status === TRANSACTION_STATUS.DISPUTED && (
                       <button
                         type="button"
                         disabled={busyKey === `tx:${tx.id}`}
-                        onClick={() => void handleCompleteTransaction(tx.id)}
+                        onClick={() => setConfirmAction({ title: "Ch?t ho?n t?t tranh ch?p", description: "X?c nh?n ph?n x? ch?t ho?n t?t giao d?ch ?ang tranh ch?p n?y?", confirmLabel: "Ch?t ho?n t?t", confirmVariant: "primary", run: () => handleCompleteTransaction(tx.id) })}
                         className="h-9 rounded-xl bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                       >
                         Chốt hoàn tất
@@ -1345,7 +1357,7 @@ export function AdminDashboard({
                         size="sm"
                         variant="danger"
                         disabled={busyKey === `tx:${tx.id}`}
-                        onClick={() => void handleCancelStaleTransaction(tx.id)}
+                        onClick={() => setConfirmAction({ title: "H?y giao d?ch & M? l?i tin", description: "X?c nh?n h?y giao d?ch ?ang x? l? v? m? kh?a thi?t b? v? tr?ng th?i ?ang b?n?", confirmLabel: "H?y giao d?ch", confirmVariant: "danger", run: () => handleCancelStaleTransaction(tx.id) })}
                       >
                         {busyKey === `tx:${tx.id}`
                           ? "Đang hủy..."
@@ -1375,7 +1387,7 @@ export function AdminDashboard({
               u.role === ROLES.ADMIN
                 ? "bg-violet-50 text-violet-700 border-violet-200"
                 : u.role === ROLES.SELLER
-                  ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                  ? "bg-[#f5ece4] text-[#7c4a2d] border-[#e7dfd8]"
                   : "bg-slate-100 text-slate-700 border-slate-200";
 
             return (
@@ -1461,7 +1473,7 @@ export function AdminDashboard({
                         u.status === USER_STATUS.ACTIVE ? "danger" : "secondary"
                       }
                       disabled={busyKey === `user:${u.id}`}
-                      onClick={() => handleToggleUserStatus(u)}
+                      onClick={() => { const locking = u.status === USER_STATUS.ACTIVE; setConfirmAction({ title: locking ? "Kh?a t?i kho?n" : "M? kh?a t?i kho?n", description: locking ? `Kh?a t?i kho?n ${u.fullName} s? ?n c?c tin ?ang b?n/ch? duy?t v? chuy?n giao d?ch ?ang x? l? sang tranh ch?p.` : `M? kh?a t?i kho?n ${u.fullName}?`, confirmLabel: locking ? "Kh?a t?i kho?n" : "M? kh?a", confirmVariant: locking ? "danger" : "primary", run: () => handleToggleUserStatus(u) }); }}
                     >
                       {u.status === USER_STATUS.ACTIVE
                         ? "Khóa tài khoản"
@@ -1502,7 +1514,7 @@ export function AdminDashboard({
                 }}
                 className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                   auditActionFilter === item.id
-                    ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                    ? "border-[#7c4a2d] bg-[#f5ece4] text-[#7c4a2d]"
                     : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                 }`}
               >
@@ -1530,7 +1542,7 @@ export function AdminDashboard({
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-md bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-700">
+                      <span className="rounded-md bg-[#f5ece4] px-2.5 py-0.5 text-xs font-bold text-[#7c4a2d]">
                         {AUDIT_ACTION_LABELS[log.action] ?? log.action}
                       </span>
                       <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
@@ -1582,6 +1594,24 @@ export function AdminDashboard({
           )}
         </div>
       )}
+      <ConfirmDialog
+        open={confirmAction !== null}
+        onClose={() => { if (!confirmLoading) setConfirmAction(null); }}
+        onConfirm={() => {
+          if (!confirmAction) return;
+          const action = confirmAction;
+          setConfirmLoading(true);
+          void action.run().finally(() => {
+            setConfirmLoading(false);
+            setConfirmAction(null);
+          });
+        }}
+        title={confirmAction?.title ?? ""}
+        description={confirmAction?.description ?? ""}
+        confirmLabel={confirmAction?.confirmLabel ?? "X?c nh?n"}
+        confirmVariant={confirmAction?.confirmVariant ?? "danger"}
+        isLoading={confirmLoading}
+      />
     </div>
   );
 }
