@@ -1,21 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
-import {
-  Button,
-  Card,
-  ConfirmDialog,
-  EmptyState,
-  PriceText,
-  StatusBadge,
-  Select,
-  resolveListingImages,
-} from "@/components/ui";
+import { useState } from "react";
+import { Button, Card, ConfirmDialog, EmptyState, Select } from "@/components/ui";
 import { ExchangeSwapIcon } from "@/components/ui/Icons";
 import { EXCHANGE_OFFER_STATUS, LISTING_STATUS } from "@/lib/constants";
-import type { ExchangeOfferDTO } from "@/features/exchange/service";
+import type { ExchangeOfferDTO } from "../service";
+import { useExchangeOffers } from "../hooks/use-exchange-offers";
 import { ExchangeOfferModal, type ExchangeTarget } from "./ExchangeOfferModal";
+import { ExchangeOfferCard } from "./ExchangeOfferCard";
+import { EditOfferModal } from "./EditOfferModal";
 
 export interface ExchangesWorkspaceProps {
   currentUserId: string;
@@ -24,488 +18,70 @@ export interface ExchangesWorkspaceProps {
   exchangeTargets?: ExchangeTarget[];
 }
 
-export function ExchangesWorkspace({
-  currentUserId,
-  currentUserRole,
-  initialOffers,
-  exchangeTargets = [],
-}: ExchangesWorkspaceProps) {
-  const initialPendingCount = initialOffers.filter(
-    (offer) =>
-      offer.receiverId === currentUserId &&
-      offer.status === EXCHANGE_OFFER_STATUS.PENDING,
-  ).length;
-
-  const [tab, setTab] = useState<"all" | "received" | "sent">(
-    initialPendingCount > 0 ? "received" : "sent",
-  );
-  const [offers, setOffers] = useState<ExchangeOfferDTO[]>(initialOffers);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [confirmState, setConfirmState] = useState<{
-    id: string;
-    action: "accept" | "reject" | "cancel";
-  } | null>(null);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+export function ExchangesWorkspace({ currentUserId, initialOffers, exchangeTargets = [] }: ExchangesWorkspaceProps) {
+  const state = useExchangeOffers(initialOffers);
+  const [tab, setTab] = useState<"all" | "received" | "sent">(initialOffers.some((offer) =>
+    offer.receiverId === currentUserId && offer.status === EXCHANGE_OFFER_STATUS.PENDING) ? "received" : "sent");
   const [selectedTargetId, setSelectedTargetId] = useState(exchangeTargets[0]?.id ?? "");
   const [createOpen, setCreateOpen] = useState(false);
-  const acting = useRef(false);
-  const availableTargets = exchangeTargets.filter((target) => !offers.some((offer) =>
-    (offer.targetListingId === target.id && offer.targetListing.status !== LISTING_STATUS.ACTIVE) ||
-    (offer.offeredListingId === target.id && offer.offeredListing.status !== LISTING_STATUS.ACTIVE)));
-  const selectedTarget = availableTargets.find((target) => target.id === selectedTargetId) ?? availableTargets[0];
-  const pendingReceivedCount = offers.filter((offer) =>
-    offer.receiverId === currentUserId && offer.status === EXCHANGE_OFFER_STATUS.PENDING).length;
-
-  async function refreshOffers() {
-    // Đọc đủ các trang để giữ cả đề nghị gửi và nhận khi API có phân trang.
-    const refreshed: ExchangeOfferDTO[] = [];
-    let page = 1;
-    let total = 0;
-    do {
-      const response = await fetch(`/api/exchange-offers?box=all&page=${page}&limit=100`, {
-        credentials: "same-origin",
-        cache: "no-store",
-      });
-      if (!response.ok) throw new Error("Không thể tải lại đề nghị trao đổi.");
-      const body = (await response.json()) as {
-        data: { items: ExchangeOfferDTO[]; total: number };
-      };
-      refreshed.push(...body.data.items);
-      total = body.data.total;
-      page += 1;
-      if (body.data.items.length === 0) break;
-    } while (refreshed.length < total);
-    setOffers(refreshed);
-  }
-
-  async function handleAccept(offerId: string) {
-    if (acting.current) return;
-    acting.current = true;
-    setBusyId(offerId);
-    setError("");
-    setNotice("");
-    try {
-      const response = await fetch(`/api/exchange-offers/${offerId}/accept`, {
-        method: "POST",
-        signal: AbortSignal.timeout(15_000),
-        credentials: "same-origin",
-      });
-      const body = (await response.json()) as {
-        data?: { id: string; status: string };
-        error?: { message?: string };
-      };
-      if (!response.ok || !body.data) {
-        setError(body.error?.message ?? "Không thể chấp nhận đề nghị trao đổi.");
-        return;
-      }
-      setConfirmState(null);
-      setNotice(
-        "Đã chấp nhận trao đổi! Cả 2 thiết bị đã được khóa vào giao dịch - hãy vào mục Đơn bán & Giao dịch để xác nhận hoàn tất 2 chiều.",
-      );
-      try { await refreshOffers(); }
-      catch { setError("Đã chấp nhận trao đổi nhưng chưa tải lại được danh sách. Vui lòng tải lại trang."); }
-    } catch {
-      setError("Không thể kết nối máy chủ hoặc đã quá thời gian chờ. Vui lòng kiểm tra danh sách trước khi thử lại.");
-    } finally {
-      acting.current = false;
-      setBusyId(null);
-    }
-  }
-
-  async function handleConfirmedAction() {
-    if (!confirmState || acting.current) return;
-    if (confirmState.action === "accept") {
-      await handleAccept(confirmState.id);
-      return;
-    }
-    acting.current = true;
-    setBusyId(confirmState.id);
-    setError("");
-    setNotice("");
-    try {
-      const response = await fetch(
-        `/api/exchange-offers/${confirmState.id}/${confirmState.action}`,
-        {
-          method: "POST",
-          signal: AbortSignal.timeout(15_000),
-          credentials: "same-origin",
-        },
-      );
-      const body = (await response.json()) as {
-        data?: ExchangeOfferDTO;
-        error?: { message?: string };
-      };
-      if (!response.ok || !body.data) {
-        setError(
-          body.error?.message ??
-            (confirmState.action === "reject"
-              ? "Không thể từ chối đề nghị."
-              : "Không thể hủy đề nghị."),
-        );
-        return;
-      }
-      setOffers((prev) =>
-        prev.map((item) => (item.id === confirmState.id ? body.data! : item)),
-      );
-      setNotice(
-        confirmState.action === "reject"
-          ? "Đã từ chối đề nghị trao đổi."
-          : "Đã hủy đề nghị trao đổi.",
-      );
-      setConfirmState(null);
-    } catch {
-      setError("Không thể kết nối máy chủ hoặc đã quá thời gian chờ. Vui lòng kiểm tra danh sách trước khi thử lại.");
-    } finally {
-      acting.current = false;
-      setBusyId(null);
-    }
-  }
-
-  const receivedOffers = offers.filter((o) => o.receiverId === currentUserId);
-  const sentOffers = offers.filter((o) => o.proposerId === currentUserId);
-  const visibleOffers =
-    tab === "received"
-      ? receivedOffers
-      : tab === "sent"
-        ? sentOffers
-        : offers;
+  const [editing, setEditing] = useState<ExchangeOfferDTO | null>(null);
+  const received = state.offers.filter((offer) => offer.receiverId === currentUserId);
+  const sent = state.offers.filter((offer) => offer.proposerId === currentUserId);
+  const visible = tab === "received" ? received : tab === "sent" ? sent : state.offers;
+  const targets = exchangeTargets.filter((target) => !state.offers.some((offer) =>
+    (offer.targetListingId === target.id && offer.targetListing.status !== LISTING_STATUS.ACTIVE)
+    || (offer.offeredListingId === target.id && offer.offeredListing.status !== LISTING_STATUS.ACTIVE)));
+  const selectedTarget = targets.find((target) => target.id === selectedTargetId) ?? targets[0];
+  const tabs = [{ id: "all", label: "Tất cả", count: state.offers.length },
+    { id: "received", label: "Đề nghị đã nhận", count: received.length },
+    { id: "sent", label: "Đề nghị đã gửi", count: sent.length }] as const;
+  const pendingReceived = received.filter((offer) => offer.status === EXCHANGE_OFFER_STATUS.PENDING).length;
 
   return (
-    <div className="space-y-5">
-      <Card className="space-y-3 rounded-2xl border-[#e7dfd8] p-4">
-        <h2 className="font-extrabold text-[#222222]">Tạo đề nghị trao đổi mới</h2>
-        <p className="text-sm text-[#6b5e55]">
-          Chọn một thiết bị đang nhận trao đổi, sau đó chọn thiết bị đang mở bán của bạn để gửi đề nghị.
-          Trong giao dịch, bên gửi là bên mua và bên nhận là bên bán theo quy ước kỹ thuật; cả hai đều phải xác nhận hoàn tất.
-        </p>
-        <Select
-          id="exchange-target-listing"
-          label="Thiết bị bạn muốn đổi lấy"
-          value={selectedTarget?.id ?? ""}
-          onChange={(event) => setSelectedTargetId(event.target.value)}
-          disabled={Boolean(busyId) || createOpen}
-          options={availableTargets.map((target) => ({ value: target.id, label: target.title }))}
-          placeholder="Chưa có thiết bị nhận trao đổi"
-        />
-        <Button type="button" disabled={!selectedTarget || Boolean(busyId)} onClick={() => setCreateOpen(true)}>
-          Chọn thiết bị của bạn để gửi đề nghị
-        </Button>
+    <div className="space-y-5 text-foreground">
+      <Card className="space-y-3 rounded-2xl border-border-subtle bg-surface p-4">
+        <h2 className="font-extrabold">Tạo đề nghị trao đổi mới</h2>
+        <p className="text-sm text-muted-foreground">Chọn thiết bị muốn nhận rồi chọn máy của bạn để gửi đề nghị. Gửi đề nghị chưa giữ chỗ; chỉ khi được chấp nhận, cả hai máy mới được giữ cho giao dịch.</p>
+        <Select id="exchange-target-listing" label="Thiết bị bạn muốn đổi lấy" value={selectedTarget?.id ?? ""}
+          onChange={(event) => setSelectedTargetId(event.target.value)} disabled={Boolean(state.busyId) || createOpen || Boolean(editing)}
+          options={targets.map((target) => ({ value: target.id, label: target.title }))} placeholder="Chưa có thiết bị nhận trao đổi" />
+        <Button disabled={!selectedTarget || Boolean(state.busyId) || Boolean(editing)} onClick={() => setCreateOpen(true)}>Chọn thiết bị của bạn để gửi đề nghị</Button>
       </Card>
-
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Hộp đề nghị trao đổi" className="inline-flex flex-wrap rounded-xl border border-[#e7dfd8] bg-white p-1">
-          <button
-            type="button"
-            onClick={() => setTab("all")}
-            role="tab" aria-selected={tab === "all"}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
-              tab === "all"
-                ? "bg-[#7c4a2d] text-white"
-                : "text-[#57493f] hover:bg-[#faf7f4]"
-            }`}
-          >
-            Tất cả ({offers.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("received")}
-            role="tab" aria-selected={tab === "received"}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
-              tab === "received"
-                ? "bg-[#7c4a2d] text-white"
-                : "text-[#57493f] hover:bg-[#faf7f4]"
-            }`}
-          >
-            Đề nghị đã nhận ({receivedOffers.length})
-            {pendingReceivedCount > 0 && (
-              <span className="ml-1.5 rounded-full bg-amber-300 px-1.5 py-0.5 text-[10px] font-extrabold text-[#3e2723]">
-                {pendingReceivedCount}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("sent")}
-            role="tab" aria-selected={tab === "sent"}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
-              tab === "sent"
-                ? "bg-[#7c4a2d] text-white"
-                : "text-[#57493f] hover:bg-[#faf7f4]"
-            }`}
-          >
-            Đề nghị đã gửi ({sentOffers.length})
-          </button>
+        <div role="tablist" aria-label="Hộp đề nghị trao đổi" className="inline-flex flex-wrap rounded-xl border border-border-subtle bg-surface p-1">
+          {tabs.map((item) => <button key={item.id} type="button" role="tab" aria-selected={tab === item.id}
+            onClick={() => setTab(item.id)} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${tab === item.id ? "bg-primary text-white" : "text-muted-foreground hover:bg-muted"}`}>
+            {item.label} ({item.count})
+            {item.id === "received" && pendingReceived > 0 && <span className="ml-1 rounded-full bg-muted px-1.5 py-0.5 text-foreground" aria-label={`${pendingReceived} đề nghị chưa phản hồi`}>{pendingReceived}</span>}
+          </button>)}
         </div>
-
-        <Link
-          href="/listings?allowExchange=true"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-        >
-          <ExchangeSwapIcon className="h-3.5 w-3.5 shrink-0" />
-          Tìm máy nhận trao đổi
+        <Link href="/listings?allowExchange=true" className="inline-flex items-center gap-2 rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted">
+          <ExchangeSwapIcon className="h-4 w-4" />Tìm máy nhận trao đổi
         </Link>
       </div>
-
-      {error && (
-        <div
-          role="alert"
-          className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
-        >
-          {error}
-        </div>
-      )}
-
-      {notice && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
-        >
-          <span>{notice}</span>
-          <Link
-            href="/transactions"
-            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500"
-          >
-            Mở Đơn bán &amp; Giao dịch →
-          </Link>
-        </div>
-      )}
-
-      {visibleOffers.length === 0 ? (
-        <EmptyState
-          icon={<ExchangeSwapIcon className="h-7 w-7 text-[#7c4a2d]" />}
-          title="Chưa có đề nghị trao đổi nào"
-          description="Khi xem một thiết bị có bật 'Nhận trao đổi', bạn có thể chọn máy ACTIVE của mình kèm tiền bù để gửi đề nghị."
-          actionLabel="Xem máy nhận trao đổi"
-          actionHref="/listings?allowExchange=true"
-        />
-      ) : (
-        <div className="space-y-4">
-          {visibleOffers.map((offer) => {
-            const isReceiver = offer.receiverId === currentUserId;
-            const isPending = offer.status === EXCHANGE_OFFER_STATUS.PENDING;
-            const targetImg = resolveListingImages(
-              undefined,
-              offer.targetListing.imagesJson,
-            )[0];
-            const offeredImg = resolveListingImages(
-              undefined,
-              offer.offeredListing.imagesJson,
-            )[0];
-
-            const proposerLabel =
-              offer.proposer.shop?.name ?? offer.proposer.fullName;
-            const receiverLabel =
-              offer.receiver.shop?.name ?? offer.receiver.fullName;
-
-            return (
-              <Card
-                key={offer.id}
-                className="rounded-2xl border-slate-200 p-4 shadow-xs sm:p-5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge status={offer.status} entity="exchangeOffer" />
-                    <span
-                      className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                        isReceiver
-                          ? "bg-indigo-50 text-indigo-700"
-                          : "bg-slate-100 text-slate-700"
-                      }`}
-                    >
-                      {isReceiver
-                        ? `Đề nghị gửi tới Shop của bạn từ ${proposerLabel}`
-                        : `Bạn đề nghị đổi tới ${receiverLabel}`}
-                    </span>
-                  </div>
-
-                  <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
-                    {offer.cashTopUp > 0 ? (
-                      <>
-                        Tiền bù kèm (người gửi trả):{" "}
-                        <PriceText amount={offer.cashTopUp} size="sm" />
-                      </>
-                    ) : (
-                      "Đổi ngang · Bù 0đ"
-                    )}
-                  </span>
-                </div>
-
-                <div className="mt-4 grid gap-3 md:grid-cols-[1fr_auto_1fr] md:items-center">
-                  {/* Máy đem đổi (của proposer) */}
-                  <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                    <Link
-                      href={`/listings/${offer.offeredListing.id}`}
-                      className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-white"
-                    >
-                      <img
-                        src={offeredImg}
-                        alt={offer.offeredListing.title}
-                        className="h-full w-full object-cover"
-                      />
-                    </Link>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                        Máy đem đổi · {proposerLabel}
-                      </p>
-                      <Link
-                        href={`/listings/${offer.offeredListing.id}`}
-                        className="line-clamp-1 text-sm font-bold text-slate-900 hover:text-indigo-600"
-                      >
-                        {offer.offeredListing.title}
-                      </Link>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-2">
-                        <PriceText amount={offer.offeredListing.price} size="sm" />
-                        <StatusBadge
-                          status={offer.offeredListing.status}
-                          entity="listing"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-center text-indigo-600">
-                    <ExchangeSwapIcon className="h-5 w-5" />
-                  </div>
-
-                  {/* Máy mục tiêu (của receiver) */}
-                  <div className="flex items-center gap-3 rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-3">
-                    <Link
-                      href={`/listings/${offer.targetListing.id}`}
-                      className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-white"
-                    >
-                      <img
-                        src={targetImg}
-                        alt={offer.targetListing.title}
-                        className="h-full w-full object-cover"
-                      />
-                    </Link>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-600">
-                        Máy mục tiêu ·{" "}
-                        <Link
-                          href={`/users/${offer.receiver.id}`}
-                          className="underline hover:text-[#7c4a2d]"
-                        >
-                          {receiverLabel}
-                        </Link>
-                      </p>
-                      <Link
-                        href={`/listings/${offer.targetListing.id}`}
-                        className="line-clamp-1 text-sm font-bold text-slate-900 hover:text-indigo-600"
-                      >
-                        {offer.targetListing.title}
-                      </Link>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-2">
-                        <PriceText amount={offer.targetListing.price} size="sm" />
-                        <StatusBadge
-                          status={offer.targetListing.status}
-                          entity="listing"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {offer.message && (
-                  <p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-700">
-                    <span className="font-semibold text-slate-500">Lời nhắn:</span>{" "}
-                    “{offer.message}”
-                  </p>
-                )}
-
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                  <span className="text-xs text-slate-400">
-                    Tạo lúc{" "}
-                    {new Date(offer.createdAt).toLocaleString("vi-VN")}
-                  </span>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {isReceiver && isPending && (
-                      <>
-                        <Button
-                          size="sm"
-                          disabled={Boolean(busyId)}
-                          onClick={() => { setError(""); setConfirmState({ id: offer.id, action: "accept" }); }}
-                        >
-                          {busyId === offer.id
-                            ? "Đang xử lý..."
-                            : "Chấp nhận trao đổi"}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          disabled={Boolean(busyId)}
-                          onClick={() =>
-                            { setError(""); setConfirmState({ id: offer.id, action: "reject" }); }
-                          }
-                        >
-                          Từ chối
-                        </Button>
-                      </>
-                    )}
-
-                    {!isReceiver && isPending && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={Boolean(busyId)}
-                        onClick={() =>
-                          { setError(""); setConfirmState({ id: offer.id, action: "cancel" }); }
-                        }
-                      >
-                        Hủy đề nghị
-                      </Button>
-                    )}
-
-                    {offer.transaction && (
-                      <Link
-                        href="/transactions"
-                        className="inline-flex items-center rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-                      >
-                        Xem giao dịch trao đổi →
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      )}
-
-      <ConfirmDialog
-        open={confirmState !== null}
-        title={
-          confirmState?.action === "accept" ? "Chấp nhận trao đổi thiết bị?" : confirmState?.action === "reject"
-            ? "Từ chối đề nghị trao đổi?"
-            : "Hủy đề nghị trao đổi?"
-        }
-        description={
-          confirmState?.action === "accept"
-            ? "Cả hai thiết bị sẽ được giữ chỗ cho giao dịch này. Các đề nghị cạnh tranh đang chờ sẽ bị từ chối."
-            : confirmState?.action === "reject"
-            ? "Đề nghị trao đổi này sẽ chuyển sang trạng thái REJECTED."
-            : "Đề nghị trao đổi sẽ bị hủy và không thể khôi phục."
-        }
-        confirmLabel={
-          confirmState?.action === "accept" ? "Xác nhận trao đổi" : confirmState?.action === "reject" ? "Xác nhận từ chối" : "Hủy đề nghị"
-        }
-        confirmVariant={confirmState?.action === "reject" ? "danger" : "primary"}
-        isLoading={Boolean(confirmState && busyId === confirmState.id)}
-        onConfirm={handleConfirmedAction}
-        onClose={() => { if (!acting.current) setConfirmState(null); }}
-      >
-        {error && <p role="alert" className="text-rose-700">{error}</p>}
+      {state.error && !state.confirm && <p role="alert" className="rounded-xl border border-danger/30 bg-danger/10 p-3 text-sm text-danger">{state.error}</p>}
+      {state.notice && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-muted p-3 text-sm">
+        <span>{state.notice}</span>
+        {state.transactionNotice && <Link href="/transactions" className="font-semibold text-primary underline">Mở Giao dịch</Link>}
+      </div>}
+      {visible.length === 0 ? <EmptyState icon={<ExchangeSwapIcon className="h-7 w-7 text-primary" />}
+        title="Chưa có đề nghị trao đổi nào" description="Chọn một máy đang nhận trao đổi, rồi dùng thiết bị đang hoạt động của bạn để gửi đề nghị."
+        actionLabel="Xem máy nhận trao đổi" actionHref="/listings?allowExchange=true" /> :
+        <div className="space-y-4">{visible.map((offer) => <ExchangeOfferCard key={offer.id} offer={offer} currentUserId={currentUserId}
+          disabled={Boolean(state.busyId) || Boolean(editing) || createOpen} busy={state.busyId === offer.id}
+          onAction={state.openConfirm} onEdit={(selected) => { state.clearError();setEditing(selected); }} />)}</div>}
+      <ConfirmDialog open={state.confirm !== null}
+        title={state.confirm?.action === "accept" ? "Chấp nhận trao đổi thiết bị?" : state.confirm?.action === "reject" ? "Từ chối đề nghị trao đổi?" : "Hủy đề nghị trao đổi?"}
+        description={state.confirm?.action === "accept" ? "Cả hai thiết bị sẽ được giữ chỗ và các yêu cầu cạnh tranh đang chờ sẽ bị từ chối."
+          : state.confirm?.action === "reject" ? "Đề nghị sẽ được đánh dấu đã từ chối; tình trạng hai thiết bị không thay đổi." : "Đề nghị sẽ bị hủy và không thể khôi phục."}
+        confirmLabel={state.confirm?.action === "accept" ? "Xác nhận trao đổi" : state.confirm?.action === "reject" ? "Xác nhận từ chối" : "Hủy đề nghị"}
+        confirmVariant={state.confirm?.action === "reject" ? "danger" : "primary"} isLoading={Boolean(state.busyId)}
+        onConfirm={() => void state.performAction()} onClose={state.closeConfirm}>
+        {state.error && <p role="alert" className="text-danger">{state.error}</p>}
       </ConfirmDialog>
-      {selectedTarget && <ExchangeOfferModal open={createOpen} targetListing={selectedTarget}
-        onClose={() => setCreateOpen(false)} onCreated={async () => {
-          setNotice("Đã gửi đề nghị trao đổi thành công.");
-          setTab("sent");
-          setError("");
-          try { await refreshOffers(); }
-          catch { setError("Đề nghị đã được gửi nhưng danh sách chưa tải lại được. Vui lòng tải lại trang."); }
-        }} />}
+      {selectedTarget && <ExchangeOfferModal open={createOpen} targetListing={selectedTarget} onClose={() => setCreateOpen(false)}
+        onCreated={async () => { setTab("sent");await state.created(); }} />}
+      {editing && <EditOfferModal key={editing.id} offer={editing} onClose={() => setEditing(null)} onSaved={state.saved} />}
     </div>
   );
 }

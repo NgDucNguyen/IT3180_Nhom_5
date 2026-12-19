@@ -1,17 +1,19 @@
-# Bộ biểu đồ tuần tự ElectroSwap C2C
+# Bộ biểu đồ tuần tự ElectroSwap C2C - lưu trữ Sprint 3
+
+> Hồ sơ tham chiếu Sprint 3. Đặc tả hiện hành V2 của TV7 nằm tại [UC-21](../../01-phantich/use-cases/UC-21-gui-va-huy-de-nghi-trao-doi/dac-ta.md) và [UC-22](../../01-phantich/use-cases/UC-22-chap-nhan-tu-choi-de-nghi-trao-doi/dac-ta.md). SD-07 được đối chiếu lại với luồng trao đổi V2; các SD còn lại giữ nội dung lịch sử của phân hệ tương ứng.
 
 SD-01–SD-08 mô tả các luồng đại diện của F01–F08. Sprint 3 bổ sung SD-09 về thông báo và SD-10 về upload ảnh theo hợp đồng liên phân hệ. Thanh thực thi đánh dấu thời gian xử lý. Prisma Client và SQLite có hai lifeline riêng. Điều kiện rẽ nhánh nằm trong ngoặc vuông.
 
 | Mã | Phân hệ | Luồng |
 |---|---|---|
-| SD-01 | [F01](../../docs/srs/module-tv1-auth.md) | Đăng nhập và kiểm tra tài khoản |
-| SD-02 | [F02](../../docs/srs/module-tv2-catalog.md) | Xem danh mục và thêm danh mục bằng quyền quản trị |
-| SD-03 | [F03](../../docs/srs/module-tv3-listing.md) | Đăng và sửa tin thiết bị |
-| SD-04 | [F04](../../docs/srs/module-tv4-discovery.md) | Khám phá thiết bị và lưu vào giỏ quan tâm |
-| SD-05 | [F05](../../docs/srs/module-tv5-purchase.md) | Gửi yêu cầu mua |
-| SD-06 | [F06](../../docs/srs/module-tv6-transaction.md) | Chấp nhận yêu cầu mua và xác nhận giao dịch |
-| SD-07 | [F07](../../docs/srs/module-tv7-exchange.md) | Chấp nhận trao đổi và khóa đồng thời hai thiết bị |
-| SD-08 | [F08](../../docs/srs/module-tv8-admin-report.md) | Gửi báo cáo và xử lý vi phạm |
+| SD-01 | [F01](../srs/module-tv1-auth.md) | Đăng nhập và kiểm tra tài khoản |
+| SD-02 | [F02](../srs/module-tv2-catalog.md) | Xem danh mục và thêm danh mục bằng quyền quản trị |
+| SD-03 | [F03](../srs/module-tv3-listing.md) | Đăng và sửa tin thiết bị |
+| SD-04 | [F04](../srs/module-tv4-discovery.md) | Khám phá thiết bị và lưu vào giỏ quan tâm |
+| SD-05 | [F05](../srs/module-tv5-purchase.md) | Gửi yêu cầu mua |
+| SD-06 | [F06](../srs/module-tv6-transaction.md) | Chấp nhận yêu cầu mua và xác nhận giao dịch |
+| SD-07 | [F07](../srs/module-tv7-exchange.md) | Chấp nhận trao đổi và khóa đồng thời hai thiết bị |
+| SD-08 | [F08](../srs/module-tv8-admin-report.md) | Gửi báo cáo và xử lý vi phạm |
 | SD-09 | F07 / Notification | Phát và đọc thông báo trong ứng dụng |
 | SD-10 | F03 / F04 | Upload ảnh trực tiếp và lưu gallery tin đăng |
 
@@ -19,6 +21,7 @@ SD-01–SD-08 mô tả các luồng đại diện của F01–F08. Sprint 3 bổ
 
 ```mermaid
 sequenceDiagram
+    autonumber
     actor User as Người dùng
     participant UI as "UI: Trang /login"
     participant API as "API: POST /api/auth/login"
@@ -54,12 +57,13 @@ sequenceDiagram
     UI-->>-User: Hiển thị kết quả đăng nhập
 ```
 
-Route đăng nhập kiểm tra mật khẩu và trạng thái tài khoản trước khi gắn cookie phiên HTTP-only. [Đặc tả F01](../../docs/srs/module-tv1-auth.md) · [Route Handler](../../src/app/api/auth/login/route.ts)
+Route đăng nhập kiểm tra mật khẩu và trạng thái tài khoản trước khi gắn cookie phiên HTTP-only. [Đặc tả F01](../srs/module-tv1-auth.md) · [Route Handler](../../../src/app/api/auth/login/route.ts)
 
 ## Hình 2 — SD-02 · Xem danh mục và thêm danh mục bằng quyền quản trị
 
 ```mermaid
 sequenceDiagram
+    autonumber
     actor Visitor as Khách truy cập
     actor Admin as Quản trị viên
     participant HTTP as "HTTP: Trình khách HTTP"
@@ -110,12 +114,13 @@ sequenceDiagram
     HTTP-->>Admin: Kết quả tạo danh mục
 ```
 
-Danh mục có thể được đọc công khai. Tạo danh mục yêu cầu quyền quản trị và dữ liệu hợp lệ. [Đặc tả F02](../../docs/srs/module-tv2-catalog.md) · [Route Handler](../../src/app/api/categories/route.ts)
+Danh mục có thể được đọc công khai. Tạo danh mục yêu cầu quyền quản trị và dữ liệu hợp lệ. [Đặc tả F02](../srs/module-tv2-catalog.md) · [Route Handler](../../../src/app/api/categories/route.ts)
 
 ## Hình 3 — SD-03 · Đăng và sửa tin thiết bị
 
 ```mermaid
 sequenceDiagram
+    autonumber
     actor Seller as Người bán
     participant UI as "UI: Trang tạo và quản lý tin"
     participant API as "API: POST /api/listings và PATCH /api/listings/[id]"
@@ -166,12 +171,13 @@ sequenceDiagram
     UI-->>-Seller: Hiển thị kết quả lưu tin
 ```
 
-Tin mới vào hàng chờ duyệt. Khi sửa, service kiểm tra chủ sở hữu và dùng cập nhật có điều kiện nếu có thay đổi. [Đặc tả F03](../../docs/srs/module-tv3-listing.md) · [Route Handler](../../src/app/api/listings/route.ts)
+Tin mới vào hàng chờ duyệt. Khi sửa, service kiểm tra chủ sở hữu và dùng cập nhật có điều kiện nếu có thay đổi. [Đặc tả F03](../srs/module-tv3-listing.md) · [Route Handler](../../../src/app/api/listings/route.ts)
 
 ## Hình 4 — SD-04 · Khám phá thiết bị và lưu vào giỏ quan tâm
 
 ```mermaid
 sequenceDiagram
+    autonumber
     actor User as Người dùng
     participant Page as "Page: App Router trang tin đăng"
     participant Query as "Query: Discovery Queries"
@@ -221,12 +227,13 @@ sequenceDiagram
     UI-->>-User: Hiển thị trạng thái lưu
 ```
 
-Trang khám phá truy vấn dữ liệu từ Server Component. Giỏ quan tâm được cập nhật qua API và phát sự kiện để đồng bộ giao diện. [Đặc tả F04](../../docs/srs/module-tv4-discovery.md) · [Route Handler](../../src/app/api/cart/route.ts)
+Trang khám phá truy vấn dữ liệu từ Server Component. Giỏ quan tâm được cập nhật qua API và phát sự kiện để đồng bộ giao diện. [Đặc tả F04](../srs/module-tv4-discovery.md) · [Route Handler](../../../src/app/api/cart/route.ts)
 
 ## Hình 5 — SD-05 · Gửi yêu cầu mua
 
 ```mermaid
 sequenceDiagram
+    autonumber
     actor Buyer as Người mua
     participant UI as "UI: Modal yêu cầu mua"
     participant API as "API: POST /api/purchase-requests"
@@ -264,12 +271,13 @@ sequenceDiagram
     UI-->>-Buyer: Hiển thị kết quả gửi yêu cầu
 ```
 
-Giá gửi bằng 0 đại diện cho lựa chọn giá niêm yết. Service kiểm tra lại tình trạng tin và yêu cầu đang chờ trước khi ghi. [Đặc tả F05](../../docs/srs/module-tv5-purchase.md) · [Route Handler](../../src/app/api/purchase-requests/route.ts)
+Giá gửi bằng 0 đại diện cho lựa chọn giá niêm yết. Service kiểm tra lại tình trạng tin và yêu cầu đang chờ trước khi ghi. [Đặc tả F05](../srs/module-tv5-purchase.md) · [Route Handler](../../../src/app/api/purchase-requests/route.ts)
 
 ## Hình 6 — SD-06 · Chấp nhận yêu cầu mua và xác nhận giao dịch
 
 ```mermaid
 sequenceDiagram
+    autonumber
     actor Seller as Người bán
     actor Buyer as Người mua
     participant UI as "UI: Trang xử lý đơn và giao dịch"
@@ -344,15 +352,16 @@ sequenceDiagram
     end
 ```
 
-Khóa có điều kiện giúp ngăn hai yêu cầu cùng được chấp nhận cho một tin. Trạng thái COMPLETED chỉ được ghi khi cả hai bên xác nhận. [Đặc tả F06](../../docs/srs/module-tv6-transaction.md) · [Route Handler](../../src/app/api/purchase-requests/%5Bid%5D/accept/route.ts)
+Khóa có điều kiện giúp ngăn hai yêu cầu cùng được chấp nhận cho một tin. Trạng thái COMPLETED chỉ được ghi khi cả hai bên xác nhận. [Đặc tả F06](../srs/module-tv6-transaction.md) · [Route Handler](../../../src/app/api/purchase-requests/%5Bid%5D/accept/route.ts)
 
 ## Hình 7 — SD-07 · Chấp nhận trao đổi và khóa đồng thời hai thiết bị
 
 ```mermaid
 sequenceDiagram
+    autonumber
     actor Owner as Người nhận đề nghị
     participant UI as "UI: ExchangesWorkspace"
-    participant API as "API: PATCH /api/exchange-offers/[id]/accept"
+    participant API as "API: POST /api/exchange-offers/[id]/accept"
     participant Guard as "Guard: Auth"
     participant Exchange as "Exchange: Exchange Service"
     participant State as "State: Listing State"
@@ -361,7 +370,7 @@ sequenceDiagram
     participant SQLite as ":SQLite"
 
     Owner->>+UI: Xác nhận chấp nhận đề nghị ở tab Đã nhận
-    UI->>+API: PATCH /api/exchange-offers/{id}/accept
+    UI->>+API: POST /api/exchange-offers/{id}/accept
     API->>Guard: assertSameOrigin(request), requireUser(request)
     alt [Yêu cầu hoặc phiên không hợp lệ]
         Guard-->>API: Lỗi xác thực hoặc nguồn yêu cầu
@@ -369,6 +378,7 @@ sequenceDiagram
     else [Phiên hợp lệ]
         Guard-->>API: ID người nhận
         API->>+Exchange: acceptExchangeOffer(receiverId, offerId)
+        Exchange->>Exchange: Đối soát hạn riêng, chờ hàng đợi ghi runExchangeWrite
         Exchange->>+DB: Bắt đầu prisma.$transaction và đọc đề nghị với X, Y
         DB->>+SQLite: Thực thi truy vấn
         SQLite-->>-DB: Kết quả truy vấn
@@ -376,7 +386,7 @@ sequenceDiagram
         alt [Không tìm thấy đề nghị hoặc sai người nhận]
             Exchange-->>API: 404 hoặc 403
         else [Đúng người nhận]
-            Exchange->>Exchange: Kiểm tra quyền sở hữu Y, hai tin khác nhau, X cho đổi và chưa có giao dịch
+            Exchange->>Exchange: Kiểm tra chủ X/Y, PENDING còn hạn, hai tài khoản ACTIVE, X cho đổi và chưa có giao dịch
             Exchange->>State: assertExchangeOfferTransition và assertListingTransition cho X, Y
             alt [Đề nghị hoặc hai tin không còn hợp lệ]
                 Exchange-->>API: 409 và rollback
@@ -389,10 +399,11 @@ sequenceDiagram
                 alt [Không khóa đủ hai tin hoặc đề nghị vừa đổi trạng thái]
                     Exchange-->>API: 409 và rollback toàn bộ
                 else [Hai tin đã khóa và đề nghị đã được chấp nhận]
-                    Exchange->>DB: Đọc ID và người gửi các offer/request cạnh tranh PENDING trên X hoặc Y
+                    Exchange->>DB: Đọc ID, proposerId và receiverId của offer cạnh tranh, buyerId của yêu cầu mua trên X hoặc Y
                     Exchange->>DB: Từ chối có điều kiện ExchangeOffer đã đọc và kiểm tra số bản ghi
                     Exchange->>DB: Từ chối PurchaseRequest PENDING cho X hoặc Y
                     Exchange->>DB: Tạo EXCHANGE IN_PROGRESS gắn X, Y và đề nghị
+                    Exchange->>Exchange: Chọn đối tác ngoài giao dịch chính cho từng offer, có thể là receiver
                     Exchange->>+Notify: createNotification ACCEPTED và createNotifications auto-reject, truyền tx
                     Notify->>DB: notification.create và createMany trong cùng transaction
                     DB-->>Notify: Kết quả ghi hoặc lỗi
@@ -414,12 +425,13 @@ sequenceDiagram
     UI-->>-Owner: Cập nhật đề nghị hoặc hiển thị lỗi
 ```
 
-Khóa hai tin, chấp nhận đề nghị, từ chối yêu cầu cạnh tranh, tạo giao dịch và tạo thông báo phải thành công trong cùng transaction. Nếu ghi lỗi, mọi thay đổi đều rollback. [Đặc tả F07](../../docs/srs/module-tv7-exchange.md) · [Route Handler](../../src/app/api/exchange-offers/%5Bid%5D/accept/route.ts)
+Khóa hai tin, chấp nhận đề nghị, từ chối yêu cầu cạnh tranh, tạo giao dịch và tạo thông báo phải thành công trong cùng transaction. Nếu ghi lỗi, mọi thay đổi đều rollback. [Đặc tả F07](../srs/module-tv7-exchange.md) · [Route Handler](../../../src/app/api/exchange-offers/%5Bid%5D/accept/route.ts)
 
 ## Hình 8 — SD-08 · Gửi báo cáo và xử lý vi phạm
 
 ```mermaid
 sequenceDiagram
+    autonumber
     actor User as Người dùng
     actor Admin as Quản trị viên
     participant UI as "UI: Giao diện báo cáo và quản trị"
@@ -484,13 +496,14 @@ sequenceDiagram
     UI-->>Admin: Hiển thị kết quả xử lý
 ```
 
-Quản trị viên có thể cập nhật báo cáo và gỡ tin đủ điều kiện trong cùng transaction. [Đặc tả F08](../../docs/srs/module-tv8-admin-report.md) · [Route Handler](../../src/app/api/reports/route.ts)
+Quản trị viên có thể cập nhật báo cáo và gỡ tin đủ điều kiện trong cùng transaction. [Đặc tả F08](../srs/module-tv8-admin-report.md) · [Route Handler](../../../src/app/api/reports/route.ts)
 
 
 ## Hình 9 — SD-09 · Phát và đọc thông báo trong ứng dụng [TV7]
 
 ```mermaid
 sequenceDiagram
+    autonumber
     actor Sender as Người đề nghị B
     actor Receiver as Người nhận A
     participant ExchangeUI as "view: ExchangeOfferModal"
@@ -570,12 +583,13 @@ sequenceDiagram
 
 TV7 hiện thực phần phát thông báo trao đổi, bao gồm auto-reject ở SD-07. Chuông thông báo thuộc TV4; API đọc và đánh dấu đã đọc thuộc TV5, đã được mô tả trong hợp đồng API tích hợp. API đọc lọc theo userId hiện tại; helper tạo thông báo chỉ dùng ở bước ghi. Chi tiết giới hạn và đối soát của trao đổi nằm tại UC-21/UC-22.
 
-Nguồn đối chiếu là [hợp đồng API tích hợp](../02-thietke/04-hop-dong-api.md), [Exchange Service](../../src/features/exchange/service.ts) và [helper thông báo](../../src/lib/notifications.ts).
+Nguồn đối chiếu là [hợp đồng API tích hợp](../../02-thietke/04-hop-dong-api.md), [Exchange Service](../../../src/features/exchange/service.ts) và [helper thông báo](../../../src/lib/notifications.ts).
 
 ## Hình 10 — SD-10 · Upload ảnh trực tiếp và lưu gallery tin đăng [TV7]
 
 ```mermaid
 sequenceDiagram
+    autonumber
     actor Seller as Người bán
     participant Form as "view: ListingForm theo contract TV3"
     participant Upload as "api: POST /api/listings/upload theo contract TV3"
@@ -633,4 +647,4 @@ sequenceDiagram
 
 Hình mô tả giao tiếp upload/gallery của TV3 và Lightbox của TV4 theo hợp đồng API tích hợp. Ảnh upload tạo URL; người bán lưu tin sau đó mới ghi imagesJson. Tin cần ở trạng thái ACTIVE để hiển thị công khai; việc đạt ACTIVE theo cơ chế kiểm duyệt của phân hệ Đăng tin.
 
-Nguồn đối chiếu là [hợp đồng API tích hợp](../02-thietke/04-hop-dong-api.md), [ListingForm hiện có](../../src/features/listing/components/ListingForm.tsx), [Listing Service](../../src/features/listing/service.ts) và [Discovery Queries](../../src/features/discovery/queries.ts).
+Nguồn đối chiếu là [hợp đồng API tích hợp](../../02-thietke/04-hop-dong-api.md), [ListingForm hiện có](../../../src/features/listing/components/ListingForm.tsx), [Listing Service](../../../src/features/listing/service.ts) và [Discovery Queries](../../../src/features/discovery/queries.ts).

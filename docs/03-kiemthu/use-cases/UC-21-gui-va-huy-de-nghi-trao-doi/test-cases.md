@@ -1,17 +1,17 @@
-# Test Cases - UC-21: Gửi và hủy đề nghị trao đổi
+# Test Cases - UC-21: Gửi, chỉnh sửa và hủy đề nghị trao đổi
 
 - **Nguồn đặc tả:** [UC-21-gui-va-huy-de-nghi-trao-doi/dac-ta.md](../../../01-phantich/use-cases/UC-21-gui-va-huy-de-nghi-trao-doi/dac-ta.md).
-- **Endpoint liên quan:** `GET /api/exchange-offers`, `POST /api/exchange-offers`, `POST /api/exchange-offers/[id]/cancel`.
+- **Endpoint liên quan:** `GET /api/exchange-offers`, `POST /api/exchange-offers`, `POST /api/exchange-offers/[id]/cancel`, `PATCH /api/exchange-offers/[id]`.
 - **Quy tắc thiết kế kiểm chứng:** Template 9; mỗi dòng là một kịch bản hoặc giá trị biên độc lập, có AC nguồn. BVA tiền bù [0,2147483647], cặp hai chiều, tối đa 5 PENDING trên Y, hạn 7 ngày, quyền actor và transaction nguyên tử.
 - **Dữ liệu:** fixture Vitest tạo user/tin riêng có UUID, không dùng hoặc xóa dữ liệu seed. Kiểm thử tay dùng `an@nhom5.vn`, `binh@nhom5.vn`, `mua@nhom5.vn`, `admin@nhom5.vn`, mật khẩu `123456` theo AGENTS; cần tự chuẩn bị X/Y ACTIVE phù hợp, không giả định seed lúc nào cũng có tin ở đúng trạng thái.
-- **Bằng chứng:** [tests/exchange.test.ts](../../../../tests/exchange.test.ts) và [biên bản kiểm chứng TV7](../../../specs/007-exchange/verification.md). Mã TC-F07-* là định danh test kế thừa; các ca bổ sung dùng TC-21/TC-22. Mỗi mã ở cột Cách test được đối chiếu với mã nguồn test; một test tham số hóa có thể chứng minh nhiều dòng TC tài liệu.
-- **Trạng thái kiểm chứng ngày 14/12/2026:** snapshot `b49baa1`; code nghiệp vụ cùng nền main `e75cda5`. `npm run check` đạt TypeScript, **16/16** tệp và **546/546** lượt test; riêng `tests/exchange.test.ts` **91/91**. Production build thành công; có **3 cảnh báo tracing filesystem** tại `listing/image-cleanup.ts` và `listing/upload.ts`. Kiểm thử chạy trên bản sao code cùng CSDL riêng, không tác động dữ liệu demo.
-- **Kiểm chứng tài liệu:** **25/25 AC** của UC-21/UC-22 có TC truy vết; tổng **96 dòng TC** (UC-21: 67, UC-22: 29). Đã kiểm tra lại cú pháp **10/10** sơ đồ Mermaid trong hai đặc tả, liên kết và UTF-8. Kiểm tra cú pháp sơ đồ không thay thế nghiệm thu hình hiển thị trên trình duyệt.
-- **Phạm vi kết quả UI:** Các dòng Edge/CDP giữ kết quả Pass đã ghi trong hồ sơ nghiệm thu trước đợt chỉnh docs, được lưu tại commit `d1722d4`. Đợt này chưa chạy lại tương tác UI/timeout hoặc render sơ đồ trên Edge. Test render server chỉ chứng minh nội dung tĩnh; không dùng kết quả 546 test tự động để suy ra toàn bộ ca UI đã chạy lại.
+- **Bằng chứng:** [tests/exchange.test.ts](../../../../tests/exchange.test.ts) và [biên bản V1 lưu trữ](../../../_archive-sprint3/specs/007-exchange/verification.md). Mã TC-F07-* là định danh test kế thừa; các ca bổ sung dùng TC-21/TC-22. Mỗi mã ở cột Cách test được đối chiếu với mã nguồn test; một test tham số hóa có thể chứng minh nhiều dòng TC tài liệu.
+- **Kiểm chứng V2 ngày 19/12/2026:** code TV7-01..08 tại `c2fa355`, nền `v2` tại `571f3d3`, bổ sung bộ test TV7-09..10 trên nhánh `feat/tv7-v2-exchange-tests-docs`. `npm run check` đạt TypeScript, **16/16 tệp**, **621/621 test**; riêng `tests/exchange.test.ts` **161/161**. Chạy trực tiếp trên repo chính với `prisma/test.db` cô lập, không ghi CSDL demo. Build của code nghiệp vụ tại `c2fa355` đã đạt; đợt này chỉ đổi test và tài liệu, không thay mã chạy.
+- **Kiểm chứng tài liệu:** **35/35 AC** có TC truy vết; **147 dòng TC** (UC-21: 109, UC-22: 38); **12 sơ đồ Mermaid** trong hai đặc tả; đối chiếu mã AC/TC và tên test, kiểm tra liên kết, UTF-8 và cú pháp Mermaid. Kiểm tra cú pháp không thay thế nghiệm thu bố cục hình.
+- **Phạm vi kết quả:** Test tự động gọi route thật với SQLite thật, không mock Prisma hoặc Auth. Mock helper thông báo chỉ dùng để chứng minh rollback khi helper lỗi. Các ca UI cũ giữ kết quả nghiệm thu V1 tại `d1722d4`; ca UI/timeout bổ sung V2 chưa chạy lại được ghi **Chưa chạy**. Render tĩnh không chứng minh đầy đủ tương tác trên trình duyệt. Biên bản V1 ở liên kết trên chỉ là lịch sử, không phải kết quả V2.
 
 ---
 
-## 1. `US-21.1` - Gửi máy y kèm tiền bù để đổi lấy máy x
+## 1. `US-21.1` - Gửi máy Y kèm tiền bù để đổi lấy máy X
 
 | Mã TC | Mã AC | Loại | Dữ liệu đầu vào & Tiền điều kiện | Các bước thực hiện | Kết quả mong đợi (HTTP / DB / UI) | Cách test | Kết quả |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -91,8 +91,61 @@
 | **TC-21.3.3-2** | `AC-21.3.3` | Exception | Offer quá hạn, mock helper thông báo ném lỗi | Đối soát; đọc lại DB trước retry | Rollback: offer còn PENDING, không thêm thông báo | Vitest: TC-21.3.5-1 | Pass |
 | **TC-21.3.4-1** | `AC-21.3.4` | Timeout | Offer quá 7 ngày theo createdAt mô phỏng, trước truy cập hợp lệ vẫn PENDING | Đọc trạng thái sau đối soát người ngoài rồi GET theo người tham gia | Không đổi trước truy cập hợp lệ; GET của actor mới CANCELLED, không cần đợi 7 ngày thật | Vitest: TC-21.3.3-1 (thời gian mô phỏng) | Pass |
 | **TC-21.3.5-1** | `AC-21.3.5` | Conflict | Offer vừa được tự hủy | Đối soát lần thứ hai bằng actor còn lại | 0 thay đổi, không thông báo trùng | Vitest: TC-21.3.1-1 | Pass |
-| **TC-21.3.5-2** | `AC-21.3.5` | Conflict | Offer quá hạn; hai actor truy cập đồng thời | Promise.all GET của A/B | Chỉ hai thông báo, một lần CANCELLED, response 200 hoặc 409 khi tranh chấp | Vitest: TC-21.3.5-2 | Pass |
+| **TC-21.3.5-2** | `AC-21.3.5` | Conflict | Offer quá hạn; hai actor truy cập đồng thời | Promise.all GET của A/B | Chỉ hai thông báo, một lần CANCELLED, cả hai response 200 trong cùng tiến trình, không báo lặp | Vitest: TC-21.3.5-2 | Pass |
+
+### Bổ sung kiểm thử V2 cho các User Story hiện có
+
+| Mã TC | Mã AC | Loại | Dữ liệu đầu vào & Tiền điều kiện | Các bước thực hiện | Kết quả mong đợi (HTTP / DB / UI) | Cách test | Kết quả |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **TC-21.1.5-7** | `AC-21.1.5` | Conflict | Y chưa có đề nghị; 8 X khác nhau | Promise.all 8 POST dùng chung Y | 5 lần 201, 3 lần 409; đúng 5 PENDING và 5 thông báo, Y chưa bị khóa | Vitest: TV7-09-LIMIT | Pass |
+| **TC-21.1.3-23** | `AC-21.1.3` | Exception | Đối tác tạo/chấp nhận bị LOCKED hoặc đổi sang ADMIN | Gọi route, đọc lại tin và thông báo | 403; không khóa máy, không thêm thông báo | Vitest: V2-02; TV7-09-ROLE | Pass |
+| **TC-21.2.2-6** | `AC-21.2.2` | Alternative | page/limit âm, rỗng, sai kiểu, thập phân hoặc quá 100 | GET theo ma trận tham số | Mặc định/round xuống/clamp đúng helper; limit=0.5 hiện thành 0, items rỗng | Vitest: TV7-09-PAGE | Pass |
+| **TC-21.2.3-4** | `AC-21.2.3` | Exception | page=Infinity, 1000001 hoặc 1e308 | GET danh sách | 400 VALIDATION_ERROR | Vitest: TV7-09-PAGE-ERROR | Pass |
+| **TC-21.2.2-7** | `AC-21.2.2` | Alternative | 3 đề nghị có cùng createdAt | GET hai trang liên tiếp, limit=2 | Không mất/trùng ID, sắp xếp phụ id giảm dần; total=3 | Vitest: TV7-09-ORDER | Pass |
+| **TC-21.3.5-3** | `AC-21.3.5` | Conflict | 3 đề nghị đủ hạn, một còn hạn và một đã REJECTED | 3 lần đối soát đồng thời từ hai bên | Chỉ 3 dòng CANCELLED, 6 thông báo; không đụng hai dòng còn lại hoặc tạo giao dịch | Vitest: TV7-09-BATCH | Pass |
+
+## 4. `US-21.4` - Chỉnh sửa tiền bù và lời nhắn trước khi đối tác quyết định
+
+| Mã TC | Mã AC | Loại | Dữ liệu đầu vào & Tiền điều kiện | Các bước thực hiện | Kết quả mong đợi (HTTP / DB / UI) | Cách test | Kết quả |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **TC-21.4.1-1** | `AC-21.4.1` | Happy Path | B là proposer, đề nghị hợp lệ; cashTopUp=0 | PATCH, đọc lại DB và thông báo | 200; tiền bù 0, trường khác và createdAt giữ nguyên; một thông báo tới A, no-store | Vitest: TV7-10-CASH với 0 | Pass |
+| **TC-21.4.1-2** | `AC-21.4.1` | Happy Path | B là proposer, đề nghị hợp lệ; cashTopUp=1 | PATCH, đọc lại DB và thông báo | 200; tiền bù 1, trường khác và createdAt giữ nguyên; một thông báo tới A, no-store | Vitest: TV7-10-CASH với 1 | Pass |
+| **TC-21.4.1-3** | `AC-21.4.1` | Happy Path | B là proposer, đề nghị hợp lệ; cashTopUp=2147483646 | PATCH, đọc lại DB và thông báo | 200; tiền bù 2147483646, trường khác và createdAt giữ nguyên; một thông báo tới A, no-store | Vitest: TV7-10-CASH với 2147483646 | Pass |
+| **TC-21.4.1-4** | `AC-21.4.1` | Happy Path | B là proposer, đề nghị hợp lệ; cashTopUp=2147483647 | PATCH, đọc lại DB và thông báo | 200; tiền bù 2147483647, trường khác và createdAt giữ nguyên; một thông báo tới A, no-store | Vitest: TV7-10-CASH với 2147483647 | Pass |
+| **TC-21.4.1-5** | `AC-21.4.1` | Happy Path | Tiền bù và lời nhắn cùng thay đổi | PATCH cả hai trường | 200; lưu nội dung đã trim, báo A; không khóa tin, không gia hạn | Vitest: V2-04: sửa tiền bù/lời nhắn | Pass |
+| **TC-21.4.2-1** | `AC-21.4.2` | Alternative | Lời nhắn cũ khác rỗng; PATCH message trắng | PATCH rồi đọc DB | message=null; tiền bù không đổi | Vitest: TV7-10-MESSAGE với trắng | Pass |
+| **TC-21.4.2-2** | `AC-21.4.2` | Alternative | Lời nhắn cũ khác rỗng; PATCH message=null | PATCH rồi đọc DB | Xóa lời nhắn; tiền bù không đổi | Vitest: TV7-10-MESSAGE với null | Pass |
+| **TC-21.4.2-3** | `AC-21.4.2` | Alternative | Lời nhắn mới đúng 500 ký tự, không gửi cashTopUp | PATCH message | 200; lưu đủ 500 ký tự; giữ tiền bù | Vitest: TV7-10-MESSAGE với 500 ký tự | Pass |
+| **TC-21.4.2-4** | `AC-21.4.2` | Alternative | Dữ liệu chuẩn hóa giống hiện tại | PATCH lại tiền bù hiện có | 200; không thêm thông báo và không đổi thời hạn | Vitest: V2-04: sửa tiền bù/lời nhắn, nhánh no-op | Pass |
+| **TC-21.4.3-1** | `AC-21.4.3` | Exception | cashTopUp=-1 | PATCH đề nghị còn hiệu lực | 400; không đổi nội dung hoặc thông báo | Vitest: V2-04: chỉnh sửa từ chối dữ liệu sai | Pass |
+| **TC-21.4.3-2** | `AC-21.4.3` | Exception | cashTopUp=1.5 | PATCH đề nghị còn hiệu lực | 400; không đổi nội dung hoặc thông báo | Vitest: V2-04: chỉnh sửa từ chối dữ liệu sai | Pass |
+| **TC-21.4.3-3** | `AC-21.4.3` | Exception | cashTopUp=2147483648 | PATCH đề nghị còn hiệu lực | 400; không đổi nội dung hoặc thông báo | Vitest: V2-04: chỉnh sửa từ chối dữ liệu sai | Pass |
+| **TC-21.4.3-4** | `AC-21.4.3` | Exception | cashTopUp là chuỗi hoặc null | PATCH đề nghị còn hiệu lực | 400; không đổi nội dung hoặc thông báo | Vitest: V2-04: chỉnh sửa từ chối dữ liệu sai | Pass |
+| **TC-21.4.3-5** | `AC-21.4.3` | Exception | message dài 501 ký tự | PATCH đề nghị còn hiệu lực | 400; không đổi nội dung hoặc thông báo | Vitest: V2-04: chỉnh sửa từ chối dữ liệu sai | Pass |
+| **TC-21.4.3-6** | `AC-21.4.3` | Exception | JSON hỏng | PATCH đề nghị còn hiệu lực | 400; không đổi nội dung hoặc thông báo | Vitest: V2-04: JSON hỏng bị từ chối | Pass |
+| **TC-21.4.3-7** | `AC-21.4.3` | Exception | Body null, array hoặc giá trị vô hướng | PATCH đề nghị còn hiệu lực | 400; không đổi nội dung hoặc thông báo | Vitest: TV7-10-BODY | Pass |
+| **TC-21.4.3-8** | `AC-21.4.3` | Exception | Body chứa trường danh tính/trạng thái hoặc kiểu trường không hợp lệ | PATCH đề nghị còn hiệu lực | 400; không đổi nội dung hoặc thông báo | Vitest: TV7-10-BODY | Pass |
+| **TC-21.4.3-9** | `AC-21.4.3` | Exception | Không có phiên đăng nhập | PATCH và đọc lại dữ liệu | 401 UNAUTHENTICATED; không ghi một phần | Vitest: V2-04: chặn sửa sai người | Pass |
+| **TC-21.4.3-10** | `AC-21.4.3` | Exception | Cookie không hợp lệ | PATCH và đọc lại dữ liệu | 401 UNAUTHENTICATED; không ghi một phần | Vitest: TV7-10-AUTH với invalid-cookie | Pass |
+| **TC-21.4.3-11** | `AC-21.4.3` | Exception | Người nhận A tự sửa đề nghị của B | PATCH và đọc lại dữ liệu | 403 FORBIDDEN; không ghi một phần | Vitest: V2-04: chặn sửa sai người | Pass |
+| **TC-21.4.3-12** | `AC-21.4.3` | Exception | Người ngoài có phiên hợp lệ | PATCH và đọc lại dữ liệu | 403 FORBIDDEN; không ghi một phần | Vitest: TV7-10-AUTH với outsider | Pass |
+| **TC-21.4.3-13** | `AC-21.4.3` | Exception | ADMIN có phiên hợp lệ | PATCH và đọc lại dữ liệu | 403 FORBIDDEN; không ghi một phần | Vitest: TV7-10-AUTH với admin | Pass |
+| **TC-21.4.3-14** | `AC-21.4.3` | Exception | B đang bị khóa | PATCH và đọc lại dữ liệu | 403 FORBIDDEN; không ghi một phần | Vitest: TV7-10-LOCKED với proposer | Pass |
+| **TC-21.4.3-15** | `AC-21.4.3` | Exception | A đang bị khóa | PATCH và đọc lại dữ liệu | 403 FORBIDDEN; không ghi một phần | Vitest: TV7-10-LOCKED với receiver | Pass |
+| **TC-21.4.3-16** | `AC-21.4.3` | Exception | Origin khác nguồn | PATCH và đọc lại dữ liệu | 403 FORBIDDEN; không ghi một phần | Vitest: V2-04: chặn sửa sai người, nhánh CSRF | Pass |
+| **TC-21.4.3-17** | `AC-21.4.3` | Exception | ID đề nghị không tồn tại | PATCH và đọc lại dữ liệu | 404 NOT_FOUND; không ghi một phần | Vitest: TV7-10-404 | Pass |
+| **TC-21.4.3-18** | `AC-21.4.3` | Exception | Helper thông báo ném lỗi sau khi cập nhật | PATCH và đọc lại dữ liệu | 500 INTERNAL_ERROR; rollback cả nội dung và thông báo; không ghi một phần | Vitest: V2-04: JSON hỏng bị từ chối và lỗi thông báo hoàn tác | Pass |
+| **TC-21.4.4-1** | `AC-21.4.4` | Timeout | Modal chỉnh sửa có dữ liệu; chặn phản hồi PATCH quá 15 giây | Lưu, chờ lỗi và khôi phục mạng; kiểm tra lại danh sách | Lỗi trong modal, giữ dữ liệu, nhả nút; không suy đoán server chưa commit | UI: thao tác mạng/timeout; chưa chạy lại trong đợt TV7-09..12 | Chưa chạy |
+| **TC-21.4.5-1** | `AC-21.4.5` | Conflict | Đề nghị đã CANCELLED | PATCH nội dung mới | 409; không hồi sinh đề nghị; tự hủy quá hạn đã đối soát vẫn giữ | Vitest: V2-04: chặn sửa sai người, nhánh kết thúc | Pass |
+| **TC-21.4.5-2** | `AC-21.4.5` | Conflict | Đề nghị đã ACCEPTED | PATCH nội dung mới | 409; không hồi sinh đề nghị; tự hủy quá hạn đã đối soát vẫn giữ | Vitest: TV7-10-TERMINAL với accept | Pass |
+| **TC-21.4.5-3** | `AC-21.4.5` | Conflict | Đề nghị đã REJECTED | PATCH nội dung mới | 409; không hồi sinh đề nghị; tự hủy quá hạn đã đối soát vẫn giữ | Vitest: TV7-10-TERMINAL với reject | Pass |
+| **TC-21.4.5-4** | `AC-21.4.5` | Conflict | Đề nghị đã quá hạn 7 ngày | PATCH nội dung mới | 409; không hồi sinh đề nghị; tự hủy quá hạn đã đối soát vẫn giữ | Vitest: V2-04: chỉnh sửa hết hạn | Pass |
+| **TC-21.4.5-5** | `AC-21.4.5` | Conflict | X hoặc Y bị ẩn, X tắt nhận đổi hoặc một máy đổi chủ | PATCH nội dung mới | 409; không hồi sinh đề nghị; tự hủy quá hạn đã đối soát vẫn giữ | Vitest: TV7-10-LISTING | Pass |
+| **TC-21.4.5-6** | `AC-21.4.5` | Conflict | PATCH chạy song song với accept | Promise.all hai request | Accept thành công; PATCH chỉ được ghi trước accept hoặc trả 409; đúng một Transaction | Vitest: V2-04: sửa và chấp nhận cùng lúc | Pass |
+| **TC-21.4.5-7** | `AC-21.4.5` | Conflict | PATCH chạy song song với cancel hoặc reject | Promise.all hai request | Cuối cùng CANCELLED/REJECTED; PATCH không hồi sinh; số thông báo khớp số thao tác thành công | Vitest: TV7-10-RACE | Pass |
+| **TC-21.4.5-8** | `AC-21.4.5` | Conflict | Hai PATCH sửa hai trường khác nhau | Promise.all sửa tiền bù và lời nhắn | Cả hai 200 theo hàng đợi; giữ cả hai thay đổi, hai thông báo tới A | Vitest: TV7-10-PARTIAL | Pass |
+
 
 ---
 
-Truy vết: mọi AC của các User Story trên đều xuất hiện trong cột Mã AC. Trong thử nghiệm concurrency SQLite, 409 có thể đến từ kiểm tra trạng thái/count hoặc lỗi tranh chấp Prisma được ánh xạ; không yêu cầu chính xác một thông điệp lỗi duy nhất. Trong rollback helper, 500 là kết quả mong đợi của ca kiểm thử lỗi, không phải toàn bộ bộ test thất bại.
+Truy vết: mọi AC của các User Story trên đều xuất hiện trong cột Mã AC. 409 là kết quả của thao tác ghi không còn thỏa trạng thái. Riêng hai GET đối soát cùng tiến trình phải đều 200; không chấp nhận 409 chỉ vì dòng hết hạn đã được luồng khác chuyển. Trong rollback helper, 500 là kết quả mong đợi của ca kiểm thử lỗi, không phải toàn bộ bộ test thất bại.
