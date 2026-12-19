@@ -28,6 +28,7 @@
 
 import { PrismaClient } from "@prisma/client";
 import { hash } from "bcryptjs";
+import { ensureSqlitePragmas } from "../src/lib/prisma";
 import {
   EXTRA_SEED_BRANDS,
   EXTRA_SEED_LISTINGS,
@@ -442,6 +443,88 @@ const LISTINGS: SeedListing[] = [
     exchangePreference: null,
     status: "ACTIVE",
   },
+  // --- 4 tin mẫu V2 phục vụ giao dịch IN_PROGRESS / DISPUTED / HIDDEN / REJECTED ---
+  {
+    id: "lst-demo-intx-1",
+    seller: "binh@nhom5.vn",
+    category: "laptop",
+    brand: "apple",
+    title: "MacBook Air M2 13 inch 8GB/256GB - Đang giao dịch",
+    description:
+      "Máy mẫu phục vụ luồng giao dịch đang xử lý (IN_PROGRESS), pin 96%, nguyên hộp sạc zin.",
+    price: 21000000,
+    condition: "LIKE_NEW",
+    specs: {
+      cpu: "Apple M2",
+      ram: "8GB",
+      storage: "256GB SSD",
+      screen: '13.6" Liquid Retina',
+    },
+    images: ["/images/macbook-air-m3.jpg"],
+    allowExchange: false,
+    exchangePreference: null,
+    status: "IN_TRANSACTION",
+  },
+  {
+    id: "lst-demo-disputed-1",
+    seller: "chi@nhom5.vn",
+    category: "dien-thoai",
+    brand: "apple",
+    title: "iPhone 14 Pro 128GB - Giao dịch tranh chấp mẫu",
+    description:
+      "Tin mẫu đang bị khóa trong giao dịch tranh chấp (DISPUTED) để demo phân xử Admin.",
+    price: 16500000,
+    condition: "GOOD",
+    specs: {
+      screen: "6.1 inch OLED",
+      chip: "Apple A16 Bionic",
+      storage: "128GB",
+      battery: "90%",
+    },
+    images: ["/images/iphone-15-pro-max.jpg"],
+    allowExchange: false,
+    exchangePreference: null,
+    status: "IN_TRANSACTION",
+  },
+  {
+    id: "lst-demo-hidden-1",
+    seller: "an@nhom5.vn",
+    category: "tai-nghe-dong-ho",
+    brand: "apple",
+    title: "AirPods Max USB-C - Tin tạm ẩn mẫu",
+    description:
+      "Tin đăng đang ở trạng thái tạm ẩn (HIDDEN) để kiểm thử hiển thị và quyền riêng tư.",
+    price: 10900000,
+    condition: "LIKE_NEW",
+    specs: {
+      type: "Over-ear",
+      connectivity: "Bluetooth 5.0",
+      anc: "Có",
+    },
+    images: ["/images/sony-wh-1000xm5.png"],
+    allowExchange: false,
+    exchangePreference: null,
+    status: "HIDDEN",
+  },
+  {
+    id: "lst-demo-rejected-1",
+    seller: "chi@nhom5.vn",
+    category: "linh-kien-phu-kien",
+    brand: null,
+    title: "Cáp sạc nhanh 100W - Tin bị từ chối mẫu",
+    description:
+      "Tin mẫu ở trạng thái bị từ chối kiểm duyệt (REJECTED) để kiểm thử luồng sửa và gửi duyệt lại.",
+    price: 120000,
+    condition: "FAIR",
+    specs: {
+      power: "100W",
+      cable: "USB-C 1.5m",
+    },
+    images: ["/images/anker-65w-gan.png"],
+    allowExchange: false,
+    exchangePreference: null,
+    status: "REJECTED",
+  },
 ];
 
 /* ------------------------------------------------------------------------- */
@@ -449,6 +532,7 @@ const LISTINGS: SeedListing[] = [
 /* ------------------------------------------------------------------------- */
 async function main() {
   console.log("🌱 Bắt đầu seed dữ liệu...");
+  await ensureSqlitePragmas(prisma);
 
   // --- Categories ---
   const categoryIdBySlug = new Map<string, string>();
@@ -563,6 +647,8 @@ async function main() {
   const adminId = userIdByEmail.get("admin@nhom5.vn");
   const buyerId = userIdByEmail.get("mua@nhom5.vn");
   const sellerAnId = userIdByEmail.get("an@nhom5.vn");
+  const sellerBinhId = userIdByEmail.get("binh@nhom5.vn");
+  const sellerChiId = userIdByEmail.get("chi@nhom5.vn");
   if (buyerId) {
     await prisma.purchaseRequest.upsert({
       where: { id: "pr-demo-1" },
@@ -637,7 +723,7 @@ async function main() {
     // Giao dịch mẫu đã hoàn tất cho Apple Watch Series 9 (trạng thái SOLD) để hiển thị đánh giá
     await prisma.transaction.upsert({
       where: { id: "tx-demo-completed-1" },
-      update: {},
+      update: { resolutionType: "MUTUAL_CONFIRMED" },
       create: {
         id: "tx-demo-completed-1",
         type: "PURCHASE",
@@ -647,6 +733,7 @@ async function main() {
         buyerConfirmed: true,
         sellerConfirmed: true,
         status: "COMPLETED",
+        resolutionType: "MUTUAL_CONFIRMED",
         completedAt: new Date("2026-04-10T10:30:00.000Z"),
       },
     });
@@ -680,8 +767,9 @@ async function main() {
     });
 
     // Hội thoại duy nhất giữa Phạm Minh Mua và Nguyễn Văn An (đính kèm sản phẩm trên tin mở đầu)
+    // Lưu lại ID trả về từ upsert để tránh lỗi FK nếu 2 user mẫu đã tạo hội thoại qua UI trước đó
     const demoPairKey = [buyerId, sellerAnId].sort().join(":");
-    await prisma.conversation.upsert({
+    const demoConv = await prisma.conversation.upsert({
       where: { participantKey: demoPairKey },
       update: {},
       create: {
@@ -696,10 +784,10 @@ async function main() {
 
     await prisma.message.upsert({
       where: { id: "msg-demo-1" },
-      update: { listingId: "lst-iphone15pm" },
+      update: { conversationId: demoConv.id, listingId: "lst-iphone15pm" },
       create: {
         id: "msg-demo-1",
-        conversationId: "conv-demo-1",
+        conversationId: demoConv.id,
         senderId: buyerId,
         listingId: "lst-iphone15pm",
         content: "Chào bạn, iPhone 15 Pro Max này còn không ạ? Pin còn bao nhiêu % và còn hộp cáp zin không?",
@@ -710,14 +798,87 @@ async function main() {
 
     await prisma.message.upsert({
       where: { id: "msg-demo-2" },
-      update: {},
+      update: { conversationId: demoConv.id },
       create: {
         id: "msg-demo-2",
-        conversationId: "conv-demo-1",
+        conversationId: demoConv.id,
         senderId: sellerAnId,
         content: "Chào bạn, máy vẫn còn nhé. Pin 98%, fullbox cáp zin chưa sửa chữa. Bạn ở khu vực nào có thể qua xem máy trực tiếp ạ.",
         isRead: false,
         createdAt: new Date("2026-04-12T08:15:00.000Z"),
+      },
+    });
+
+    // Tin đã lưu mẫu (/saved) cho Phạm Minh Mua
+    for (const savedListingId of ["lst-mba-m3", "lst-sony-xm5"]) {
+      await prisma.cartItem.upsert({
+        where: {
+          userId_listingId: {
+            userId: buyerId,
+            listingId: savedListingId,
+          },
+        },
+        update: {},
+        create: {
+          userId: buyerId,
+          listingId: savedListingId,
+        },
+      });
+    }
+  }
+
+  // --- Giao dịch mẫu V2 (IN_PROGRESS & DISPUTED) và đề nghị trao đổi PENDING ---
+  if (buyerId && sellerBinhId) {
+    await prisma.transaction.upsert({
+      where: { id: "tx-demo-inprogress-1" },
+      update: {},
+      create: {
+        id: "tx-demo-inprogress-1",
+        type: "PURCHASE",
+        listingId: "lst-demo-intx-1",
+        buyerId,
+        sellerId: sellerBinhId,
+        buyerConfirmed: false,
+        sellerConfirmed: false,
+        status: "IN_PROGRESS",
+      },
+    });
+  }
+
+  if (buyerId && sellerChiId) {
+    await prisma.transaction.upsert({
+      where: { id: "tx-demo-disputed-1" },
+      update: {},
+      create: {
+        id: "tx-demo-disputed-1",
+        type: "PURCHASE",
+        listingId: "lst-demo-disputed-1",
+        buyerId,
+        sellerId: sellerChiId,
+        buyerConfirmed: false,
+        sellerConfirmed: true,
+        firstConfirmedAt: new Date("2026-04-13T14:00:00.000Z"),
+        status: "DISPUTED",
+        disputedById: buyerId,
+        disputedAt: new Date("2026-04-14T09:00:00.000Z"),
+        disputeReason: "Thiết bị nhận được có vết xước màn hình không ghi trong mô tả.",
+      },
+    });
+  }
+
+  if (sellerChiId && sellerAnId) {
+    await prisma.exchangeOffer.upsert({
+      where: { id: "eo-demo-1" },
+      update: {},
+      create: {
+        id: "eo-demo-1",
+        targetListingId: "lst-mba-m3",
+        offeredListingId: "lst-rog-g14",
+        proposerId: sellerChiId,
+        receiverId: sellerAnId,
+        cashTopUp: 0,
+        message: "Đề nghị trao đổi ngang sang MacBook Air M3 để làm việc di động.",
+        status: "PENDING",
       },
     });
   }
@@ -728,6 +889,9 @@ async function main() {
     categories: await prisma.category.count(),
     brands: await prisma.brand.count(),
     listings: await prisma.listing.count(),
+    exchangeOffers: await prisma.exchangeOffer.count(),
+    cartItems: await prisma.cartItem.count(),
+    transactions: await prisma.transaction.count(),
     conversations: await prisma.conversation.count(),
     reviews: await prisma.review.count(),
     notifications: await prisma.notification.count(),
