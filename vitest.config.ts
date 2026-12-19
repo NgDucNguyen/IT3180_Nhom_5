@@ -8,14 +8,26 @@ import { defineConfig } from "vitest/config";
  * Chạy: npm test  |  npm run check (typecheck + test)
  *
  * Lưu ý: Next.js tự nạp `.env` khi chạy app, nhưng Vitest thì không.
- * Vì vậy file này nạp `.env` thủ công để Prisma có DATABASE_URL.
+ * Test luôn chạy trên `prisma/test.db` (tách biệt hoàn toàn khỏi `prisma/dev.db`).
  */
+
+const DEFAULT_TEST_DB_URL =
+  "file:./test.db?connection_limit=1&pool_timeout=10";
 
 // Nạp .env (Node >= 20.12). Bỏ qua nếu file không tồn tại.
 try {
   process.loadEnvFile(".env");
 } catch {
   // Không có .env (ví dụ trên CI) -> dùng biến môi trường sẵn có
+}
+
+// Cô lập hoàn toàn DB kiểm thử khỏi prisma/dev.db
+process.env.DATABASE_URL =
+  process.env.TEST_DATABASE_URL || DEFAULT_TEST_DB_URL;
+
+// Đảm bảo có JWT_SECRET hợp lệ khi chạy trên môi trường sạch (CI)
+if (!process.env.JWT_SECRET || Buffer.byteLength(process.env.JWT_SECRET) < 32) {
+  process.env.JWT_SECRET = "vitest-isolated-test-secret-key-at-least-32-bytes";
 }
 
 export default defineConfig({
@@ -27,7 +39,8 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],
-    // Test dùng chung DB local với app -> chạy tuần tự để tránh khoá SQLite
+    globalSetup: ["./tests/global-setup.ts"],
+    // Các file test dùng chung prisma/test.db -> chạy tuần tự để tránh khóa SQLite
     fileParallelism: false,
   },
 });

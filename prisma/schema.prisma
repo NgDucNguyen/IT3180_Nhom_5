@@ -40,6 +40,7 @@ model User {
   coverUrl     String?
   role         String   @default("USER")
   status       String   @default("ACTIVE")
+  tokenVersion Int      @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -136,6 +137,8 @@ model Listing {
   attachedMessages       Message[]
 
   @@index([sellerId])
+  @@index([sellerId, status])
+  @@index([sellerId, createdAt])
   @@index([categoryId])
   @@index([brandId])
   @@index([categoryId, status])
@@ -166,6 +169,7 @@ model PurchaseRequest {
 
   @@index([listingId, status])
   @@index([buyerId])
+  @@index([buyerId, listingId, status])
   @@map("purchase_requests")
 }
 
@@ -251,6 +255,7 @@ model Transaction {
   @@index([sellerId])
   @@index([disputedById])
   @@index([listingId])
+  @@index([secondaryListingId])
   @@map("transactions")
 }
 
@@ -274,7 +279,9 @@ model Report {
 
   @@index([status])
   @@index([listingId])
+  @@index([listingId, status])
   @@index([reporterId])
+  @@index([reporterId, listingId, status])
   @@map("reports")
 }
 
@@ -382,7 +389,8 @@ model Conversation {
   lastMessageAt  DateTime @default(now())
   createdAt      DateTime @default(now())
 
-  listing  Listing   @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  // Restrict để tránh xóa nhầm 1 tin đăng làm bay toàn bộ lịch sử chat 1-1 dùng chung giữa 2 thành viên.
+  listing  Listing   @relation(fields: [listingId], references: [id], onDelete: Restrict)
   buyer    User      @relation("ConversationBuyer", fields: [buyerId], references: [id], onDelete: Cascade)
   seller   User      @relation("ConversationSeller", fields: [sellerId], references: [id], onDelete: Cascade)
   messages Message[]
