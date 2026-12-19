@@ -105,13 +105,19 @@ export function TransactionsWorkspace({
   const [notice, setNotice] = useState("");
 
   async function refreshTransactions() {
-    const res = await fetch("/api/transactions", {
+    const res = await fetch("/api/transactions?page=1&limit=50", {
       credentials: "same-origin",
       cache: "no-store",
     });
     if (res.ok) {
-      const body = (await res.json()) as { data?: TransactionDTO[] };
-      if (body.data) setTransactions(body.data);
+      const body = (await res.json()) as {
+        data?: TransactionDTO[] | { items?: TransactionDTO[] };
+      };
+      if (Array.isArray(body.data)) {
+        setTransactions(body.data);
+      } else if (body.data?.items) {
+        setTransactions(body.data.items);
+      }
     }
   }
 

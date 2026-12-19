@@ -417,33 +417,79 @@ export async function rejectPurchaseRequest(
   return result.rejectedRequest;
 }
 
-/** Lịch sử & đơn giao dịch của user theo vai trò buyer, seller hoặc all. */
-export async function listUserTransactions(
+function buildUserTransactionWhere(
   userId: string,
   role: "all" | "buyer" | "seller" = "all",
   type?: TransactionType,
   status?: TransactionStatus,
-) {
-  // Tự động đối soát các giao dịch quá hạn (0/2 sau 7 ngày -> hủy; 1/2 sau 72h -> hoàn tất)
-  await reconcileExpiredTransactions();
-
+): Prisma.TransactionWhereInput {
   const roleFilter: Prisma.TransactionWhereInput =
     role === "buyer"
       ? { buyerId: userId }
       : role === "seller"
         ? { sellerId: userId }
         : { OR: [{ buyerId: userId }, { sellerId: userId }] };
-  const where: Prisma.TransactionWhereInput = {
+  return {
     ...roleFilter,
     ...(type ? { type } : {}),
     ...(status ? { status } : {}),
   };
+}
+
+/** Lịch sử & đơn giao dịch của user theo vai trò buyer, seller hoặc all. */
+export async function listUserTransactions(
+  userId: string,
+  role: "all" | "buyer" | "seller" = "all",
+  type?: TransactionType,
+  status?: TransactionStatus,
+  limit = 100,
+) {
+  // Chỉ đối soát giao dịch quá hạn của user hiện tại theo batch để tránh quét toàn DB
+  await reconcileExpiredTransactions(new Date(), { userId, batchSize: 50 });
+
+  const where = buildUserTransactionWhere(userId, role, type, status);
 
   return prisma.transaction.findMany({
     where,
     orderBy: { createdAt: "desc" },
+    take: Math.max(1, Math.min(limit, 100)),
     select: TRANSACTION_SELECT,
   });
+}
+
+/** Phân trang lịch sử & đơn giao dịch của user theo chuẩn API V2. */
+export async function listUserTransactionsPaginated(params: {
+  userId: string;
+  role?: "all" | "buyer" | "seller";
+  type?: TransactionType;
+  status?: TransactionStatus;
+  page: number;
+  limit: number;
+  skip: number;
+}) {
+  await reconcileExpiredTransactions(new Date(), {
+    userId: params.userId,
+    batchSize: 50,
+  });
+
+  const where = buildUserTransactionWhere(
+    params.userId,
+    params.role ?? "all",
+    params.type,
+    params.status,
+  );
+  const [items, total] = await Promise.all([
+    prisma.transaction.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip: params.skip,
+      take: params.limit,
+      select: TRANSACTION_SELECT,
+    }),
+    prisma.transaction.count({ where }),
+  ]);
+
+  return { items, page: params.page, limit: params.limit, total };
 }
 
 function assertParticipantAndInProgress(
@@ -1136,20 +1182,38 @@ export async function disputeTransaction(
   return result.transaction;
 }
 
+export interface ReconcileOptions {
+  /** Giới hạn phạm vi đối soát theo thành viên hiện tại để giảm tải truy vấn. */
+  userId?: string;
+  /** Giới hạn số giao dịch xử lý mỗi lượt (mặc định 50, tối đa 200). */
+  batchSize?: number;
+}
+
 /**
  * Tự động xử lý các giao dịch IN_PROGRESS bị quá hạn xác nhận (Lazy Reconciliation):
- * - 0/2 bên xác nhận quá 7 ngày -> tự hủy (CANCELLED) & mở khóa tin về ACTIVE.
+ * - 0/2 bên xác nhận quá 7 ngày -> tự hủy (CANCELLED) & mở khóa tin về ACTIVE (hoặc HIDDEN nếu chủ bị khóa).
  * - 1/2 bên đã xác nhận quá 72 giờ mà bên kia không phản hồi -> tự hoàn tất (COMPLETED) & chốt SOLD/EXCHANGED.
  */
-export async function reconcileExpiredTransactions(now: Date = new Date()) {
+export async function reconcileExpiredTransactions(
+  now: Date = new Date(),
+  options: ReconcileOptions = {},
+) {
   const threshold72h = new Date(
     now.getTime() - TRANSACTION_TIMEOUT_MS.SINGLE_CONFIRMED_AUTO_COMPLETE,
   );
+  const take = Math.max(1, Math.min(options.batchSize ?? 50, 200));
   const candidates = await prisma.transaction.findMany({
     where: {
       status: TRANSACTION_STATUS.IN_PROGRESS,
       createdAt: { lte: threshold72h },
+      ...(options.userId
+        ? {
+            OR: [{ buyerId: options.userId }, { sellerId: options.userId }],
+          }
+        : {}),
     },
+    orderBy: { createdAt: "asc" },
+    take,
     select: {
       id: true,
       type: true,
