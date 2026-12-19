@@ -1,5 +1,6 @@
 import { randomUUID, createHmac } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { AuthRateLimiter, authRateLimiter } from "@/features/auth/rate-limit";
 import * as bcrypt from "bcryptjs";
 import { compare, hash } from "bcryptjs";
 import { NextRequest } from "next/server";
@@ -35,8 +36,25 @@ function request(path: string, body?: unknown, session?: string) {
 }
 
 beforeAll(() => { process.env.JWT_SECRET = randomUUID() + randomUUID(); });
+beforeEach(() => authRateLimiter.clear());
 
 describe("TV1 V2 - thu hồi phiên", () => {
+  it("TV1-03: sliding window chặn theo IP hoặc email, hết cửa sổ và reset cho phép lại", async () => {
+    const limiter = new AuthRateLimiter();
+    for (let i = 0; i < 10; i++) limiter.check("login", "ip-a", "a@test.vn", i);
+    expect(() => limiter.check("login", "ip-b", "a@test.vn", 10)).toThrow("Quá nhiều");
+    expect(() => limiter.check("login", "ip-a", "b@test.vn", 10)).toThrow("Quá nhiều");
+    expect(() => limiter.check("login", "ip-a", "a@test.vn", 300_010)).not.toThrow();
+    const reset = limiter.check("register", "ip-a", "b@test.vn", 0);
+    reset();
+    for (let i = 0; i < 5; i++) limiter.check("register", "ip-a", "b@test.vn", i);
+    expect(() => limiter.check("register", "ip-a", "b@test.vn", 6)).toThrow("Quá nhiều");
+    const missing = `rate-${randomUUID()}@example.test`;
+    for (let i = 0; i < 10; i++) expect((await login(request("login", { email: missing, password }))).status).toBe(401);
+    const blocked = await login(request("login", { email: missing, password }));
+    expect(blocked.status).toBe(429);
+    expect((await blocked.json()).error.code).toBe("RATE_LIMITED");
+  });
   it("TV1-02: chặn secret mẫu ngoài test và chạy bcrypt khi email không tồn tại", async () => {
     const original = process.env.JWT_SECRET;
     try {
