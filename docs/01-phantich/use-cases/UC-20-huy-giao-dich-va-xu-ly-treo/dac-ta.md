@@ -37,16 +37,17 @@ Thành viên có thể hủy giao dịch `IN_PROGRESS`; nếu đối tác đã x
 ## 5. Các luồng con
 
 - **S-1: Thành viên hủy giao dịch**
-  1. `PATCH /api/transactions/[id]/cancel` đọc `reason` từ JSON body; body không hợp lệ được xem như không có lý do.
-  2. Chỉ participant của giao dịch `IN_PROGRESS` được hủy. Nếu đối tác đã xác nhận, lý do phải không rỗng; mọi lý do phải không quá 500 ký tự.
+  1. `PATCH /api/transactions/[id]/cancel` đọc `request.text()`; nếu body rỗng (0 byte) xem như không truyền lý do; nếu JSON hỏng, sai cấu trúc hoặc `reason` không phải chuỗi thì trả `400 VALIDATION_ERROR` (không nuốt lỗi).
+  2. Chỉ participant của giao dịch `IN_PROGRESS` được hủy. Nếu giao dịch đã quá hạn 7 ngày (0/2) hoặc 72 giờ (1/2), hệ thống tự hủy/tự hoàn tất ngay, commit rồi mới trả `409 CONFLICT`. Nếu đối tác đã xác nhận, lý do phải không rỗng; mọi lý do phải không quá 500 ký tự.
   3. Cập nhật Transaction sang `CANCELLED`, `resolutionType=USER_CANCELLED`, lưu lý do (hoặc null khi được phép).
-  4. Mở listing chính `IN_TRANSACTION -> ACTIVE`; với EXCHANGE mở cả listing phụ; thông báo đối tác với lý do nếu có.
+  4. Mở listing chính `IN_TRANSACTION -> ACTIVE` (hoặc chuyển sang `HIDDEN` nếu chủ tin đang `LOCKED`, tuân thủ state machine 2 bước `IN_TRANSACTION -> ACTIVE -> HIDDEN`); với EXCHANGE áp dụng tương tự cho listing phụ; thông báo đối tác với lý do nếu có.
   5. Nếu xác nhận hoàn tất thắng race trước, cancel không còn điều kiện `IN_PROGRESS` và trả `409`.
 - **S-2: Thành viên báo tranh chấp**
-  1. `POST /api/transactions/[id]/dispute` kiểm tra Same-Origin, phiên, participant và reason.
+  1. `POST /api/transactions/[id]/dispute` kiểm tra Same-Origin, phiên, participant, đối soát deadline trước khi ghi và kiểm tra reason.
   2. Cập nhật nguyên tử status `IN_PROGRESS -> DISPUTED`, ghi `disputedAt`, `disputedById`, `disputeReason`.
   3. Gửi notification đối tác. Hiện tại notification dùng `TRANSACTION_CONFIRMED_BY_PARTNER` để tái sử dụng type có sẵn.
   4. Participant không thể confirm, cancel hoặc remind khi `DISPUTED`; deadline evaluator trả `CLOSED`, reconciliation không chọn trạng thái này.
+  5. Trên giao diện `/transactions`, người dùng lọc được trạng thái `DISPUTED`; lỗi thao tác hiển thị trực tiếp bên trong `ConfirmDialog` và hỗ trợ đầy đủ Dark Mode.
 - **S-3: Lazy reconciliation giao dịch treo**
   1. `reconcileExpiredTransactions()` chỉ quét Transaction `IN_PROGRESS`.
   2. Nếu cả hai cờ xác nhận false và `now >= createdAt + 7 ngày`, đổi sang `CANCELLED`, `AUTO_CANCELLED`, mở lại listing (một hoặc hai) và báo hai bên.

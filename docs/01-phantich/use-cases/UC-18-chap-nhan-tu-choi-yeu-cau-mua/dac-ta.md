@@ -280,3 +280,9 @@ stateDiagram-v2
 ```
 
 Sơ đồ tập trung vào vòng đời PurchaseRequest; nhánh chấp nhận tạo Transaction `IN_PROGRESS` và chuyển Listing `ACTIVE -> IN_TRANSACTION` như mô tả ở Activity Diagram.
+
+## 12. Cập nhật Elade V2
+
+- **Khóa nguyên tử & kiểm tra TTL 7 ngày:** Cả `acceptPurchaseRequest` và `rejectPurchaseRequest` đều kiểm tra quyền chủ tin trước, sau đó kiểm tra hạn `PURCHASE_REQUEST_TTL_MS` (7 ngày). Nếu đã quá hạn, hệ thống chuyển trạng thái sang `CANCELLED` bằng `updateMany`, commit rồi mới trả `409 CONFLICT` (không bị rollback). Thao tác chuyển `PENDING -> ACCEPTED` / `REJECTED` dùng `updateMany` kèm điều kiện `status: PENDING` và kiểm tra `count === 1`.
+- **Chặn người mua bị khóa:** `acceptPurchaseRequest` từ chối `403 FORBIDDEN` nếu `buyer.status !== USER_STATUS.ACTIVE`.
+- **Thông báo đúng bên thứ 3:** Khi từ chối `ExchangeOffer` cạnh tranh trong `acceptPurchaseRequest`, nếu tin bị khóa là `offeredListingId` thì thông báo gửi cho `receiverId`, ngược lại gửi cho `proposerId`, tránh tự gửi thông báo cho chính người bán vừa chấp nhận đơn mua.

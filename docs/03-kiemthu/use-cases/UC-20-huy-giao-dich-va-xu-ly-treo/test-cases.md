@@ -36,3 +36,15 @@
 | **TC-20.2.5-1** | `AC-20.2.5` | Admin | Transaction `DISPUTED`, listing `IN_TRANSACTION`, Admin có lý do | Gọi `cancelTransactionByAdmin` | `CANCELLED/ADMIN_CANCELLED`; listing về `ACTIVE`; audit `CANCEL_TRANSACTION`; cả hai user nhận notification. Admin route cancel hiện có. | `Vitest` service | Pass |
 | **TC-20.2.6-1** | `AC-20.2.6` | Admin | Transaction `DISPUTED`, PURCHASE; Admin reason hợp lệ | Gọi `completeTransactionByAdmin` trực tiếp ở service | `COMPLETED/ADMIN_COMPLETED`; hai cờ true; listing `SOLD`; audit `COMPLETE_TRANSACTION`; notification hai bên. Chỉ xác minh service-level. | `Vitest` service | Pass |
 | **TC-20.2.6-2** | `AC-20.2.6` | Integration | Transaction `DISPUTED`, EXCHANGE; cần gọi từ Admin UI/API | Thực hiện Admin complete end-to-end | Kỳ vọng cả hai listing `EXCHANGED`; hiện chưa có route/UI Admin complete nên chưa thể thực thi end-to-end. | `Vitest` API + UI | Chưa chạy |
+
+## 3. Kiểm thử bổ sung Elade V2 (`tests/transaction-routes.test.ts` trên `prisma/test.db`)
+
+| Mã TC | Mã AC | Loại | Kịch bản kiểm thử | Kết quả mong đợi | Kết quả |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **TC-20-V2-01** | `AC-20.1.1` | Validation | `PATCH .../cancel` gửi JSON hỏng (`{invalid-json`) hoặc sai kiểu `reason` | Trả `400 VALIDATION_ERROR`, giữ nguyên giao dịch `IN_PROGRESS`. | Pass |
+| **TC-20-V2-02** | `AC-20.1.5` | Concurrency | Hai request hủy gọi song song (body rỗng 0-byte) | Đúng 1 trả `200`, 1 trả `409`; tin mở lại `ACTIVE`. | Pass |
+| **TC-20-V2-03** | `AC-20.1.1` | Security | Hủy giao dịch có chủ tin đang `LOCKED` | Giao dịch `CANCELLED`, tin chuyển `HIDDEN` thay vì `ACTIVE`. | Pass |
+| **TC-20-V2-04** | `AC-20.2.3` | Boundary | Hủy hoặc báo tranh chấp trên đơn 1/2 quá 72 giờ | Trả `409` và tự động hoàn tất (`AUTO_COMPLETED`, tin thành `SOLD`). | Pass |
+| **TC-20-V2-05** | `AC-20.1.3` | Validation / Security | `POST .../dispute` thiếu phiên, CSRF sai, người ngoài, lý do rỗng / >500 ký tự | Trả đúng `401`, `403`, `400`. | Pass |
+| **TC-20-V2-06** | `AC-20.1.4` | State | Báo tranh chấp đóng băng timer quá 7 ngày, chặn confirm/cancel/remind/dispute lặp | `reconcileExpiredTransactions` giữ nguyên `DISPUTED`; 4 thao tác đều trả `409`. | Pass |
+| **TC-20-V2-07** | `AC-20.2.5` | Admin | `cancelTransactionByAdmin` trên đơn `DISPUTED` | Kết quả trả về phản ánh đúng `listing.status = ACTIVE` sau khi mở khóa. | Pass |
