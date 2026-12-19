@@ -57,6 +57,8 @@ https://elade.onrender.com
 
 ## 📋 DANH SÁCH CÁC USE CASE
 
+> **Lưu ý nhánh & mã UC:** Nhánh `main` là bản đóng băng V1; phát triển bản nâng cấp **V2** thực hiện trên nhánh `v2`. Bảng dưới đây là tổng hợp 30 chức năng nghiệp vụ tổng quan; bộ đặc tả & kiểm thử chi tiết chính thức theo chuẩn 26 mã `UC-01..UC-26` nằm tại `docs/01-phantich/use-cases/` và `docs/03-kiemthu/use-cases/`.
+
 ### Nhóm 1: Tài khoản & Hồ sơ cá nhân (Auth & Profile)
 | Mã UC | Tên Use Case | Actor | Mô tả ngắn |
 |---|---|---|---|
