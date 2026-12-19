@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Container } from "@/components/layout";
@@ -6,12 +7,18 @@ import {
   LocationPinIcon,
   UserProfileIcon,
 } from "@/components/ui/Icons";
+import { getCatalogBrands, getCatalogCategories } from "@/features/catalog";
 import { SellerListings } from "@/features/listing/components/SellerListings";
 import { requireListingPageUser } from "@/features/listing/page-auth";
 import { getSellerListings } from "@/features/listing/service";
 import { isListingStatus } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Tin đăng của tôi | Elade",
+  description: "Quản lý, chỉnh sửa, ẩn/hiện, đẩy tin và đăng lại thiết bị trên Elade.",
+};
 
 export default async function SellerListingsPage({
   searchParams,
@@ -28,7 +35,11 @@ export default async function SellerListingsPage({
   const statusValue = params.get("status");
   const status = statusValue && isListingStatus(statusValue) ? statusValue : undefined;
   if (!status) params.delete("status");
-  const result = await getSellerListings(user.id, params);
+  const [result, categories, brands] = await Promise.all([
+    getSellerListings(user.id, params),
+    getCatalogCategories(),
+    getCatalogBrands(),
+  ]);
   // Sửa/ẩn/bỏ ẩn có thể làm trang cuối của bộ lọc biến mất sau khi tải lại.
   const lastPage = Math.max(1, Math.ceil(result.total / result.limit));
   if (result.page > lastPage) {
@@ -83,6 +94,8 @@ export default async function SellerListingsPage({
           <SellerListings
             result={result}
             status={status}
+            initialCategories={categories.map(({ id, name }) => ({ id, name }))}
+            initialBrands={brands.map(({ id, name }) => ({ id, name }))}
             createdMode={
               rawParams.created === "auto"
                 ? "auto"

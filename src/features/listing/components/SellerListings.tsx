@@ -10,18 +10,21 @@ import { isListingEditable } from "@/lib/listing-state";
 import { parseSpecsJson } from "@/features/discovery/utils";
 import { isListingDeletable } from "../rules";
 import { listingApi } from "../api";
-import type { DeleteListingResult, SellerListing, SellerListingsResult } from "../types";
+import type { DeleteListingResult, ListingCatalogOption, SellerListing, SellerListingsResult } from "../types";
 import { ListingForm } from "./ListingForm";
 
-export function SellerListings({ result, status, createdMode }: {
+export function SellerListings({ result, status, createdMode, initialCategories, initialBrands }: {
   result: SellerListingsResult;
   status?: ListingStatus;
   createdMode?: "auto" | "pending";
+  initialCategories?: ListingCatalogOption[];
+  initialBrands?: ListingCatalogOption[];
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState<SellerListing | null>(null);
   const [visibilityTarget, setVisibilityTarget] = useState<SellerListing | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SellerListing | null>(null);
+  const [relistTarget, setRelistTarget] = useState<SellerListing | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState(
@@ -87,6 +90,43 @@ export function SellerListings({ result, status, createdMode }: {
     }
   }
 
+  async function handleBump(listing: SellerListing) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await listingApi<SellerListing>(`/api/listings/${listing.id}/bump`, { method: "POST" });
+      setNotice(`Đã đẩy tin "${listing.title}" lên vị trí mới nhất.`);
+      router.refresh();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Không thể đẩy tin lúc này. Vui lòng thử lại.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRelist() {
+    if (!relistTarget || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const created = await listingApi<SellerListing>(`/api/listings/${relistTarget.id}/relist`, { method: "POST" });
+      setNotice(
+        created.status === LISTING_STATUS.ACTIVE
+          ? `Đã đăng lại tin "${created.title}" và được duyệt tự động hiển thị công khai.`
+          : `Đã đăng lại tin "${created.title}" và gửi chờ kiểm duyệt.`,
+      );
+      router.refresh();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Không thể đăng lại tin. Vui lòng thử lại.");
+    } finally {
+      setBusy(false);
+      setRelistTarget(null);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -113,9 +153,51 @@ export function SellerListings({ result, status, createdMode }: {
           {result.items.map((listing) => {
             const editable = isListingEditable(listing.status);
             const canToggle = listing.status === LISTING_STATUS.ACTIVE || listing.status === LISTING_STATUS.HIDDEN;
+            const canBump = listing.status === LISTING_STATUS.ACTIVE;
+            const canRelist =
+              listing.status === LISTING_STATUS.SOLD ||
+              listing.status === LISTING_STATUS.EXCHANGED ||
+              listing.status === LISTING_STATUS.REJECTED;
             const canViewPublic = listing.status === LISTING_STATUS.ACTIVE || !editable;
             const conditionDetail = parseSpecsJson(listing.specsJson).conditionDetail;
-            return (
+            async function handleBump(listing: SellerListing) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await listingApi<SellerListing>(`/api/listings/${listing.id}/bump`, { method: "POST" });
+      setNotice(`Đã đẩy tin "${listing.title}" lên vị trí mới nhất.`);
+      router.refresh();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Không thể đẩy tin lúc này. Vui lòng thử lại.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRelist() {
+    if (!relistTarget || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const created = await listingApi<SellerListing>(`/api/listings/${relistTarget.id}/relist`, { method: "POST" });
+      setNotice(
+        created.status === LISTING_STATUS.ACTIVE
+          ? `Đã đăng lại tin "${created.title}" và được duyệt tự động hiển thị công khai.`
+          : `Đã đăng lại tin "${created.title}" và gửi chờ kiểm duyệt.`,
+      );
+      router.refresh();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Không thể đăng lại tin. Vui lòng thử lại.");
+    } finally {
+      setBusy(false);
+      setRelistTarget(null);
+    }
+  }
+
+  return (
               <article key={listing.id} aria-label={listing.title}>
                 <Card className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 flex-1 space-y-2">
@@ -133,6 +215,8 @@ export function SellerListings({ result, status, createdMode }: {
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
                     {canViewPublic && <Link href={`/listings/${listing.id}`} className="rounded-xl px-3 py-2 text-xs font-semibold text-[#7c4a2d] hover:bg-[#f5ece4]">Xem tin</Link>}
+                    {canBump && <Button variant="outline" size="sm" disabled={busy} onClick={() => void handleBump(listing)}>Đẩy tin</Button>}
+                    {canRelist && <Button variant="outline" size="sm" disabled={busy} onClick={() => { setError(""); setRelistTarget(listing); }}>Đăng lại</Button>}
                     {editable && <Button variant="outline" size="sm" disabled={busy} onClick={() => { setError(""); setEditing(listing); }}>Sửa tin</Button>}
                     {canToggle && <Button variant="outline" size="sm" disabled={busy} onClick={() => setVisibilityTarget(listing)}>
                       {listing.status === LISTING_STATUS.HIDDEN ? "Bỏ ẩn" : "Ẩn tin"}
@@ -149,9 +233,12 @@ export function SellerListings({ result, status, createdMode }: {
       <Pagination currentPage={result.page} totalPages={Math.max(1, Math.ceil(result.total / result.limit))}
         basePath="/seller/listings" searchParams={{ status }} />
       <Modal open={Boolean(editing)} onClose={() => { if (!busy) setEditing(null); }} title="Chỉnh sửa tin đăng" size="xl">
-        {editing && <ListingForm key={editing.id} listing={editing} onSaved={saved}
+        {editing && <ListingForm key={editing.id} listing={editing} initialCategories={initialCategories} initialBrands={initialBrands} onSaved={saved}
           onCancel={() => setEditing(null)} onBusyChange={setBusy} />}
       </Modal>
+      <ConfirmDialog open={Boolean(relistTarget)} onClose={() => { if (!busy) setRelistTarget(null); }}
+        onConfirm={handleRelist} isLoading={busy} title="Đăng lại tin tương tự?" confirmLabel="Đăng lại tin"
+        description="Hệ thống sẽ tạo một tin đăng mới sao chép thông tin từ tin này và kiểm duyệt tự động lại trước khi hiển thị công khai." />
       <ConfirmDialog open={Boolean(visibilityTarget)} onClose={() => { if (!busy) setVisibilityTarget(null); }}
         onConfirm={toggleVisibility} isLoading={busy}
         title={visibilityTarget?.status === LISTING_STATUS.HIDDEN ? "Bỏ ẩn tin đăng?" : "Ẩn tin đăng?"}

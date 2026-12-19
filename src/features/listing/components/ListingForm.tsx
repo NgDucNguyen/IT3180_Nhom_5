@@ -11,6 +11,8 @@ import type { ListingCatalogOption, SellerListing } from "../types";
 
 interface ListingFormProps {
   listing?: SellerListing;
+  initialCategories?: ListingCatalogOption[];
+  initialBrands?: ListingCatalogOption[];
   onSaved?: (listing: SellerListing) => void;
   onCancel?: () => void;
   onBusyChange?: (busy: boolean) => void;
@@ -35,11 +37,24 @@ function readFormJson(value: string | null | undefined): unknown {
   }
 }
 
-export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: ListingFormProps) {
+export function ListingForm({
+  listing,
+  initialCategories,
+  initialBrands,
+  onSaved,
+  onCancel,
+  onBusyChange,
+}: ListingFormProps) {
   const router = useRouter();
-  const [categories, setCategories] = useState<ListingCatalogOption[]>([]);
-  const [brands, setBrands] = useState<ListingCatalogOption[]>([]);
-  const [catalogLoading, setCatalogLoading] = useState(true);
+  const hasServerCatalog =
+    Boolean(initialCategories && initialCategories.length > 0 && initialBrands);
+  const [categories, setCategories] = useState<ListingCatalogOption[]>(
+    initialCategories ?? [],
+  );
+  const [brands, setBrands] = useState<ListingCatalogOption[]>(
+    initialBrands ?? [],
+  );
+  const [catalogLoading, setCatalogLoading] = useState(!hasServerCatalog);
   const [catalogError, setCatalogError] = useState("");
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const initialSpecs = parseSpecsJson(listing?.specsJson);
@@ -66,6 +81,7 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
   const busy = pending || uploading;
 
   useEffect(() => {
+    if (hasServerCatalog && catalogAttempt === 0) return;
     const controller = new AbortController();
     setCatalogLoading(true);
     setCatalogError("");
@@ -82,7 +98,7 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
       if (!controller.signal.aborted) setCatalogLoading(false);
     });
     return () => controller.abort();
-  }, [catalogAttempt]);
+  }, [catalogAttempt, hasServerCatalog]);
 
   async function handleUpload(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.currentTarget.files ?? []);
@@ -389,7 +405,7 @@ export function ListingForm({ listing, onSaved, onCancel, onBusyChange }: Listin
           {onCancel ? <Button variant="outline" onClick={onCancel}>Hủy chỉnh sửa</Button>
             : <Link href="/seller/listings" className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">Tin đăng của tôi</Link>}
           <Button type="submit" size="lg" disabled={pending || catalogLoading || Boolean(catalogError) || (categories.length === 0 && categoryId !== CUSTOM_OPTION_VALUE)}>
-            {pending ? "Đang lưu..." : listing ? "Lưu thay đổi" : "Gửi tin chờ duyệt"}
+            {pending ? "Đang lưu..." : listing ? "Lưu thay đổi" : "Đăng tin ngay"}
           </Button>
         </div>
       </fieldset>

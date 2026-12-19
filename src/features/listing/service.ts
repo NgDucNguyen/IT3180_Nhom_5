@@ -328,3 +328,115 @@ export async function deleteListing(sellerId: string, id: string, expectedUpdate
   const imageCleanupPending = await cleanupListingImages(images);
   return { id, ...(imageCleanupPending ? { imageCleanupPending: true } : {}) };
 }
+
+export const BUMP_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Nhân bản một tin đã bán, đã trao đổi hoặc bị từ chối thành tin đăng mới
+ * (bắt buộc chạy lại qua kiểm duyệt tự động Lớp 1).
+ */
+export async function relistListing(
+  sellerId: string,
+  id: string,
+): Promise<SellerListing> {
+  return prisma.$transaction(async (tx) => {
+    const row = await getOwnedListing(tx, id, sellerId);
+    const status = row.status as ListingStatus;
+    if (
+      status !== LISTING_STATUS.SOLD &&
+      status !== LISTING_STATUS.EXCHANGED &&
+      status !== LISTING_STATUS.REJECTED
+    ) {
+      throw new ListingError(
+        "CONFLICT",
+        "Chỉ có thể đăng lại từ tin đã bán, đã trao đổi hoặc bị từ chối.",
+        409,
+      );
+    }
+
+    const moderation = await evaluateListingAutoModeration(tx, {
+      sellerId,
+      categoryId: row.categoryId,
+      title: row.title,
+      description: row.description,
+      price: row.price,
+      imagesJson: row.imagesJson,
+      exchangePreference: row.exchangePreference,
+      specsJson: row.specsJson,
+      excludeListingId: row.id,
+    });
+
+    const initialStatus =
+      moderation.decision === "AUTO_APPROVED"
+        ? LISTING_STATUS.ACTIVE
+        : LISTING_STATUS.PENDING;
+
+    const cloned = await tx.listing.create({
+      data: {
+        sellerId,
+        categoryId: row.categoryId,
+        brandId: row.brandId,
+        title: row.title,
+        description: row.description,
+        price: row.price,
+        condition: row.condition,
+        specsJson: row.specsJson,
+        imagesJson: row.imagesJson,
+        allowExchange: row.allowExchange,
+        exchangePreference: row.exchangePreference,
+        status: initialStatus,
+      },
+      select: SELLER_LISTING_SELECT,
+    });
+
+    if (initialStatus === LISTING_STATUS.ACTIVE) {
+      await createNotification(
+        {
+          userId: sellerId,
+          type: NOTIFICATION_TYPE.LISTING_APPROVED,
+          title: "Tin đăng lại đã được duyệt tự động",
+          message: `Tin "${cloned.title}" đạt tiêu chuẩn an toàn và đã hiển thị công khai trên Elade.`,
+          link: `/listings/${cloned.id}`,
+        },
+        tx,
+      );
+    }
+
+    return {
+      ...serializeListing(cloned),
+      moderation,
+    };
+  });
+}
+
+/**
+ * Đẩy tin đăng ACTIVE lên mới nhất, áp dụng cooldown 24 giờ để chống spam.
+ */
+export async function bumpListing(
+  sellerId: string,
+  id: string,
+): Promise<SellerListing> {
+  return prisma.$transaction(async (tx) => {
+    const row = await getOwnedListing(tx, id, sellerId);
+    if (row.status !== LISTING_STATUS.ACTIVE) {
+      throw new ListingError(
+        "CONFLICT",
+        "Chỉ có thể đẩy tin đang hiển thị công khai (ACTIVE).",
+        409,
+      );
+    }
+    const elapsedMs = Date.now() - row.updatedAt.getTime();
+    if (elapsedMs < BUMP_COOLDOWN_MS) {
+      const remainingHours = Math.max(
+        1,
+        Math.ceil((BUMP_COOLDOWN_MS - elapsedMs) / (60 * 60 * 1000)),
+      );
+      throw new ListingError(
+        "RATE_LIMITED",
+        `Tin đăng vừa được cập nhật/đẩy gần đây. Vui lòng thử lại sau khoảng ${remainingHours} giờ.`,
+        429,
+      );
+    }
+    return updateOwnedListing(tx, row, { updatedAt: new Date() });
+  });
+}
