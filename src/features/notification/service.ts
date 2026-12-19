@@ -17,6 +17,9 @@ export const NOTIFICATION_GROUPS = {
     NOTIFICATION_TYPE.SHOP_VERIFICATION_CHANGED],
 } satisfies Record<string, NotificationType[]>;
 
+// Gộp mua và trao đổi trên trang thông báo, giữ tương thích các nhóm API cũ.
+const TRANSACTION_NOTIFICATION_TYPES = [...NOTIFICATION_GROUPS.purchase, ...NOTIFICATION_GROUPS.exchange];
+
 /** Link chỉ dùng cùng origin; đường dẫn ngoài hợp đồng về trang tổng quan an toàn. */
 export function safeNotificationLink(link: string): string {
   if (!link.startsWith("/") || link.startsWith("//") || /[\\\s\u0000-\u001f]/.test(link)) return "/";
@@ -26,7 +29,8 @@ export function safeNotificationLink(link: string): string {
     const url = new URL(link, "http://localhost");
     if (url.origin !== "http://localhost") return "/";
     if (/^\/(?:transactions|exchanges|buyer\/requests|seller\/listings|chat|profile|admin)(?:\/|$)/.test(url.pathname)
-      || /^\/(?:listings|users)(?:\/|$)/.test(url.pathname) || url.pathname === "/") return link;
+      || /^\/(?:listings|users)(?:\/|$)/.test(url.pathname) || url.pathname === "/"
+      || url.pathname === "/notifications") return link;
     return "/";
   } catch { return "/"; }
 }
@@ -43,10 +47,11 @@ const NOTIFICATION_SELECT = {
 
 export function parseNotificationFilters(params: URLSearchParams) {
   const group = params.get("group");
-  if (group !== null && !Object.hasOwn(NOTIFICATION_GROUPS, group)) {
+  if (group !== null && group !== "transaction" && !Object.hasOwn(NOTIFICATION_GROUPS, group)) {
     throw new NotificationError("VALIDATION_ERROR", "Nhóm thông báo không hợp lệ.", 400);
   }
-  const types = group === null ? undefined : NOTIFICATION_GROUPS[group as keyof typeof NOTIFICATION_GROUPS];
+  const types = group === null ? undefined : group === "transaction" ? TRANSACTION_NOTIFICATION_TYPES
+    : NOTIFICATION_GROUPS[group as keyof typeof NOTIFICATION_GROUPS];
   const unreadOnly = params.get("unreadOnly") ?? "false";
   if (unreadOnly !== "true" && unreadOnly !== "false") {
     throw new NotificationError("VALIDATION_ERROR", "Bộ lọc chưa đọc không hợp lệ.", 400);

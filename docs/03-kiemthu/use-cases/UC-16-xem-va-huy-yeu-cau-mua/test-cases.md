@@ -69,7 +69,7 @@ sau đối soát thành công, không dùng test rollback làm bằng chứng th
 
 ## 4. Thực thi và bàn giao
 
-Tổng 27 dòng TC truy vết đủ 8/8 AC: 27 Pass, không còn ca Chưa chạy trong bảng chính.
+Kết quả lịch sử ngày 13/12/2026: tổng 27 dòng TC truy vết đủ 8/8 AC, 27 Pass trong bảng chính.
 Không coi việc có dòng TC cho mỗi AC là bằng chứng mọi nhánh UI/biên đã chạy xong.
 
 Chạy `npm.cmd run check` với DATABASE_URL trỏ CSDL kiểm thử riêng đã đồng bộ schema/seed.
@@ -82,3 +82,16 @@ Không thay service accept của TV6; kiểm tra deadline trước accept trực
 Các ca UI đã chạy Chrome headless, fixture riêng; ảnh trong evidence của UC này.
 Ca hủy thành công chờ RSC refresh hoàn tất trước khi kiểm tra nút, không coi thông báo thành công tức thời là DOM đã cập nhật.
 [Báo cáo thực thi chung](../UC-15-gui-yeu-cau-mua/evidence/test-execution.md).
+
+## 5. Hồi quy V2 - TV5-04 (19/12/2026)
+
+| Phạm vi | Kết quả mong đợi | Bằng chứng tự động | Kết quả |
+|---|---|---|---|
+| GET box=received, status=PENDING, limit=1 | data.items/page/limit/total; dữ liệu đúng chủ tin; trang vượt trả rỗng | Vitest purchase: `TV5-01: received lọc, phân trang ổn định và chỉ trả yêu cầu trên tin của người bán hiện tại` | Pass |
+| Các yêu cầu trùng createdAt; có listing thuộc người bán khác | id DESC làm khóa phụ, không lặp/bỏ sót hoặc lộ hộp nhận người khác; box sai 400, LOCKED 403 | Vitest purchase: `TV5-04: received không lặp hoặc bỏ sót khi trùng createdAt, không nhận tin của người bán khác` | Pass |
+| DTO hộp nhận và server list | PENDING/REJECTED có buyer.phone=null; ACCEPTED giữ phone, không sửa phone gốc | Vitest purchase: `TV5-01: không lộ phone của yêu cầu PENDING/REJECTED qua API hoặc danh sách server` | Pass |
+| DTO sent và service của Server Component | PENDING/REJECTED đều che phone, không có passwordHash | Vitest purchase: `TV5-04: danh sách sent và Server Component cũng che phone của PENDING/REJECTED` | Pass |
+
+Đối chiếu V2: `npm.cmd run check` đạt 568/568 test trong 16 file; purchase 32/32, notification 17/17.
+Vitest tự dùng `prisma/test.db` và global setup đồng bộ schema/seed, tách khỏi `prisma/dev.db`.
+Ảnh và kết quả UI ngày 13/12 là lịch sử; chưa kiểm thử lại UI V2 trong lượt này.

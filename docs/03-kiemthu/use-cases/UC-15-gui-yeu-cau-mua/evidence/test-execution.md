@@ -66,12 +66,12 @@ Form `PurchaseRequestForm` của TV5 hoạt động đúng khi mở từ Gửi l
 
 [JSON trình duyệt và mã HTTP thu được](./browser-results.json). Ảnh từng ca nằm trong thư mục evidence của UC tương ứng; đường dẫn ở cột Cách test.
 
-Script lặp lại: src/features/purchase/testing/run-browser-tests.mjs; fixture: browser-fixtures.ts cùng thư mục. Cần Chrome và công cụ Playwright ở thư mục tạm, không cài vào package.json của dự án.
+Script lặp lại: tests/purchase-browser/run-browser-tests.mjs; fixture: browser-fixtures.ts cùng thư mục. Cần Chrome và công cụ Playwright ở thư mục tạm, không cài vào package.json của dự án.
 
 Chuẩn bị CSDL snapshot riêng đã đồng bộ schema/seed, tên chứa tv5-ui-; chạy ứng dụng bằng DATABASE_URL của snapshot trên cổng 3016. Script từ chối chạy fixture nếu URL không có tiền tố này. Sau đó chạy cùng DATABASE_URL:
 
 ```powershell
-node src/features/purchase/testing/run-browser-tests.mjs
+node tests/purchase-browser/run-browser-tests.mjs
 ```
 
 Có thể đặt TV5_E2E_CASES thành danh sách mã cách nhau bằng dấu phẩy để chạy lại ca cụ thể. Full run hiện trả exit code 1 vì lỗi TV5-UI-01 chưa được TV4 sửa; không sửa kỳ vọng hoặc đổi Fail thành Pass để làm xanh báo cáo.

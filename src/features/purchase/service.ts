@@ -68,6 +68,14 @@ export type PurchaseRequestDTO = Prisma.PurchaseRequestGetPayload<{
   select: typeof PURCHASE_REQUEST_SELECT;
 }>;
 
+/** Không tiết lộ số điện thoại người mua khi yêu cầu chưa được chấp nhận hoặc bị từ chối. */
+function protectBuyerPhone(request: PurchaseRequestDTO): PurchaseRequestDTO {
+  if (request.status === PURCHASE_REQUEST_STATUS.PENDING || request.status === PURCHASE_REQUEST_STATUS.REJECTED) {
+    return { ...request, buyer: { ...request.buyer, phone: null } };
+  }
+  return request;
+}
+
 /** Đối soát có phạm vi, không đổi listing và không ghi đè yêu cầu vừa được TV6 xử lý. */
 async function expirePurchaseRequests(tx: Prisma.TransactionClient, scope: Prisma.PurchaseRequestWhereInput, now: Date) {
   const cutoff = new Date(now.getTime() - PURCHASE_REQUEST_TTL_MS);
@@ -105,11 +113,14 @@ export async function createPurchaseRequest(
     }
     const listing = await tx.listing.findUnique({
       where: { id: input.listingId },
-      select: { id: true, sellerId: true, status: true, price: true },
+      select: { id: true, sellerId: true, status: true, price: true, seller: { select: { status: true } } },
     });
 
     if (!listing) {
       throw new PurchaseError("NOT_FOUND", "Sản phẩm không tồn tại.", 404);
+    }
+    if (listing.seller.status !== USER_STATUS.ACTIVE) {
+      throw new PurchaseError("CONFLICT", "Người bán hiện không thể nhận yêu cầu mua.", 409);
     }
     if (listing.sellerId === buyerId) {
       throw new PurchaseError(
@@ -174,14 +185,20 @@ export async function createPurchaseRequest(
       message: `${request.buyer.fullName} gửi yêu cầu mua ${request.listing.title}.`,
       link: "/transactions",
     }, tx);
-    return request;
+    return protectBuyerPhone(request);
   });
 }
 
 /** Danh sách người mua có phân trang; cả count và items dùng cùng điều kiện lọc. */
 export async function getBuyerPurchaseRequests(buyerId: string, filters: PurchaseRequestFilters) {
-  await runPurchaseWrite((tx) => expirePurchaseRequests(tx, { buyerId }, new Date()));
-  const where = { buyerId, ...(filters.status ? { status: filters.status } : {}) };
+  return getPurchaseRequestPage(buyerId, "sent", filters);
+}
+
+/** Hai hộp dùng chung phạm vi quyền sở hữu, bộ lọc và phân trang ổn định. */
+export async function getPurchaseRequestPage(userId: string, box: "sent" | "received", filters: PurchaseRequestFilters) {
+  const scope = box === "received" ? { listing: { sellerId: userId } } : { buyerId: userId };
+  await runPurchaseWrite((tx) => expirePurchaseRequests(tx, scope, new Date()));
+  const where = { ...scope, ...(filters.status ? { status: filters.status } : {}) };
   const [total, items] = await prisma.$transaction([
     prisma.purchaseRequest.count({ where }),
     prisma.purchaseRequest.findMany({
@@ -192,7 +209,7 @@ export async function getBuyerPurchaseRequests(buyerId: string, filters: Purchas
       select: PURCHASE_REQUEST_SELECT,
     }),
   ]);
-  return { items, page: filters.page, limit: filters.limit, total };
+  return { items: items.map(protectBuyerPhone), page: filters.page, limit: filters.limit, total };
 }
 
 /** Danh sách yêu cầu mua: sent (người mua đã gửi) hoặc received (người bán nhận được). */
@@ -202,14 +219,15 @@ export async function listPurchaseRequests(
 ) {
   await runPurchaseWrite((tx) => expirePurchaseRequests(tx,
     box === "received" ? { listing: { sellerId: userId } } : { buyerId: userId }, new Date()));
-  return prisma.purchaseRequest.findMany({
+  const items = await prisma.purchaseRequest.findMany({
     where:
       box === "received"
         ? { listing: { sellerId: userId } }
         : { buyerId: userId },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: PURCHASE_REQUEST_SELECT,
   });
+  return items.map(protectBuyerPhone);
 }
 
 /** Người mua hủy yêu cầu mua đang ở trạng thái PENDING. */

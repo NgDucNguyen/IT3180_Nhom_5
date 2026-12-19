@@ -1,7 +1,9 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useNotificationPolling } from "@/features/notification/hooks/use-notification-polling";
 import { BellIcon, NotificationTypeIcon } from "@/components/ui/Icons";
 import { EmptyUfoIllustration } from "@/components/ui/EmptyUfoIllustration";
 import {
@@ -26,6 +28,8 @@ export function NotificationBell({ userId, overlay = false }: NotificationBellPr
   const router = useRouter();
   const pathname = usePathname();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const requestRef = useRef<AbortController | null>(null);
+  const pageRef = useRef(1);
 
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -37,27 +41,35 @@ export function NotificationBell({ userId, overlay = false }: NotificationBellPr
   const [page, setPage] = useState(1);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const fetchNotifications = useCallback(async (targetPage = 1, append = false) => {
-    if (append) {
+  const fetchNotifications = useCallback(async (targetPage = 1, append = false, signal?: AbortSignal, silent = false) => {
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
+    const abort = () => controller.abort();
+    signal?.addEventListener("abort", abort, { once: true });
+    if (signal?.aborted) controller.abort();
+    if (!silent && append) {
       setLoadingMore(true);
-    } else {
+    } else if (!silent) {
       setLoading(true);
     }
-    setErrorMessage(null);
+    if (!silent) setErrorMessage(null);
     try {
       const response = await fetch(`/api/notifications?page=${targetPage}&limit=8`, {
         method: "GET",
         credentials: "same-origin",
         cache: "no-store",
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
       if (!response.ok) {
-        if (response.status === 401 || response.status === 404) {
+        if (response.status === 401 || response.status === 403 || response.status === 404) {
           setItems([]);
           setUnreadCount(0);
           setTotalCount(0);
           return;
         }
-        setErrorMessage("Không thể tải danh sách thông báo lúc này.");
+        if (!silent) setErrorMessage("Không thể tải danh sách thông báo lúc này.");
         return;
       }
 
@@ -65,25 +77,43 @@ export function NotificationBell({ userId, overlay = false }: NotificationBellPr
         data?: Partial<NotificationListResponseDTO>;
       };
       const data = payload.data;
+      if (controller.signal.aborted) return;
       if (data && Array.isArray(data.items)) {
-        setItems((prev) => (append ? [...prev, ...data.items!] : data.items!));
+        // Không thu gọn danh sách người dùng đã bấm Xem thêm khi cập nhật badge nền.
+        if (!silent || pageRef.current === 1) {
+          const incoming = data.items;
+          setItems((prev) => (append ? Array.from(new Map([...prev, ...incoming].map(item => [item.id, item])).values()) : incoming));
+          setPage(targetPage);
+          pageRef.current = targetPage;
+        }
         setUnreadCount(
           typeof data.unreadCount === "number" ? data.unreadCount : 0,
         );
         setTotalCount(typeof data.total === "number" ? data.total : data.items.length);
-        setPage(targetPage);
       }
     } catch {
-      setErrorMessage("Không thể kết nối tới dịch vụ thông báo.");
+      if (!controller.signal.aborted && !silent) setErrorMessage("Không thể kết nối tới dịch vụ thông báo.");
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
+      signal?.removeEventListener("abort", abort);
+      if (requestRef.current === controller) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    void fetchNotifications(1, false);
-  }, [userId, pathname, fetchNotifications]);
+    setItems([]);
+    setUnreadCount(0);
+    setTotalCount(0);
+    setPage(1);
+    pageRef.current = 1;
+    return () => requestRef.current?.abort();
+  }, [userId]);
+
+  const refreshInBackground = useCallback((signal: AbortSignal) =>
+    fetchNotifications(1, false, signal, true), [fetchNotifications]);
+  useNotificationPolling(refreshInBackground, `${userId}:${pathname}`);
 
   useEffect(() => {
     setOpen(false);
@@ -333,6 +363,10 @@ export function NotificationBell({ userId, overlay = false }: NotificationBellPr
               </>
             )}
           </div>
+          <Link href="/notifications" onClick={() => setOpen(false)}
+            className="block border-t border-[#efeae6] px-4 py-3 text-center text-xs font-semibold text-[#7c4a2d] hover:underline">
+            Xem tất cả thông báo
+          </Link>
         </div>
       )}
     </div>

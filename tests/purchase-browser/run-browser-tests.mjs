@@ -14,7 +14,7 @@ const browser = await chromium.launch({ headless: true, executablePath: 'C:/Prog
 const results = [];
 function fixture(mode) {
   const child = spawnSync(process.execPath, [path.join(root, 'node_modules/tsx/dist/cli.mjs'),
-    path.join(root, 'src/features/purchase/testing/browser-fixtures.ts'), mode], { cwd: root, env: process.env, encoding: 'utf8' });
+    path.join(root, 'tests/purchase-browser/browser-fixtures.ts'), mode], { cwd: root, env: process.env, encoding: 'utf8' });
   assert.equal(child.status, 0, child.stderr);
   return JSON.parse(child.stdout.trim().split('\n').at(-1));
 }

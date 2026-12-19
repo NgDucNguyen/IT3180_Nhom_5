@@ -6,15 +6,16 @@
 - **Mức quan trọng:** Cao.
 - **Tác nhân chính:** Người dùng đã đăng nhập, gồm thành viên hoặc quản trị viên với tài khoản ACTIVE.
 - **Tác nhân phụ:** Không có tác nhân ngoài hệ thống. Các module phát thông báo là thành phần nội bộ, không phải Actor.
-- **Sự kiện kích hoạt:** Mở chuông thông báo, tải thêm, chọn thông báo hoặc đánh dấu tất cả đã đọc.
+- **Sự kiện kích hoạt:** Mở chuông hoặc `/notifications`, chọn bộ lọc/trang, chọn thông báo hoặc đánh dấu tất cả đã đọc; chuông tự cập nhật khi tab hiển thị.
 - **Phụ trách:** TV5 sở hữu API/service; TV4 sở hữu NotificationBell và trình bày trên Navbar.
-- **Truy vết cũ:** `UC-F05-04` trong [SRS TV5](../../../srs/module-tv5-purchase.md).
+- **Truy vết cũ:** `UC-F05-04` trong [SRS TV5 lưu trữ](../../../_archive-sprint3/srs/module-tv5-purchase.md).
+- **Mã nguồn V2:** [trang thông báo](../../../../src/app/notifications/page.tsx), [client](../../../../src/features/notification/components/NotificationsPageClient.tsx), [smart polling](../../../../src/features/notification/hooks/use-notification-polling.ts).
 - **Mã nguồn:** [service](../../../../src/features/notification/service.ts), [GET route](../../../../src/app/api/notifications/route.ts), [NotificationBell](../../../../src/components/layout/NotificationBell.tsx), [test](../../../../tests/notification.test.ts).
 
 ## 2. Mô tả ngắn gọn
 
 Người dùng đọc thông báo dành cho mình, xem số chưa đọc, đánh dấu một hoặc tất cả thông báo đã đọc.
-API hỗ trợ phân trang và lọc chưa đọc/nhóm nghiệp vụ; link được kiểm soát trước khi trả về.
+Trang `/notifications` và API hỗ trợ phân trang, lọc chưa đọc/nhóm nghiệp vụ; link được kiểm soát trước khi trả về.
 Thông báo chỉ là dữ liệu cập nhật, không cấp quyền thực hiện thao tác nghiệp vụ tại trang đích.
 
 ## 3. Tiền điều kiện
@@ -36,7 +37,8 @@ Thông báo chỉ là dữ liệu cập nhật, không cấp quyền thực hi�
 | 6 | Hệ thống | Đóng chuông, điều hướng tới link an toàn; lần truy vấn sau xác nhận lại unreadCount từ server. |
 
 NotificationBell hiện dùng cập nhật lạc quan ở bước 5 và điều hướng dù PATCH lỗi.
-Luồng UI không chờ xác nhận cập nhật DB thành công mới điều hướng; phân biệt rõ với bảo đảm của API.
+Riêng trang `/notifications` chờ PATCH thành công trước khi điều hướng; lỗi giữ người dùng ở danh sách và hiện thông báo.
+Không đồng nhất hai cách xử lý UI này với bảo đảm của API.
 
 ## 5. Các luồng con
 
@@ -50,7 +52,7 @@ Luồng UI không chờ xác nhận cập nhật DB thành công mới điều h
 5. `safeNotificationLink` loại link ngoài/không an toàn. Truy vấn gộp các ID tin trên trang;
    nếu `/listings/[id]` không tồn tại thì thay đích trả về bằng `/listings`, không sửa bản ghi DB.
 6. API trả 200 với data/no-store. NotificationBell hiện gọi limit=8 và không truyền group/unreadOnly;
-   API mặc định limit=10. Điều khiển chọn nhóm/chưa đọc trên chuông chưa được triển khai.
+   API mặc định limit=10. Bộ lọc nằm trên `/notifications`; chuông dẫn đến trang này qua "Xem tất cả thông báo".
 
 **S-2: Đánh dấu một thông báo đã đọc**
 
@@ -65,6 +67,31 @@ Luồng UI không chờ xác nhận cập nhật DB thành công mới điều h
 2. `markAllNotificationsRead` updateMany với userId của phiên và isRead=false.
 3. Trả 200 `{ data: { updatedCount } }`. Cập nhật toàn bộ của người dùng, không chỉ trang/nhóm đang xem.
 4. Không xóa thông báo; gọi lại khi không còn chưa đọc trả updatedCount=0.
+
+**S-4: Xem/lọc tại `/notifications` (V2)**
+
+| STT | Thực hiện bởi | Hành động |
+|---|---|---|
+| 1 | Người dùng | Mở trực tiếp `/notifications` hoặc chọn "Xem tất cả thông báo" trên chuông. |
+| 2 | Server Component | Lấy phiên bằng `getCurrentUser`; thiếu phiên hoặc AuthError chuyển `/login?next=/notifications`. |
+| 3 | Server Component | Đọc group/unreadOnly/page/limit, gọi `parseNotificationFilters` rồi `listNotifications(user.id, filters)` trực tiếp; không tự gọi HTTP GET. |
+| 4 | Hệ thống | Hiển thị danh sách cá nhân, tổng số theo bộ lọc, tổng chưa đọc, trạng thái rỗng và Pagination. |
+| 5 | Người dùng | Chọn nhóm Tất cả/Giao dịch/Chat/Kiểm duyệt/Mua hàng/Trao đổi, tùy chọn Chưa đọc và số lượng mỗi trang, bấm Áp dụng bộ lọc. |
+| 6 | Hệ thống | Form GET đặt lại trang 1; nhóm Giao dịch (`transaction`) gộp purchase và exchange. `all` chỉ là giá trị của form, được page bỏ trước khi gọi parser. |
+| 7 | Người dùng | Chọn thông báo hoặc Đánh dấu tất cả đã đọc. Client gọi PATCH tương ứng, chỉ báo thành công sau response.ok và refresh dữ liệu server. |
+
+- **3a:** Bộ lọc sai: ErrorState và liên kết xóa bộ lọc; lỗi tải ngoài dự kiến dùng `error.tsx` và nút thử lại.
+- **4a:** Page vượt tổng trang: redirect về trang cuối hợp lệ, giữ bộ lọc. Đang tải hiển thị `loading.tsx`.
+- **7a:** Thông báo đã đọc: điều hướng không PATCH. PATCH 401 chuyển login; lỗi khác hiện thông báo, mở lại nút, không báo thành công.
+- **7b:** Đọc tất cả áp dụng toàn bộ thông báo cá nhân, kể cả ngoài nhóm/trang đang xem; không chỉ các items đang hiển thị.
+
+**S-5: Smart polling của chuông (V2)**
+
+1. `useNotificationPolling` truy vấn ngay khi khởi tạo hoặc đổi user/pathname nếu tab hiển thị, sau đó lên lịch 15 giây sau khi lần trước kết thúc.
+2. `document.hidden = true`: xóa timer, abort request polling. Khi tab hiển thị lại: truy vấn ngay; unmount/đổi phiên/đường dẫn dọn lịch và listener cũ.
+3. Mỗi lần tải mới hủy request trước; kết quả bị abort không cập nhật state. Lỗi mạng nền không xóa dữ liệu đã tải và lịch vẫn thử lại.
+4. Badge cập nhật dù chuông đóng, kể cả đứng yên tại `/transactions` hay `/chat`. Không dùng SSE hoặc thêm endpoint `/stream`.
+5. Nếu đã bấm Xem thêm, polling chỉ cập nhật badge/total, không thu gọn danh sách về trang đầu; mở lại chuông sẽ tải trang đầu mới nhất.
 
 ## 6. Luồng sự kiện thay thế / ngoại lệ
 
@@ -84,7 +111,8 @@ Luồng UI không chờ xác nhận cập nhật DB thành công mới điều h
 Giới hạn UI được kiểm tra từ code TV4: GET 401 xóa danh sách/badge; GET 403 và lỗi mạng có thông báo tải lỗi.
 Đọc một tin cập nhật lạc quan và chưa kiểm tra response.ok/hoàn tác badge khi PATCH lỗi.
 Đọc tất cả kiểm tra response.ok, báo lỗi khi thất bại và mở lại nút trong finally.
-Yêu cầu sửa phản hồi lạc quan hoặc thêm bộ lọc trên chuông cần TV4 thực hiện; TV5 không tự sửa file TV4.
+Phần tích hợp hook và liên kết `/notifications` trong NotificationBell được thực hiện ở TV5-03 sau khi đồng bộ TV4 V2.
+Giới hạn cập nhật lạc quan khi bấm một tin trên chuông vẫn còn; trang `/notifications` dùng xử lý chờ PATCH như S-4.
 
 ## 7. Dữ liệu đầu vào (Input)
 
@@ -94,7 +122,7 @@ Yêu cầu sửa phản hồi lạc quan hoặc thêm bộ lọc trên chuông c
 | 2 | `page` | Trang truy vấn | Không | Mặc định 1, chuẩn hóa số dương và kiểm tra safe integer | `2` |
 | 3 | `limit` | Số thông báo mỗi trang | Không | Không truyền: 10; cap 100; theo getPagination | `8` trên chuông hiện tại |
 | 4 | `unreadOnly` | Chỉ lấy chưa đọc | Không | Chuỗi đúng `true` hoặc `false`, mặc định false | `true` |
-| 5 | `group` | Nhóm nghiệp vụ | Không | purchase, exchange, chat, moderation; không truyền để lấy tất cả | `exchange` |
+| 5 | `group` | Nhóm nghiệp vụ | Không | purchase, exchange, chat, moderation, transaction; không truyền để lấy tất cả | `transaction` gộp mua và trao đổi |
 | 6 | `[id]` | Thông báo cần đọc | Có khi S-2 | Tồn tại và đúng chủ sở hữu | `notification-demo-id` |
 
 API ghi không yêu cầu body/userId. Tham số userId bên ngoài bị bỏ qua.
@@ -130,7 +158,7 @@ Mọi phản hồi route có no-store; không trả userId hoặc dữ liệu t�
 
 | ID | Actor | User Story | Business Value | Assumption/Open Question |
 |---|---|---|---|---|
-| US-17.1 | Người dùng đã đăng nhập | Là người dùng, tôi muốn xem/lọc thông báo của mình và đánh dấu đã đọc để theo dõi cập nhật liên quan. | Cao - biết phản hồi mua, đổi, giao dịch, chat, kiểm duyệt | TV5 cung cấp API; TV4 bổ sung điều khiển lọc và xử lý PATCH lỗi trên chuông. Đã đọc không có nghĩa đã xóa. |
+| US-17.1 | Người dùng đã đăng nhập | Là người dùng, tôi muốn xem/lọc thông báo của mình và đánh dấu đã đọc để theo dõi cập nhật liên quan. | Cao - biết phản hồi mua, đổi, giao dịch, chat, kiểm duyệt | TV5 cung cấp API, trang thông báo và hook polling; chuông tích hợp với TV4. Đã đọc không có nghĩa đã xóa. |
 
 ### 10.2. Acceptance Criteria
 
@@ -141,7 +169,7 @@ Mọi phản hồi route có no-store; không trả userId hoặc dữ liệu t�
 | AC-17.1.1 | Happy Path | Người dùng có dữ liệu và có thông báo người khác | GET phân trang/lọc group, unreadOnly | Chỉ dữ liệu của phiên; total đúng bộ lọc; unreadCount độc lập trang/nhóm; đủ 18 type trong bốn nhóm |
 | AC-17.1.2 | Alternative | Danh sách rỗng hoặc thông báo đã đọc | GET rỗng, PATCH lặp hoặc read-all lặp | GET 200/items rỗng; PATCH cùng ID 200/isRead=true; read-all không còn chưa đọc trả updatedCount=0 |
 | AC-17.1.3 | Exception | Phiên/nguồn/bộ lọc/ID sai hoặc link không an toàn | Gọi API | 400/401/403/404 đúng nguyên nhân; không sửa người khác; link lỗi về `/`, tin mất về `/listings`, DB link gốc giữ nguyên |
-| AC-17.1.4 | Timeout | Mạng gián đoạn khi GET hoặc PATCH | Xem/đánh dấu đọc | GET UI hiện lỗi/thử lại; read-all mở lại nút và báo lỗi; đọc một tin hiện có giới hạn cập nhật lạc quan, cần GET xác nhận lại |
+| AC-17.1.4 | Timeout | Mạng gián đoạn khi GET hoặc PATCH | Xem/đánh dấu đọc | GET thủ công hiện lỗi/thử lại; polling lỗi giữ dữ liệu và thử lại; trang thông báo chờ PATCH và hiện lỗi; chuông còn giới hạn cập nhật lạc quan |
 | AC-17.1.5 | Conflict | Hai lần đánh dấu cùng thông báo của mình hoặc thông báo mới đến trong lúc read-all | Gửi thao tác ghi | Không sinh trạng thái ngược hay lộ thông báo người khác; đọc lặp idempotent, có thể cùng 200; tin mới sau read-all không bị coi đã đọc trước khi tạo |
 
 Truy vết backend: TC-F05-04-01-01-1 đến TC-F05-04-01-05-1 và TC-17.1.1-1,
@@ -360,8 +388,74 @@ sequenceDiagram
     end
 ```
 
-Chỉ lớp nội bộ xử lý DB, người dùng là Actor duy nhất. GET có thể dùng bộ lọc qua API nhưng
-không giả lập UI chọn nhóm chưa tồn tại. Lỗi máy chủ/mạng ngoài các nhánh phân quyền được mô tả ở mục 6.
+Chỉ lớp nội bộ xử lý DB, người dùng là Actor duy nhất. Hình 17.3 mô tả chuông;
+luồng chọn nhóm ở trang thông báo V2 được mô tả riêng dưới đây. Lỗi máy chủ/mạng xem mục 6.
+
+#### Hình 17.4 - Xem/lọc trang thông báo và ghi đã đọc trong V2 [TV5]
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Người dùng
+    participant Page as "page:NotificationsPage"
+    participant Client as "ui:NotificationsPageClient"
+    participant API as "route:NotificationReadRoute"
+    participant SVC as "service:NotificationService"
+    participant P as "prisma:PrismaClient"
+    User->>Page: Mở /notifications hoặc gửi form bộ lọc GET
+    activate Page
+    Page->>Page: getCurrentUser, parseNotificationFilters
+    alt [Thiếu phiên hoặc bộ lọc sai]
+        Page-->>User: Chuyển login hoặc ErrorState
+    else [Hợp lệ]
+        Page->>SVC: listNotifications(user.id, filters)
+        SVC->>P: Transaction items, total theo lọc, unreadCount toàn bộ
+        P-->>SVC: Dữ liệu chỉ của phiên
+        SVC-->>Page: DTO có link an toàn
+        Page-->>Client: Items với createdAt dạng ISO và số đếm
+        Client-->>User: Danh sách hoặc EmptyState, bộ lọc và phân trang
+    end
+    deactivate Page
+    opt [Chọn một thông báo chưa đọc]
+        User->>Client: Mở thông báo
+        Client->>API: PATCH /api/notifications/{id}/read
+        API->>SVC: markNotificationRead sau kiểm tra phiên và nguồn
+        SVC->>P: Kiểm tra chủ ID và updateMany trong transaction
+        P-->>SVC: Kết quả ghi
+        SVC-->>API: DTO hoặc lỗi
+        API-->>Client: 200 hoặc error
+        alt [PATCH thành công]
+            Client-->>User: Điều hướng link và router.refresh
+        else [401 hoặc lỗi khác]
+            Client-->>User: Login hoặc hiện lỗi, mở lại nút
+        end
+    end
+```
+
+Trang gọi service trực tiếp ở Server Component. PATCH đọc tất cả dùng route read-all và cùng nguyên tắc chỉ báo thành công sau response.ok.
+
+#### Hình 17.5 - Tự cập nhật chuông và dừng khi tab ẩn [TV5]
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Tab as "browser:Document"
+    participant Hook as "hook:NotificationPolling"
+    participant Bell as "ui:NotificationBell"
+    participant API as "route:NotificationsRoute"
+    Tab->>Hook: Khởi tạo hoặc visibilitychange
+    alt [Tab hiển thị]
+        Hook->>Bell: refresh(signal)
+        Bell->>API: GET page=1, limit=8, AbortSignal
+        API-->>Bell: Items, total, unreadCount hoặc lỗi
+        Bell->>Bell: Nếu chưa abort thì cập nhật badge và dữ liệu phù hợp
+        Bell-->>Hook: Request kết thúc
+        Hook->>Hook: Hẹn lần tiếp theo sau 15 giây
+    else [Tab ẩn hoặc cleanup]
+        Hook->>Hook: Xóa timer, abort request hiện tại
+        Note over Hook,API: Không lên lịch request mới khi tab ẩn; abort không đảm bảo server đã dừng xử lý
+    end
+```
 
 ### 11.4. Sơ đồ Máy trạng thái liên quan (State Machine Diagram)
 

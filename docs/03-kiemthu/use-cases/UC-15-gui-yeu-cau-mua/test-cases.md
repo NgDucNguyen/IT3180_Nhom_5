@@ -86,3 +86,14 @@ Các ca mất mạng dùng context.setOffline; mất phản hồi sau commit dù
 Ca phiên hết hạn được mô phỏng bằng xóa cookie khi modal còn mở.
 [Báo cáo thực thi và lỗi tích hợp](./evidence/test-execution.md) lưu phạm vi, ảnh và kết quả. Không nâng Fail thành Pass từ kết quả component riêng.
 Test đồng thời hiện chỉ xác nhận trong một tiến trình local, không chứng minh UNIQUE cấp DB đa tiến trình.
+
+## 5. Hồi quy V2 - TV5-04 (19/12/2026)
+
+| Phạm vi | Kết quả mong đợi | Bằng chứng tự động | Kết quả |
+|---|---|---|---|
+| Chủ tin LOCKED nhưng listing ACTIVE | POST 409 CONFLICT, không tạo yêu cầu hoặc thông báo | Vitest purchase: `TV5-01: chặn người bán LOCKED dù tin vẫn ACTIVE, không ghi yêu cầu hay thông báo` | Pass |
+| DTO sau POST yêu cầu PENDING | buyer.phone=null, không lộ số điện thoại gốc | Vitest purchase: `TV5-01: không lộ phone của yêu cầu PENDING/REJECTED qua API hoặc danh sách server` | Pass |
+
+Đối chiếu V2: `npm.cmd run check` đạt 568/568 test trong 16 file; purchase 32/32, notification 17/17.
+Vitest tự dùng `prisma/test.db` và global setup đồng bộ schema/seed, tách khỏi `prisma/dev.db`.
+Kết quả và ảnh giao diện ngày 13/12 ở mục trên là lịch sử; chưa kiểm thử lại UI V2 trong lượt này.

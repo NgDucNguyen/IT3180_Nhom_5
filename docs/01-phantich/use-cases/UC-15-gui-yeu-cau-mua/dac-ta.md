@@ -7,7 +7,7 @@
 - **Tác nhân chính:** Người mua, là thành viên `USER` hoặc `SELLER` đang `ACTIVE`.
 - **Tác nhân phụ:** Người bán, nhận thông báo khi có yêu cầu mới đủ điều kiện phát thông báo.
 - **Sự kiện kích hoạt:** Người mua chọn gửi yêu cầu tại tin đăng hoặc gửi lại từ danh sách yêu cầu.
-- **Phụ trách:** TV5; đối chiếu mã cũ `UC-F05-01` trong [SRS TV5](../../../srs/module-tv5-purchase.md).
+- **Phụ trách:** TV5; đối chiếu mã cũ `UC-F05-01` trong [SRS TV5 lưu trữ](../../../_archive-sprint3/srs/module-tv5-purchase.md).
 - **Mã nguồn:** [service](../../../../src/features/purchase/service.ts), [validation](../../../../src/features/purchase/validation.ts), [form](../../../../src/features/purchase/components/PurchaseRequestForm.tsx), [test](../../../../tests/purchase.test.ts).
 
 ## 2. Mô tả ngắn gọn
@@ -20,6 +20,7 @@ Hệ thống tạo `PurchaseRequest` ở trạng thái `PENDING` và thông báo
 
 - Có phiên JWT hợp lệ trong cookie httpOnly; tài khoản đang `ACTIVE`, không phải `ADMIN`.
 - Tin đăng tồn tại, `status = ACTIVE`, người mua không phải chủ tin.
+- Tài khoản chủ tin đang `ACTIVE`; tin còn `ACTIVE` không đủ điều kiện nếu chủ tin bị `LOCKED`.
 - Không còn yêu cầu `PENDING` chưa hết hạn của cùng `buyerId` trên cùng `listingId`.
   Nếu có yêu cầu quá hạn bảy ngày, hệ thống đối soát trong transaction trước khi kiểm tra trùng.
 
@@ -40,7 +41,7 @@ Hệ thống tạo `PurchaseRequest` ở trạng thái `PENDING` và thông báo
 
 1. Route gọi `assertSameOrigin`, `requireUser`, `parseCreatePurchaseRequestInput`.
 2. Dữ liệu hợp lệ: `listingId` không rỗng; `offeredPrice` là số nguyên 0..2.147.483.647; `message` tối đa 500 ký tự trước trim.
-3. Service kiểm tra lại người mua tồn tại, `ACTIVE`, không phải `ADMIN`; tin tồn tại, khác chủ và `ACTIVE`.
+3. Service kiểm tra lại người mua tồn tại, `ACTIVE`, không phải `ADMIN`; tin tồn tại, khác chủ và `ACTIVE`; chủ tin cũng phải `ACTIVE`.
 4. Nếu giá dương thấp hơn 10% giá niêm yết, form cảnh báo trước khi gửi; đây **không phải** điều kiện từ chối ở API.
 
 **S-2: Ghi yêu cầu và thông báo**
@@ -65,6 +66,7 @@ Hệ thống tạo `PurchaseRequest` ở trạng thái `PENDING` và thông báo
 | 4b | Bước 4 | Thiếu phiên/phiên hết hạn | API `401 UNAUTHENTICATED`; form chuyển `/login` | Kết thúc UC |
 | 4c | Bước 4 | ADMIN, tài khoản bị khóa, tự mua hoặc sai nguồn | `403 FORBIDDEN`; không tạo yêu cầu | Kết thúc UC |
 | 4d | Bước 4 | Tin không tồn tại / không còn ACTIVE | Lần lượt `404 NOT_FOUND` / `409 CONFLICT` | Bước 3 hoặc kết thúc |
+| 4e | Bước 4 | Chủ tin bị LOCKED dù tin vẫn ACTIVE | `409 CONFLICT`; không tạo yêu cầu hoặc thông báo | Kết thúc UC |
 | 5a | Bước 5 | Có PENDING chưa hết hạn hoặc hai lần gửi đồng thời | Chỉ một lần tạo thành công; lần sau `409 CONFLICT` trong tiến trình local | Bước 3 |
 | 5b | Bước 5 | Có yêu cầu đã hết hạn | Tự hủy yêu cầu cũ và xét tạo bản ghi mới trong cùng transaction | Tiếp tục bước 5 |
 | 5c | Bước 5 | Gửi lại trong cửa sổ chống spam | Vẫn tạo yêu cầu hợp lệ; không phát thêm thông báo nhận yêu cầu | Bước 6 |
@@ -95,7 +97,8 @@ không tự báo thất bại đồng nghĩa không tồn tại yêu cầu.
 | 6 | `data.listing`, `buyer`, `transaction` | Tin, người bán, người mua được select; chưa có giao dịch | JSON DTO; transaction null | `transaction: null` |
 | 7 | `error.code`, `error.message` | Phản hồi lỗi thay cho data | JSON chuẩn `{ error }` | `CONFLICT` |
 
-DTO không chứa passwordHash. API dùng Cache-Control no-store; hợp đồng chi tiết dựa trên `PURCHASE_REQUEST_SELECT`.
+DTO không chứa passwordHash. `buyer.phone` trả `null` với yêu cầu `PENDING` hoặc `REJECTED`, kể cả DTO sau POST.
+Không thay đổi số điện thoại gốc trong DB. API dùng Cache-Control no-store; hợp đồng chi tiết dựa trên `PURCHASE_REQUEST_SELECT`.
 
 ## 9. Hậu điều kiện
 

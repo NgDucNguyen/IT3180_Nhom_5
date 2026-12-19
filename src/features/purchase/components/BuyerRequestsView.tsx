@@ -131,7 +131,7 @@ export function BuyerRequestsView({ requests, filtered = false }: BuyerRequestsV
                 <h2 className="line-clamp-1 text-base font-bold text-slate-900">
                   <Link
                     href={`/listings/${req.listingId}`}
-                    className="hover:text-indigo-600"
+                    className="hover:text-[#7c4a2d]"
                   >
                     {req.listing.title}
                   </Link>
@@ -161,7 +161,7 @@ export function BuyerRequestsView({ requests, filtered = false }: BuyerRequestsV
                 {req.transaction && (
                   <Link
                     href="/transactions"
-                    className="inline-flex items-center rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-indigo-500"
+                    className="inline-flex items-center rounded-xl bg-[#7c4a2d] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#653b24]"
                   >
                     Mở Giao dịch →
                   </Link>

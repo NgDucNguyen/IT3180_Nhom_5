@@ -1,6 +1,6 @@
 import { hash } from "bcryptjs";
-import { prisma } from "../../../lib/prisma";
-import { CONDITION, LISTING_STATUS, NOTIFICATION_TYPE, ROLES, USER_STATUS } from "../../../lib/constants";
+import { prisma } from "../../src/lib/prisma";
+import { CONDITION, LISTING_STATUS, NOTIFICATION_TYPE, ROLES, USER_STATUS } from "../../src/lib/constants";
 
 // Chỉ cho phép chạy trên snapshot E2E riêng, tuyệt đối không dọn dữ liệu dev.db.
 if (!process.env.DATABASE_URL?.includes("tv5-ui-")) throw new Error("Cần DATABASE_URL của snapshot tv5-ui- riêng.");

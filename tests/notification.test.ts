@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { startNotificationPolling } from "@/features/notification/hooks/use-notification-polling";
 import { GET } from "@/app/api/notifications/route";
 import { PATCH as readOne } from "@/app/api/notifications/[id]/read/route";
 import { PATCH as readAll } from "@/app/api/notifications/read-all/route";
@@ -8,6 +9,83 @@ import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
 import { NOTIFICATION_TYPE, NOTIFICATION_TYPE_VALUES, ROLES, USER_STATUS } from "@/lib/constants";
 import { NOTIFICATION_GROUPS, safeNotificationLink } from "@/features/notification/service";
 import { prisma } from "@/lib/prisma";
+
+describe("TV5-03 - lịch cập nhật thông báo", () => {
+  function visibility(initiallyHidden = false) {
+    let hidden = initiallyHidden;
+    const listeners = new Set<() => void>();
+    return {
+      get hidden() { return hidden; },
+      addEventListener(_type: "visibilitychange", listener: () => void) { listeners.add(listener); },
+      removeEventListener(_type: "visibilitychange", listener: () => void) { listeners.delete(listener); },
+      change(value: boolean) { hidden = value; listeners.forEach(listener => listener()); },
+      listenerCount: () => listeners.size,
+    };
+  }
+
+  it("tự cập nhật khi đứng yên; dừng khi tab ẩn và tải ngay khi trở lại", async () => {
+    vi.useFakeTimers();
+    const source = visibility();
+    const refresh = vi.fn(async (_signal: AbortSignal) => {});
+    const stop = startNotificationPolling(source, refresh);
+    try {
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(refresh).toHaveBeenCalledTimes(3);
+      source.change(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(refresh).toHaveBeenCalledTimes(3);
+      source.change(false);
+      expect(refresh).toHaveBeenCalledTimes(4);
+      stop();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(refresh).toHaveBeenCalledTimes(4);
+      expect(source.listenerCount()).toBe(0);
+    } finally { stop(); vi.useRealTimers(); }
+  });
+
+  it("tab ẩn từ đầu không gọi API; hủy request khi ẩn hoặc cleanup", async () => {
+    vi.useFakeTimers();
+    const source = visibility(true);
+    const signals: AbortSignal[] = [];
+    const refresh = vi.fn((signal: AbortSignal) => {
+      signals.push(signal);
+      return new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
+    });
+    const stop = startNotificationPolling(source, refresh);
+    try {
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(refresh).not.toHaveBeenCalled();
+      source.change(false);
+      expect(signals[0].aborted).toBe(false);
+      source.change(true);
+      expect(signals[0].aborted).toBe(true);
+      source.change(false);
+      stop();
+      expect(signals[1].aborted).toBe(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(refresh).toHaveBeenCalledTimes(2);
+    } finally { stop(); vi.useRealTimers(); }
+  });
+
+  it("request chậm không bị gọi chồng; lỗi mạng vẫn được thử lại", async () => {
+    vi.useFakeTimers();
+    const source = visibility();
+    let finish: () => void = () => {};
+    const refresh = vi.fn((_signal: AbortSignal): Promise<void> => new Promise(resolve => { finish = resolve; }));
+    const stop = startNotificationPolling(source, refresh);
+    try {
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      finish();
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(refresh).toHaveBeenCalledTimes(2);
+      refresh.mockRejectedValueOnce(new Error("Mất kết nối"));
+      finish();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(refresh).toHaveBeenCalledTimes(4);
+    } finally { stop(); vi.useRealTimers(); }
+  });
+});
 
 const suffix = randomUUID();
 const previousSecret = process.env.JWT_SECRET;
@@ -75,6 +153,46 @@ beforeEach(async () => {
 });
 
 describe.sequential("TV5 — củng cố UC-17", () => {
+  it("TV5-04: lọc kiểm duyệt kết hợp chưa đọc, số đếm và quyền sở hữu sau thao tác đọc", async () => {
+    await prisma.notification.updateMany({ where: { id: { in: [firstId, readId, foreignId] } },
+      data: { type: NOTIFICATION_TYPE.LISTING_APPROVED, link: "/notifications" } });
+    const all = await GET(request("GET", "?group=moderation&unreadOnly=false&limit=1"));
+    expect(all.status).toBe(200);
+    const { data } = await all.json();
+    expect(data).toMatchObject({ total: 2, unreadCount: 2, limit: 1, page: 1 });
+    expect(data.items[0].id).toBe(readId);
+    const unread = await (await GET(request("GET", "?group=moderation&unreadOnly=true"))).json();
+    expect(unread.data).toMatchObject({ total: 1, unreadCount: 2 });
+    expect(unread.data.items.map((item: { id: string }) => item.id)).toEqual([firstId]);
+    expect(unread.data.items[0].link).toBe("/notifications");
+    expect((await markOne(firstId)).status).toBe(200);
+    const afterRead = await (await GET(request("GET", "?group=moderation&unreadOnly=true"))).json();
+    expect(afterRead.data).toMatchObject({ items: [], total: 0, unreadCount: 1 });
+    expect(await prisma.notification.findUnique({ where: { id: foreignId }, select: { isRead: true } }))
+      .toEqual({ isRead: false });
+    await expectError(await GET(request("GET", "?unreadOnly=1")), 400, "VALIDATION_ERROR");
+  });
+
+  it("TV5-04: phân trang thông báo trùng thời gian tạo có thứ tự ổn định và không lặp", async () => {
+    await prisma.notification.updateMany({ where: { userId: ownerId }, data: { createdAt: new Date() } });
+    const ids: string[] = [];
+    for (const page of [1, 2, 3]) {
+      const response = await GET(request("GET", `?page=${page}&limit=1`));
+      expect(response.status).toBe(200);
+      const { data } = await response.json();
+      expect(data).toMatchObject({ total: 3, unreadCount: 2, page, limit: 1 });
+      expect(data.items).toHaveLength(1);
+      ids.push(data.items[0].id);
+    }
+    expect(ids).toEqual([firstId, secondId, readId].sort().reverse());
+    expect(new Set(ids).size).toBe(3);
+    const last = await (await GET(request("GET", "?page=4&limit=1"))).json();
+    expect(last.data).toMatchObject({ total: 3, unreadCount: 2, items: [] });
+    for (const link of ["/\\evil.com", "/%5Cevil.com", "/%2F%2Fevil.com", "//evil.com", "/notifications/unknown"]) {
+      expect(safeNotificationLink(link)).toBe("/");
+    }
+  });
+
   it("TC-17.1.5-1 [AC-17.1.5]: hai PATCH đọc đồng thời cùng thành công và không làm sai chủ", async () => {
     const responses = await Promise.all([markOne(firstId), markOne(firstId)]);
     expect(responses.map((response) => response.status)).toEqual([200, 200]);
@@ -125,7 +243,7 @@ describe.sequential("TV5 — củng cố UC-17", () => {
     for (const link of ["https://evil.example", "//evil.example", "/\\evil.example", "/%5cevil.example", "/%2f%2fevil.example", "/%0aevil", "/seller/shop", "/bad%ZZ"]) {
       expect(safeNotificationLink(link)).toBe("/");
     }
-    for (const link of ["/transactions", "/exchanges", "/buyer/requests", "/profile", "/chat?conversation=test"]) {
+    for (const link of ["/transactions", "/exchanges", "/buyer/requests", "/profile", "/chat?conversation=test", "/notifications", "/notifications?unreadOnly=true"]) {
       expect(safeNotificationLink(link)).toBe(link);
     }
     await prisma.notification.update({ where: { id: firstId }, data: { link: `/listings/missing-${suffix}` }, select: { id: true } });
@@ -135,6 +253,26 @@ describe.sequential("TV5 — củng cố UC-17", () => {
     expect(data.items.find((item: { id: string }) => item.id === secondId).link).toBe("/");
     expect(await prisma.notification.findUnique({ where: { id: firstId }, select: { link: true, isRead: true } }))
       .toEqual({ link: `/listings/missing-${suffix}`, isRead: false });
+  });
+
+  it("TV5-02: nhóm giao dịch gộp mua và trao đổi, giữ phân trang và phạm vi người nhận", async () => {
+    await prisma.notification.createMany({ data: [
+      { userId: ownerId, type: NOTIFICATION_TYPE.EXCHANGE_OFFER_RECEIVED, title: "Trao đổi", message: "Đề nghị mới", link: "/exchanges" },
+      { userId: ownerId, type: NOTIFICATION_TYPE.NEW_CHAT_MESSAGE, title: "Chat", message: "Tin nhắn", link: "/chat" },
+    ] });
+    const response = await GET(request("GET", "?group=transaction&unreadOnly=true&limit=2"));
+    expect(response.status).toBe(200);
+    const { data } = await response.json();
+    expect(data).toMatchObject({ total: 3, unreadCount: 4, page: 1, limit: 2 });
+    expect(data.items).toHaveLength(2);
+    expect(data.items.some((item: { type: string }) => item.type === NOTIFICATION_TYPE.EXCHANGE_OFFER_RECEIVED)).toBe(true);
+    expect(data.items.every((item: { type: string; isRead: boolean }) =>
+      item.type !== NOTIFICATION_TYPE.NEW_CHAT_MESSAGE && !item.isRead)).toBe(true);
+    const secondPage = await (await GET(request("GET", "?group=transaction&unreadOnly=true&limit=2&page=2"))).json();
+    expect(secondPage.data.total).toBe(3);
+    expect(secondPage.data.items).toHaveLength(1);
+    expect(safeNotificationLink("/notifications-evil")).toBe("/");
+    expect(safeNotificationLink("/notifications/unknown")).toBe("/");
   });
 });
 
