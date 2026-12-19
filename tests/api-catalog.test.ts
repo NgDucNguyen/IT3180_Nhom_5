@@ -20,7 +20,18 @@ import {
   getCategoryBySlug,
   slugifyCatalogName,
 } from "@/features/catalog";
-import { recordAdminAudit } from "@/lib/audit-log";
+import { Prisma } from "@prisma/client";
+import { AuthError } from "@/features/auth/errors";
+import {
+  validateCreateBrand,
+  validateCreateCategory,
+} from "@/features/catalog/validation";
+import {
+  getPagination,
+  handleApiError,
+  parseSafePagination,
+} from "@/lib/api-response";
+import { MAX_AUDIT_METADATA_BYTES, recordAdminAudit } from "@/lib/audit-log";
 import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
 import {
   AUDIT_ACTION,
@@ -933,5 +944,108 @@ describe("UC-05 & UC-06 mở rộng — Validation SVG icon, Xóa/Gộp Catalog 
       select: { icon: true },
     });
     expect(savedCat.icon).toBeNull();
+  });
+
+  it("V2 Core: getPagination chặn skip âm/INT32, handleApiError map P2034/P2028/AuthError và sanitizeNotificationLink chặn open-redirect", async () => {
+    expect(getPagination(new URLSearchParams("page=0.5&limit=20"))).toEqual({
+      page: 1,
+      limit: 20,
+      skip: 0,
+    });
+    expect(() => getPagination(new URLSearchParams("page=1e30"))).toThrow();
+    expect(parseSafePagination(new URLSearchParams("page=0.5&limit=0.5"))).toEqual({
+      page: 1,
+      limit: 1,
+      skip: 0,
+    });
+
+    const authRes = handleApiError(new AuthError("FORBIDDEN", "Tài khoản đã bị khóa.", 403));
+    expect(authRes.status).toBe(403);
+    expect((await authRes.json()).error.code).toBe("FORBIDDEN");
+
+    const p2034Res = handleApiError(
+      new Prisma.PrismaClientKnownRequestError("conflict", {
+        code: "P2034",
+        clientVersion: "6.19.3",
+      }),
+    );
+    expect(p2034Res.status).toBe(409);
+
+    const p2028Res = handleApiError(
+      new Prisma.PrismaClientKnownRequestError("timeout", {
+        code: "P2028",
+        clientVersion: "6.19.3",
+      }),
+    );
+    expect(p2028Res.status).toBe(503);
+
+    expect(sanitizeNotificationLink("/\\evil.com/phish")).toBe("/");
+    expect(sanitizeNotificationLink("/listings\u0000/abc")).toBe("/");
+    expect(sanitizeNotificationLink("/notifications")).toBe("/notifications");
+  });
+
+  it("V2 Catalog & AuditLog: chặn open-redirect, traversal, ký tự ẩn, trùng tên hiển thị và cắt gọn metadata quá cỡ", async () => {
+    const suffix = randomUUID().slice(0, 6);
+
+    expect(
+      validateCreateBrand({
+        name: "Brand Test",
+        slug: `brand-test-${suffix}`,
+        logoUrl: "/\\evil.com/logo.png",
+      }).valid,
+    ).toBe(false);
+    expect(
+      validateCreateCategory({
+        name: "Cat Test",
+        slug: `cat-test-${suffix}`,
+        icon: "/images/../../uploads/evil.svg",
+      }).valid,
+    ).toBe(false);
+    expect(
+      validateCreateCategory({
+        name: `Cat\u200BHidden ${suffix}`,
+        slug: `cat-hidden-${suffix}`,
+      }).valid,
+    ).toBe(false);
+
+    // Chặn tạo 2 danh mục trùng tên hiển thị (khác slug, khác hoa/thường)
+    const first = await postCategories(
+      buildJsonRequest(
+        "http://localhost:3000/api/categories",
+        "POST",
+        { name: `Phụ kiện V2 ${suffix}`, slug: `phu-kien-v2-a-${suffix}` },
+        adminCookie,
+      ),
+    );
+    expect(first.status).toBe(201);
+    createdCategoryIds.push((await first.json()).data.id);
+
+    const dupName = await postCategories(
+      buildJsonRequest(
+        "http://localhost:3000/api/categories",
+        "POST",
+        { name: `phụ kiện v2 ${suffix}`, slug: `phu-kien-v2-b-${suffix}` },
+        adminCookie,
+      ),
+    );
+    expect(dupName.status).toBe(409);
+
+    // Metadata quá lớn (> 8 KiB) & tham chiếu vòng không làm lỗi ghi audit log
+    const circular: Record<string, unknown> = { big: "x".repeat(MAX_AUDIT_METADATA_BYTES + 100) };
+    circular.self = circular;
+    await recordAdminAudit({
+      adminId: adminUserId,
+      action: AUDIT_ACTION.UPDATE_CATEGORY,
+      targetType: AUDIT_TARGET_TYPE.CATEGORY,
+      targetId: `audit-cap-${suffix}`,
+      metadata: circular,
+    });
+    const savedAudit = await prisma.adminAuditLog.findFirstOrThrow({
+      where: { targetId: `audit-cap-${suffix}` },
+      select: { id: true, metadataJson: true },
+    });
+    const parsedMeta = JSON.parse(savedAudit.metadataJson ?? "{}");
+    expect(parsedMeta.truncated).toBe(true);
+    await prisma.adminAuditLog.delete({ where: { id: savedAudit.id } });
   });
 });

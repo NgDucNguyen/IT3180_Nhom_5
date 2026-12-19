@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { recordAdminAudit } from "@/lib/audit-log";
 import {
   AUDIT_ACTION,
@@ -67,6 +67,49 @@ async function writeCatalogWithAudit<T>(
   });
 }
 
+/** Chuẩn hóa tên hiển thị để so khớp trùng không phân biệt hoa/thường. */
+function normalizeDisplayName(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+async function assertUniqueCategoryName(
+  tx: Prisma.TransactionClient,
+  name: string,
+  excludeId?: string,
+): Promise<void> {
+  const normalized = normalizeDisplayName(name);
+  const existing = await tx.category.findMany({
+    where: excludeId ? { id: { not: excludeId } } : undefined,
+    select: { name: true },
+  });
+  if (existing.some((item) => normalizeDisplayName(item.name) === normalized)) {
+    throw new CatalogError(
+      "CONFLICT",
+      `Tên danh mục "${name}" đã tồn tại trên hệ thống.`,
+      409,
+    );
+  }
+}
+
+async function assertUniqueBrandName(
+  tx: Prisma.TransactionClient,
+  name: string,
+  excludeId?: string,
+): Promise<void> {
+  const normalized = normalizeDisplayName(name);
+  const existing = await tx.brand.findMany({
+    where: excludeId ? { id: { not: excludeId } } : undefined,
+    select: { name: true },
+  });
+  if (existing.some((item) => normalizeDisplayName(item.name) === normalized)) {
+    throw new CatalogError(
+      "CONFLICT",
+      `Tên thương hiệu "${name}" đã tồn tại trên hệ thống.`,
+      409,
+    );
+  }
+}
+
 /** Tạo mới danh mục thiết bị (chỉ Admin). */
 export async function createCatalogCategory(
   input: CreateCategoryInput,
@@ -74,6 +117,7 @@ export async function createCatalogCategory(
 ): Promise<CatalogCategoryItem> {
   return writeCatalogWithAudit(
     async (tx) => {
+      await assertUniqueCategoryName(tx, input.name);
       const created = await tx.category.create({
         data: {
           name: input.name,
@@ -106,6 +150,9 @@ export async function updateCatalogCategory(
 ): Promise<CatalogCategoryItem> {
   return writeCatalogWithAudit(
     async (tx) => {
+      if (input.name !== undefined) {
+        await assertUniqueCategoryName(tx, input.name, id);
+      }
       const updated = await tx.category.update({
         where: { id },
         data: input,
@@ -133,6 +180,7 @@ export async function createCatalogBrand(
 ): Promise<CatalogBrandItem> {
   return writeCatalogWithAudit(
     async (tx) => {
+      await assertUniqueBrandName(tx, input.name);
       const created = await tx.brand.create({
         data: {
           name: input.name,
@@ -164,6 +212,9 @@ export async function updateCatalogBrand(
 ): Promise<CatalogBrandItem> {
   return writeCatalogWithAudit(
     async (tx) => {
+      if (input.name !== undefined) {
+        await assertUniqueBrandName(tx, input.name, id);
+      }
       const updated = await tx.brand.update({
         where: { id },
         data: input,
@@ -205,7 +256,18 @@ export async function deleteCatalogCategory(
           409,
         );
       }
-      await tx.category.delete({ where: { id } });
+      try {
+        await tx.category.delete({ where: { id } });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+          throw new CatalogError(
+            "CONFLICT",
+            `Danh mục "${existing.name}" vừa phát sinh tin đăng liên quan, không thể xóa trực tiếp.`,
+            409,
+          );
+        }
+        throw error;
+      }
       return {
         result: { id, deleted: true as const },
         targetId: id,
@@ -300,7 +362,18 @@ export async function deleteCatalogBrand(
           409,
         );
       }
-      await tx.brand.delete({ where: { id } });
+      try {
+        await tx.brand.delete({ where: { id } });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+          throw new CatalogError(
+            "CONFLICT",
+            `Thương hiệu "${existing.name}" vừa phát sinh tin đăng liên quan, không thể xóa trực tiếp.`,
+            409,
+          );
+        }
+        throw error;
+      }
       return {
         result: { id, deleted: true as const },
         targetId: id,
@@ -392,16 +465,26 @@ export async function findOrCreateCatalogCategory(
     throw new CatalogError("VALIDATION_ERROR", slugValidation.message, 400);
   }
 
-  return tx.category.upsert({
-    where: { slug: slugValidation.data },
-    update: {},
-    create: {
-      name: nameValidation.data,
-      slug: slugValidation.data,
-      icon: null,
-    },
-    select: { id: true, name: true, slug: true },
-  });
+  try {
+    return await tx.category.upsert({
+      where: { slug: slugValidation.data },
+      update: {},
+      create: {
+        name: nameValidation.data,
+        slug: slugValidation.data,
+        icon: null,
+      },
+      select: { id: true, name: true, slug: true },
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return tx.category.findUniqueOrThrow({
+        where: { slug: slugValidation.data },
+        select: { id: true, name: true, slug: true },
+      });
+    }
+    throw error;
+  }
 }
 
 /**
@@ -422,14 +505,24 @@ export async function findOrCreateCatalogBrand(
     throw new CatalogError("VALIDATION_ERROR", slugValidation.message, 400);
   }
 
-  return tx.brand.upsert({
-    where: { slug: slugValidation.data },
-    update: {},
-    create: {
-      name: nameValidation.data,
-      slug: slugValidation.data,
-      logoUrl: null,
-    },
-    select: { id: true, name: true, slug: true },
-  });
+  try {
+    return await tx.brand.upsert({
+      where: { slug: slugValidation.data },
+      update: {},
+      create: {
+        name: nameValidation.data,
+        slug: slugValidation.data,
+        logoUrl: null,
+      },
+      select: { id: true, name: true, slug: true },
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return tx.brand.findUniqueOrThrow({
+        where: { slug: slugValidation.data },
+        select: { id: true, name: true, slug: true },
+      });
+    }
+    throw error;
+  }
 }

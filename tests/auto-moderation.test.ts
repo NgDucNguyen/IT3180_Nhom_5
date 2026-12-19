@@ -296,4 +296,79 @@ describe("Cơ chế kiểm duyệt tự động 2 lớp (Hybrid Auto-Moderation)
     expect(outlierPhone.riskScore).toBeGreaterThanOrEqual(35);
     expect(outlierPhone.reasons.some((r) => r.includes("mặt bằng danh mục"))).toBe(true);
   });
+
+  it("V2 Lớp 1: phát hiện từ khóa/link ẩn trong exchangePreference, specsJson, ký tự ngăn cách và chặn ảnh .svg giả", () => {
+    const inExchangePref = evaluateListingContentRisk({
+      title: "iPad Pro M2 128GB",
+      description: "Máy nguyên bản đẹp như mới, đầy đủ phụ kiện sạc cáp chính hãng theo máy.",
+      price: 15_000_000,
+      imagesJson: JSON.stringify(["/images/ipad-pro-m2.jpg"]),
+      exchangePreference: "Đổi máy hoặc liên hệ zalo.me/0909123456 để trao đổi nhanh",
+    });
+    expect(inExchangePref.riskScore).toBeGreaterThanOrEqual(75);
+    expect(inExchangePref.reasons.some((r) => r.includes("đường dẫn ngoài sàn"))).toBe(true);
+
+    const inSpecs = evaluateListingContentRisk({
+      title: "Samsung Galaxy S24 Ultra",
+      description: "Máy chính hãng còn bảo hành dài, chưa từng sửa chữa, kiểm tra thoải mái.",
+      price: 20_000_000,
+      imagesJson: JSON.stringify(["/images/samsung-s24-ultra.jpg"]),
+      specsJson: JSON.stringify({ note: "chuyển khoản trước 500k giữ máy" }),
+    });
+    expect(inSpecs.riskScore).toBeGreaterThanOrEqual(75);
+    expect(inSpecs.reasons.some((r) => r.includes("từ khóa rủi ro"))).toBe(true);
+
+    const obfuscated = evaluateListingContentRisk({
+      title: "Tai nghe Sony chính hãng",
+      description: "Máy zin đẹp, ai mua vui lòng c.ọ.c  trước để mình giữ đơn giúp nhé.",
+      price: 5_000_000,
+      imagesJson: JSON.stringify(["/images/sony-wh-1000xm5.png"]),
+    });
+    expect(obfuscated.riskScore).toBeGreaterThanOrEqual(75);
+    expect(obfuscated.reasons.some((r) => r.includes("từ khóa rủi ro"))).toBe(true);
+
+    const fakeSvgImage = evaluateListingContentRisk({
+      title: "Laptop văn phòng đẹp",
+      description: "Máy nguyên bản chính hãng, ngoại hình đẹp, đầy đủ sạc zin và bảo hành dài.",
+      price: 10_000_000,
+      imagesJson: JSON.stringify(["/images/elade-logo.svg", "/images/../evil.jpg"]),
+    });
+    expect(fakeSvgImage.riskScore).toBeGreaterThanOrEqual(30);
+    expect(fakeSvgImage.reasons.some((r) => r.includes("hình ảnh thật"))).toBe(true);
+  });
+
+  it("V2 Lớp 1: tài khoản cũ hơn 2 giờ nhưng 0 lịch sử uy tín vẫn bắt buộc duyệt thủ công lần đầu", async () => {
+    const agedFresh = await prisma.user.create({
+      data: {
+        email: `automod-aged-${suffix}@example.test`,
+        fullName: "Tài khoản chờ quá 2 giờ",
+        passwordHash: "fixture-hash",
+        role: ROLES.USER,
+        status: USER_STATUS.ACTIVE,
+        createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
+      },
+      select: { id: true },
+    });
+    createdUserIds.push(agedFresh.id);
+
+    const firstPost = await createListing(agedFresh.id, {
+      title: `MacBook Pro M2 đẹp ${suffix}`,
+      description: "Máy chính hãng còn bảo hành dài, pin tốt, đầy đủ hộp sạc zin theo máy.",
+      price: 10_000_000,
+      condition: CONDITION.LIKE_NEW,
+      categoryId,
+      brandId: null,
+      specsJson: null,
+      imagesJson: JSON.stringify(["/images/macbook-air-m3.jpg"]),
+      allowExchange: false,
+      exchangePreference: null,
+    });
+    createdListingIds.push(firstPost.id);
+
+    expect(firstPost.status).toBe(LISTING_STATUS.PENDING);
+    expect(firstPost.moderation?.decision).toBe("MANUAL_REVIEW");
+    expect(
+      firstPost.moderation?.reasons.some((r) => r.includes("Tài khoản mới")),
+    ).toBe(true);
+  });
 });

@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { AuthError } from "@/features/auth/errors";
 import { assertSameOrigin } from "@/features/auth/validation";
 import {
+  CatalogError,
   createCatalogBrand,
   getCatalogBrands,
   validateCreateBrand,
@@ -48,7 +49,7 @@ export async function POST(request: NextRequest) {
     response.headers.set("Cache-Control", "no-store");
     return response;
   } catch (error) {
-    if (error instanceof AuthError) {
+    if (error instanceof AuthError || error instanceof CatalogError) {
       return fail(error.code, error.message, error.status);
     }
     return handleApiError(error);

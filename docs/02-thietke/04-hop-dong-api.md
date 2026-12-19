@@ -1,6 +1,6 @@
 # 04. Hợp đồng API (REST API Contract)
 
-Tài liệu quy định hợp đồng giao tiếp HTTP/REST giữa Frontend và Backend cho toàn bộ 26 Use Case (`UC-01` .. `UC-26`) thuộc 8 phân hệ của hệ thống **Elade**, đối chiếu trực tiếp với toàn bộ 54 Route Handlers trong `src/app/api/**` trên nhánh `main` và tổng hợp đầy đủ từ đóng góp của cả 8 thành viên (TV1 - TV8). Các tệp nháp `_api-tv*.md` đã được gộp xong và lưu trữ tại `docs/_archive-sprint3/api-drafts/` để bảo toàn liên kết truy vết.
+Tài liệu quy định hợp đồng giao tiếp HTTP/REST giữa Frontend và Backend cho toàn bộ 26 Use Case (`UC-01` .. `UC-26`) thuộc 8 phân hệ của hệ thống **Elade**, đối chiếu trực tiếp với toàn bộ 54 Route Handlers trong `src/app/api/**` trên nhánh tích hợp V2 (`v2`, đóng băng `main` tại V1) và tổng hợp đầy đủ từ đóng góp của cả 8 thành viên (TV1 - TV8). Các tệp nháp `_api-tv*.md` đã được gộp xong và lưu trữ tại `docs/_archive-sprint3/api-drafts/` để bảo toàn liên kết truy vết.
 
 ---
 
@@ -37,8 +37,10 @@ Tài liệu quy định hợp đồng giao tiếp HTTP/REST giữa Frontend và 
 | `401 Unauthorized` | `UNAUTHENTICATED` | Chưa đăng nhập, thiếu cookie hoặc JWT hết hạn/không hợp lệ |
 | `403 Forbidden` | `FORBIDDEN` | Sai vai trò, không phải chủ sở hữu, tài khoản bị khóa `LOCKED`, hoặc vi phạm Same-Origin CSRF |
 | `404 Not Found` | `NOT_FOUND` | Không tìm thấy tài nguyên |
-| `409 Conflict` | `CONFLICT` | Trùng dữ liệu (email/slug/báo cáo/đánh giá/yêu cầu), xóa bản ghi còn ràng buộc, vi phạm chuyển trạng thái State Machine hoặc xung đột đồng thời |
+| `409 Conflict` | `CONFLICT` | Trùng dữ liệu (email/slug/tên hiển thị catalog/báo cáo/đánh giá/yêu cầu), xóa bản ghi còn ràng buộc, vi phạm chuyển trạng thái State Machine hoặc xung đột ghi đồng thời (`P2034`) |
+| `429 Too Many Requests` | `RATE_LIMITED` | Vượt ngưỡng tần suất gọi API (áp dụng ở V2 cho đăng nhập/đăng ký, thao tác chống spam) |
 | `500 Internal Server Error` | `INTERNAL_ERROR` | Lỗi máy chủ không mong đợi |
+| `503 Service Unavailable` | `SERVICE_UNAVAILABLE` | Cơ sở dữ liệu tạm bận / hết thời gian chờ giao dịch (`P2028`) |
 
 ---
 
@@ -117,7 +119,7 @@ Tài liệu quy định hợp đồng giao tiếp HTTP/REST giữa Frontend và 
 
 ## 3. Nhóm Auth & Hồ sơ (`UC-01` .. `UC-04` - TV1)
 
-*(Tổng hợp từ [`_api-tv1-auth.md`](./_api-tv1-auth.md) của TV1.)*
+*(Tổng hợp từ [`_api-tv1-auth.md`](../_archive-sprint3/api-drafts/_api-tv1-auth.md) của TV1.)*
 
 ### 3.0. DTO hồ sơ dùng chung (`UserProfileDTO`)
 Mọi endpoint hồ sơ dùng select cụ thể, không bao giờ trả `passwordHash`. Trường `shop` giữ nullable để tương thích ngược, không yêu cầu người dùng nâng cấp Shop:
@@ -356,7 +358,7 @@ Mọi endpoint hồ sơ dùng select cụ thể, không bao giờ trả `passwor
 
 ## 5. Nhóm Đăng tin & Quản lý tin bán (`UC-07` .. `UC-09` - TV3)
 
-*(Tổng hợp từ [`_api-tv3-listing.md`](./_api-tv3-listing.md) của TV3.)*
+*(Tổng hợp từ [`_api-tv3-listing.md`](../_archive-sprint3/api-drafts/_api-tv3-listing.md) của TV3.)*
 
 ### 5.1. `POST /api/listings/upload` (`UC-07`)
 - **Quyền:** `requireSeller` (`USER`/`SELLER` `ACTIVE`, chặn `ADMIN`), `assertSameOrigin`.
@@ -430,7 +432,7 @@ Mọi endpoint hồ sơ dùng select cụ thể, không bao giờ trả `passwor
 
 ## 6. Nhóm Khám phá, So sánh, Tin đã lưu, Chat & Đánh giá (`UC-10` .. `UC-14` - TV4)
 
-*(Tổng hợp từ [`_api-tv4-discovery-chat-review.md`](./_api-tv4-discovery-chat-review.md) của TV4. Các màn công khai `/`, `/listings`, `/listings/[id]`, `/compare`, `/users/[id]` nạp dữ liệu trực tiếp qua Server Components trong `src/features/discovery/queries.ts`.)*
+*(Tổng hợp từ [`_api-tv4-discovery-chat-review.md`](../_archive-sprint3/api-drafts/_api-tv4-discovery-chat-review.md) của TV4. Các màn công khai `/`, `/listings`, `/listings/[id]`, `/compare`, `/users/[id]` nạp dữ liệu trực tiếp qua Server Components trong `src/features/discovery/queries.ts`.)*
 
 ### 6.1. `GET /api/listings` (nhánh công khai `UC-10`)
 - **Quyền:** Công khai khi không truyền `mine=true`.
@@ -545,7 +547,7 @@ Mọi endpoint hồ sơ dùng select cụ thể, không bao giờ trả `passwor
 
 ## 7. Nhóm Yêu cầu mua & Thông báo (`UC-15` .. `UC-17` - TV5)
 
-*(Tổng hợp từ [`_api-tv5-purchase-notification.md`](./_api-tv5-purchase-notification.md) của TV5.)*
+*(Tổng hợp từ [`_api-tv5-purchase-notification.md`](../_archive-sprint3/api-drafts/_api-tv5-purchase-notification.md) của TV5.)*
 
 ### 7.1. `POST /api/purchase-requests` (`UC-15`)
 - **Quyền:** Thành viên `ACTIVE` (`USER`/`SELLER`, chặn `ADMIN`), `assertSameOrigin`.
@@ -617,7 +619,7 @@ Mọi endpoint hồ sơ dùng select cụ thể, không bao giờ trả `passwor
 
 ## 8. Nhóm Xử lý đơn mua & Giao dịch 2 chiều (`UC-18` .. `UC-20` - TV6)
 
-*(Tổng hợp từ [`_api-tv6-transaction.md`](./_api-tv6-transaction.md) của TV6 và nền tảng tranh chấp `DISPUTED`.)*
+*(Tổng hợp từ [`_api-tv6-transaction.md`](../_archive-sprint3/api-drafts/_api-tv6-transaction.md) của TV6 và nền tảng tranh chấp `DISPUTED`.)*
 
 ### 8.1. `POST /api/purchase-requests/[id]/accept` (`UC-18`)
 - **Quyền:** Chủ tin (`sellerId`) đang `ACTIVE`, `assertSameOrigin`. Không yêu cầu body.
@@ -671,7 +673,7 @@ Mọi endpoint hồ sơ dùng select cụ thể, không bao giờ trả `passwor
 
 ## 9. Nhóm Đề nghị Trao đổi (`UC-21` .. `UC-22` - TV7)
 
-*(Tổng hợp từ [`_api-tv7-exchange.md`](./_api-tv7-exchange.md) của TV7.)*
+*(Tổng hợp từ [`_api-tv7-exchange.md`](../_archive-sprint3/api-drafts/_api-tv7-exchange.md) của TV7.)*
 
 ### 9.1. `GET /api/exchange-offers` (`UC-21`, `UC-22`)
 - **Quyền:** Thành viên `ACTIVE` (chặn `ADMIN`). Tự động đối soát các đề nghị `PENDING` quá hạn `7 x 24 giờ` sang `CANCELLED` trước khi truy vấn.
@@ -737,7 +739,7 @@ Mọi endpoint hồ sơ dùng select cụ thể, không bao giờ trả `passwor
 
 ## 10. Nhóm Báo cáo vi phạm & Quản trị Admin (`UC-23` .. `UC-26` - TV8)
 
-*(Tổng hợp từ [`_api-tv8-report-admin.md`](./_api-tv8-report-admin.md) của TV8 và các route quản trị thực tế trên `main`.)*
+*(Tổng hợp từ [`_api-tv8-report-admin.md`](../_archive-sprint3/api-drafts/_api-tv8-report-admin.md) của TV8 và các route quản trị thực tế trên `main`.)*
 
 | Method & Path | Mã UC | Quyền truy cập | Mô tả ngắn |
 | :--- | :---: | :--- | :--- |

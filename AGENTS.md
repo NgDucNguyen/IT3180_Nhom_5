@@ -17,7 +17,7 @@
 **Trong phạm vi hiện tại:**
 - Đăng ký / Đăng nhập / Hồ sơ cá nhân (kèm khu vực `city`) & Hồ sơ công khai (`/users/[id]`)
 - Đăng tin & quản lý tin đăng (hỗ trợ tự nhập Danh mục mới, Thương hiệu mới, Tình trạng chi tiết)
-- Khám phá, tìm kiếm, bộ lọc ngang + Modal lọc nâng cao, chế độ Lưới/Danh sách, So sánh cấu hình, **Tin đã lưu (`/saved`, alias `/cart`)**
+- Khám phá, tìm kiếm, bộ lọc ngang + Modal lọc nâng cao, chế độ Lưới/Danh sách, So sánh cấu hình, **Tin đã lưu (`/saved`)** *(các route alias cũ `/cart`, `/my-listings`, `/my-requests`, `/my-transactions`, `/exchange` đã dọn ở V1/V2)*
 - Yêu cầu mua, giao dịch xác nhận 2 chiều, Đề nghị trao đổi
 - **Trò chuyện 1-1 theo tin đăng (`/chat`)** (near-realtime polling)
 - **Đánh giá sao (1-5 sao) & thẻ nhận xét nhanh** sau giao dịch hoàn tất
@@ -57,7 +57,7 @@ Hệ thống đã **bỏ hoàn toàn bước bắt buộc "Nâng cấp lên Shop
 | Database | **SQLite** (`prisma/dev.db`) | 15 bảng, không cần cài DB server |
 | Auth | JWT trong **httpOnly cookie** | **Cấm** lưu token vào localStorage |
 | Hash | **bcryptjs** | Cost 10 |
-| Test | **Vitest** (`/tests`) | Chạy `npm test` (15 file / 376 tests) |
+| Test | **Vitest** (`/tests`) | Chạy `npm test` trên `prisma/test.db` cô lập (16 file / 547+ tests) |
 
 **Cấm thêm dependency mới** khi chưa được TV1 (PM) duyệt. Không thêm Redux, axios, react-query, UI kit khác, state library…
 
@@ -94,7 +94,7 @@ npm run db:reset       # xóa DB + tạo lại + seed
 | **TV5** | Workflow Analyst (Mua) | Yêu cầu mua & Thông báo | `src/features/purchase/**`, `src/features/notification/**`, `src/app/api/purchase-requests/route.ts`, `src/app/api/purchase-requests/[id]/cancel/**`, `src/app/api/notifications/**`, `src/app/buyer/requests/**`, `src/app/my-requests/**`, `docs/01-phantich/use-cases/UC-15..17/**`, `docs/03-kiemthu/use-cases/UC-15..17/**`, `docs/_archive-sprint3/srs/module-tv5-purchase.md`, `docs/_archive-sprint3/specs/005-purchase/**`, `tests/purchase.test.ts`, `tests/notification.test.ts` |
 | **TV6** | Workflow Analyst (Giao dịch) | Xử lý đơn mua & Lịch sử giao dịch | `src/features/transaction/**`, `src/app/api/transactions/**`, `src/app/transactions/**`, `src/app/my-transactions/**`, `src/app/api/purchase-requests/[id]/accept/**`, `src/app/api/purchase-requests/[id]/reject/**`, `docs/00-quan-ly/demo-script.md`, `docs/01-phantich/use-cases/UC-18..20/**`, `docs/03-kiemthu/use-cases/UC-18..20/**`, `docs/_archive-sprint3/srs/module-tv6-transaction.md`, `docs/_archive-sprint3/diagrams/activity-diagram.md`, `docs/_archive-sprint3/specs/006-transaction/**`, `tests/transaction.test.ts` |
 | **TV7** | BA/Designer (Trao đổi) | Đề nghị Trao đổi | `src/features/exchange/**`, `src/app/api/exchange-offers/**`, `src/app/exchanges/**`, `src/app/exchange/**`, `docs/01-phantich/use-cases/UC-21..22/**`, `docs/03-kiemthu/use-cases/UC-21..22/**`, `docs/_archive-sprint3/srs/module-tv7-exchange.md`, `docs/_archive-sprint3/diagrams/sequence-diagram.md`, `docs/_archive-sprint3/specs/007-exchange/**`, `tests/exchange.test.ts` |
-| **TV8** | QA / Test Lead | Báo cáo vi phạm & Admin | `src/features/report/**`, `src/features/admin/**`, `src/app/api/reports/**`, `src/app/api/admin/**`, `src/app/admin/**`, `tests/README.md`, `tests/report-admin.test.ts`, `tests/three-actors.test.ts`, `tests/e2e-sprint3.mjs`, `docs/01-phantich/use-cases/UC-23..26/**`, `docs/03-kiemthu/00-ke-hoach-kiem-thu.md`, `docs/03-kiemthu/use-cases/UC-23..26/**`, `docs/_archive-sprint3/srs/module-tv8-admin-report.md`, `docs/_archive-sprint3/testing/**`, `docs/_archive-sprint3/specs/008-admin-report/**` |
+| **TV8** | QA / Test Lead | Báo cáo vi phạm & Admin | `src/features/report/**`, `src/features/admin/**`, `src/app/api/reports/**`, `src/app/api/admin/**`, `src/app/admin/**`, `tests/README.md`, `tests/report-admin.test.ts`, `tests/three-actors.test.ts`, `tests/e2e-v2.mjs`, `docs/01-phantich/use-cases/UC-23..26/**`, `docs/03-kiemthu/00-ke-hoach-kiem-thu.md`, `docs/03-kiemthu/use-cases/UC-23..26/**`, `docs/_archive-sprint3/srs/module-tv8-admin-report.md`, `docs/_archive-sprint3/testing/**`, `docs/_archive-sprint3/specs/008-admin-report/**` |
 
 **Được ĐỌC (read-only) tất cả các vùng còn lại.** Muốn dùng hàm của người khác -> import, không copy-paste và không sửa.
 
@@ -229,13 +229,17 @@ REJECTED --Người bán sửa tin-->           PENDING   (bắt buộc duyệt 
 ### 6.2 Transaction
 
 ```
-IN_PROGRESS --buyerConfirmed && sellerConfirmed--> COMPLETED
-IN_PROGRESS --một bên hủy------------------------> CANCELLED
+IN_PROGRESS --buyerConfirmed && sellerConfirmed (hoặc tự hoàn tất 72h)--> COMPLETED
+IN_PROGRESS --một bên hủy / tự hủy 7 ngày / Admin hủy-------------------> CANCELLED
+IN_PROGRESS --một bên báo tranh chấp (đóng băng timer)------------------> DISPUTED
+DISPUTED    --Admin phân xử hoàn tất------------------------------------> COMPLETED
+DISPUTED    --Admin phân xử hủy-----------------------------------------> CANCELLED
 ```
 
 | Từ | Sang (hợp lệ) |
 |---|---|
-| `IN_PROGRESS` | `COMPLETED`, `CANCELLED` |
+| `IN_PROGRESS` | `COMPLETED`, `CANCELLED`, `DISPUTED` |
+| `DISPUTED` | `COMPLETED`, `CANCELLED` |
 | `COMPLETED` | *(kết thúc; mở quyền gửi Review 1 lần mỗi bên)* |
 | `CANCELLED` | *(kết thúc)* |
 

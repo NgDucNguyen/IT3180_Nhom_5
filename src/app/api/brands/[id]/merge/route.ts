@@ -25,7 +25,8 @@ export async function POST(
     const admin = await requireAdmin(request);
 
     const { id } = await context.params;
-    if (!id.trim()) {
+    const sourceId = id.trim();
+    if (!sourceId) {
       return fail("VALIDATION_ERROR", "Thiếu mã thương hiệu nguồn.", 400);
     }
 
@@ -42,7 +43,7 @@ export async function POST(
     }
 
     const mergedTarget = await mergeCatalogBrand(
-      id,
+      sourceId,
       validation.data.targetId,
       admin.id,
     );
