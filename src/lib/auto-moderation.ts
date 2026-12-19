@@ -31,7 +31,10 @@ export const WIDE_PRICE_SPREAD_CATEGORY_SLUGS = [
   "linh-kien",
 ] as const;
 
-const PLACEHOLDER_IMAGE = "/images/placeholder-device.svg";
+const RASTER_PRODUCT_IMAGE_REGEX =
+  /^\/(?:uploads\/listings|images)\/(?:[a-z0-9._-]+\/)*[a-z0-9._-]+\.(?:jpe?g|png|webp)$/i;
+const UNSAFE_IMAGE_CHARS_REGEX = /[\\\u0000-\u001f\u007f\s]/;
+const INLINE_SEPARATOR_REGEX = /[.\-_*•·,;:!?'"`~|\\/\u200B-\u200F\u202A-\u202E\u2060\uFEFF]+/g;
 
 /** Các cụm từ khóa rủi ro cao (lừa đảo, đặt cọc trước, dẫn dụ ngoài sàn, nội dung cấm). */
 const HIGH_RISK_KEYWORDS = [
@@ -74,11 +77,43 @@ export interface ListingContentCheckInput {
   description: string;
   price: number;
   imagesJson: string | null;
+  exchangePreference?: string | null;
+  specsJson?: string | null;
   categorySlug?: string | null;
   categoryAvgPrice?: number | null;
   categorySampleCount?: number;
   categoryMinPrice?: number | null;
   categoryMaxPrice?: number | null;
+}
+
+/** Chuẩn hóa text để phát hiện từ khóa lách luật bằng dấu chấm, gạch nối hoặc ký tự ẩn. */
+function normalizeForKeywordScan(text: string): string {
+  return text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(INLINE_SEPARATOR_REGEX, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Trích xuất toàn bộ giá trị chuỗi từ specsJson để quét từ khóa/link cấm. */
+function extractSpecsText(specsJson?: string | null): string {
+  if (!specsJson) return "";
+  try {
+    const parsed: unknown = JSON.parse(specsJson);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return "";
+    const parts: string[] = [];
+    for (const key of Object.keys(parsed)) {
+      if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+      const val = (parsed as Record<string, unknown>)[key];
+      if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") {
+        parts.push(String(val));
+      }
+    }
+    return parts.join(" ");
+  } catch {
+    return "";
+  }
 }
 
 function extractImageUrls(imagesJson: string | null): string[] {
@@ -98,7 +133,12 @@ function extractImageUrls(imagesJson: string | null): string[] {
 
 function hasRealProductImage(imagesJson: string | null): boolean {
   const urls = extractImageUrls(imagesJson);
-  return urls.some((url) => url !== PLACEHOLDER_IMAGE);
+  return urls.some(
+    (url) =>
+      !UNSAFE_IMAGE_CHARS_REGEX.test(url) &&
+      !url.includes("..") &&
+      RASTER_PRODUCT_IMAGE_REGEX.test(url),
+  );
 }
 
 function isShoutingAllCaps(text: string): boolean {
@@ -115,10 +155,21 @@ export function evaluateListingContentRisk(input: ListingContentCheckInput): {
 } {
   let score = 0;
   const reasons: string[] = [];
-  const combined = `${input.title} ${input.description}`.toLowerCase();
+  const specsText = extractSpecsText(input.specsJson);
+  const combinedRaw = [
+    input.title,
+    input.description,
+    input.exchangePreference ?? "",
+    specsText,
+  ].join(" ");
+  const combined = combinedRaw.toLowerCase();
+  const combinedNormalized = normalizeForKeywordScan(combinedRaw);
 
-  // 1. Từ khóa rủi ro cao / liên kết dẫn dụ ngoài sàn
-  const matchedKeyword = HIGH_RISK_KEYWORDS.find((kw) => combined.includes(kw));
+  // 1. Từ khóa rủi ro cao / liên kết dẫn dụ ngoài sàn (quét cả title, description, exchangePreference, specsJson)
+  const matchedKeyword = HIGH_RISK_KEYWORDS.find((kw) => {
+    const normalizedKw = normalizeForKeywordScan(kw);
+    return combined.includes(kw) || combinedNormalized.includes(normalizedKw);
+  });
   if (matchedKeyword || EXTERNAL_LINK_PATTERN.test(combined)) {
     score += 75;
     reasons.push(
@@ -181,6 +232,8 @@ export interface EvaluateNewListingModerationInput {
   description: string;
   price: number;
   imagesJson: string | null;
+  exchangePreference?: string | null;
+  specsJson?: string | null;
   excludeListingId?: string;
 }
 
@@ -196,7 +249,6 @@ export async function evaluateListingAutoModeration(
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
   const [
-    seller,
     category,
     categoryPriceStats,
     trustedListingCount,
@@ -207,10 +259,6 @@ export async function evaluateListingAutoModeration(
     recentPostsCount,
     duplicateListings,
   ] = await Promise.all([
-    db.user.findUnique({
-      where: { id: input.sellerId },
-      select: { id: true, createdAt: true },
-    }),
     db.category.findUnique({
       where: { id: input.categoryId },
       select: { slug: true },
@@ -271,8 +319,9 @@ export async function evaluateListingAutoModeration(
         status: { in: [LISTING_STATUS.ACTIVE, LISTING_STATUS.PENDING] },
         ...(input.excludeListingId ? { id: { not: input.excludeListingId } } : {}),
       },
+      orderBy: { createdAt: "desc" },
       select: { title: true },
-      take: 30,
+      take: 500,
     }),
   ]);
 
@@ -281,6 +330,8 @@ export async function evaluateListingAutoModeration(
     description: input.description,
     price: input.price,
     imagesJson: input.imagesJson,
+    exchangePreference: input.exchangePreference,
+    specsJson: input.specsJson,
     categorySlug: category?.slug ?? null,
     categoryAvgPrice: categoryPriceStats._avg.price,
     categorySampleCount: categoryPriceStats._count.id,
@@ -297,15 +348,13 @@ export async function evaluateListingAutoModeration(
     reasons.push("Tài khoản có tin từng bị từ chối hoặc báo cáo chưa xử lý");
   }
 
-  // 6. Độ tin cậy tài khoản (tài khoản mới chưa có lịch sử giao dịch cần duyệt tay lần đầu)
-  const accountAgeMs = seller ? Date.now() - seller.createdAt.getTime() : 0;
+  // 6. Độ tin cậy tài khoản: bất kỳ tài khoản nào chưa có lịch sử duyệt/giao dịch/đánh giá
+  // đều bắt buộc duyệt thủ công lần đầu (chặn lách bằng cách chờ quá 1 giờ).
   const hasTrustHistory =
     trustedListingCount > 0 ||
     completedDealCount > 0 ||
     reviewStats._count.id > 0;
-  const isNewUntrustedAccount =
-    accountAgeMs < AUTO_MODERATION_THRESHOLDS.MIN_TRUSTED_ACCOUNT_AGE_MS &&
-    !hasTrustHistory;
+  const isNewUntrustedAccount = !hasTrustHistory;
 
   if (isNewUntrustedAccount) {
     score += 35;
