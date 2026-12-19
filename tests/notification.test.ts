@@ -153,6 +153,46 @@ beforeEach(async () => {
 });
 
 describe.sequential("TV5 — củng cố UC-17", () => {
+  it("TV5-04: lọc kiểm duyệt kết hợp chưa đọc, số đếm và quyền sở hữu sau thao tác đọc", async () => {
+    await prisma.notification.updateMany({ where: { id: { in: [firstId, readId, foreignId] } },
+      data: { type: NOTIFICATION_TYPE.LISTING_APPROVED, link: "/notifications" } });
+    const all = await GET(request("GET", "?group=moderation&unreadOnly=false&limit=1"));
+    expect(all.status).toBe(200);
+    const { data } = await all.json();
+    expect(data).toMatchObject({ total: 2, unreadCount: 2, limit: 1, page: 1 });
+    expect(data.items[0].id).toBe(readId);
+    const unread = await (await GET(request("GET", "?group=moderation&unreadOnly=true"))).json();
+    expect(unread.data).toMatchObject({ total: 1, unreadCount: 2 });
+    expect(unread.data.items.map((item: { id: string }) => item.id)).toEqual([firstId]);
+    expect(unread.data.items[0].link).toBe("/notifications");
+    expect((await markOne(firstId)).status).toBe(200);
+    const afterRead = await (await GET(request("GET", "?group=moderation&unreadOnly=true"))).json();
+    expect(afterRead.data).toMatchObject({ items: [], total: 0, unreadCount: 1 });
+    expect(await prisma.notification.findUnique({ where: { id: foreignId }, select: { isRead: true } }))
+      .toEqual({ isRead: false });
+    await expectError(await GET(request("GET", "?unreadOnly=1")), 400, "VALIDATION_ERROR");
+  });
+
+  it("TV5-04: phân trang thông báo trùng thời gian tạo có thứ tự ổn định và không lặp", async () => {
+    await prisma.notification.updateMany({ where: { userId: ownerId }, data: { createdAt: new Date() } });
+    const ids: string[] = [];
+    for (const page of [1, 2, 3]) {
+      const response = await GET(request("GET", `?page=${page}&limit=1`));
+      expect(response.status).toBe(200);
+      const { data } = await response.json();
+      expect(data).toMatchObject({ total: 3, unreadCount: 2, page, limit: 1 });
+      expect(data.items).toHaveLength(1);
+      ids.push(data.items[0].id);
+    }
+    expect(ids).toEqual([firstId, secondId, readId].sort().reverse());
+    expect(new Set(ids).size).toBe(3);
+    const last = await (await GET(request("GET", "?page=4&limit=1"))).json();
+    expect(last.data).toMatchObject({ total: 3, unreadCount: 2, items: [] });
+    for (const link of ["/\\evil.com", "/%5Cevil.com", "/%2F%2Fevil.com", "//evil.com", "/notifications/unknown"]) {
+      expect(safeNotificationLink(link)).toBe("/");
+    }
+  });
+
   it("TC-17.1.5-1 [AC-17.1.5]: hai PATCH đọc đồng thời cùng thành công và không làm sai chủ", async () => {
     const responses = await Promise.all([markOne(firstId), markOne(firstId)]);
     expect(responses.map((response) => response.status)).toEqual([200, 200]);

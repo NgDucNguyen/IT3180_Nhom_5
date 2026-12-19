@@ -114,6 +114,63 @@ afterAll(async () => {
 });
 
 describe.sequential("F05 — Thông báo yêu cầu mua Sprint 3", () => {
+  it("TV5-04: received không lặp hoặc bỏ sót khi trùng createdAt, không nhận tin của người bán khác", async () => {
+    const createdAt = new Date();
+    const entries = await Promise.all([
+      fixture(PURCHASE_REQUEST_STATUS.PENDING, buyerId, createdAt),
+      fixture(PURCHASE_REQUEST_STATUS.PENDING, otherBuyerId, createdAt),
+    ]);
+    const foreignListing = await prisma.listing.create({ data: {
+      sellerId: otherBuyerId, categoryId, title: "Tin ngoài hộp nhận", description: "Fixture phân quyền TV5",
+      price: listedPrice, condition: CONDITION.GOOD, status: LISTING_STATUS.ACTIVE,
+    }, select: { id: true } });
+    try {
+      const foreign = await prisma.purchaseRequest.create({ data: {
+        listingId: foreignListing.id, buyerId, offeredPrice: listedPrice,
+        status: PURCHASE_REQUEST_STATUS.PENDING, createdAt,
+      }, select: { id: true } });
+      const ids: string[] = [];
+      for (const page of [1, 2]) {
+        const response = await GET(request("GET", `?box=received&limit=1&page=${page}`, undefined, sellerId));
+        expect(response.status).toBe(200);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        const { data } = await response.json();
+        expect(Object.keys(data).sort()).toEqual(["items", "limit", "page", "total"]);
+        expect(data).toMatchObject({ total: 2, page, limit: 1 });
+        expect(data.items).toHaveLength(1);
+        ids.push(data.items[0].id);
+      }
+      expect(ids).toEqual(entries.map(entry => entry.id).sort().reverse());
+      expect(ids).not.toContain(foreign.id);
+      await expectError(await GET(request("GET", "?box=unknown", undefined, sellerId)), 400, "VALIDATION_ERROR");
+      await expectError(await GET(request("GET", "?box=received", undefined, lockedId)), 403, "FORBIDDEN");
+    } finally {
+      await prisma.purchaseRequest.deleteMany({ where: { listingId: foreignListing.id } });
+      await prisma.listing.delete({ where: { id: foreignListing.id } });
+    }
+  });
+
+  it("TV5-04: danh sách sent và Server Component cũng che phone của PENDING/REJECTED", async () => {
+    const phone = "0907654321";
+    await prisma.user.update({ where: { id: buyerId }, data: { phone } });
+    try {
+      await fixture(PURCHASE_REQUEST_STATUS.PENDING);
+      await fixture(PURCHASE_REQUEST_STATUS.REJECTED);
+      const response = await GET(request("GET", "?box=sent"));
+      expect(response.status).toBe(200);
+      const { data } = await response.json();
+      expect(data.total).toBe(2);
+      expect(data.items.every((item: { buyer: { phone: string | null } }) => item.buyer.phone === null)).toBe(true);
+      expect(JSON.stringify(data)).not.toContain(phone);
+      expect(JSON.stringify(data)).not.toContain("passwordHash");
+      const server = await getBuyerPurchaseRequests(buyerId, { page: 1, limit: 20, skip: 0 });
+      expect(server.total).toBe(2);
+      expect(server.items.every(item => item.buyer.phone === null)).toBe(true);
+    } finally {
+      await prisma.user.update({ where: { id: buyerId }, data: { phone: null } });
+    }
+  });
+
   it("TV5-01: received lọc, phân trang ổn định và chỉ trả yêu cầu trên tin của người bán hiện tại", async () => {
     const oldest = await fixture(PURCHASE_REQUEST_STATUS.PENDING, buyerId, new Date(Date.now() - 2000));
     const newest = await fixture(PURCHASE_REQUEST_STATUS.PENDING, otherBuyerId);
