@@ -124,19 +124,77 @@ export function handleApiError(error: unknown): NextResponse {
   return fail("INTERNAL_ERROR", "Đã có lỗi xảy ra, vui lòng thử lại.", 500);
 }
 
-/** Đọc tham số phân trang an toàn từ query string. */
-export function getPagination(searchParams: URLSearchParams): {
+export const MAX_PAGINATION_LIMIT = 100;
+export const MAX_PAGINATION_PAGE = 10_000;
+export const INT32_MAX = 2_147_483_647;
+
+class PaginationValidationError extends Error {
+  readonly code: ApiErrorCode = "VALIDATION_ERROR";
+  readonly status = 400;
+
+  constructor(message: string) {
+    super(message);
+  }
+}
+
+export interface PaginationOptions {
+  defaultLimit?: number;
+  minLimit?: number;
+}
+
+/**
+ * Đọc tham số phân trang an toàn từ query string:
+ * - Chặn `skip` âm (`?page=0.5` -> `page = 1, skip = 0`).
+ * - Ném 400 `VALIDATION_ERROR` khi `page` / `skip` vượt giới hạn INT32 hoặc quá `MAX_PAGINATION_PAGE`.
+ * - Mặc định giữ `minLimit = 0` để tương thích ngược với caller cũ (TV3/TV5); caller mới nên dùng `parseSafePagination`.
+ */
+export function getPagination(
+  searchParams: URLSearchParams,
+  options?: PaginationOptions,
+): {
   page: number;
   limit: number;
   skip: number;
 } {
+  const defaultLimit = options?.defaultLimit ?? 20;
+  const minLimit = options?.minLimit ?? 0;
+
   const rawPage = Number(searchParams.get("page") ?? "1");
-  const rawLimit = Number(searchParams.get("limit") ?? "20");
+  if (
+    rawPage === Infinity ||
+    (Number.isFinite(rawPage) && rawPage > MAX_PAGINATION_PAGE)
+  ) {
+    throw new PaginationValidationError("Số trang phân trang không hợp lệ.");
+  }
 
-  const page = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
+  const rawLimit = Number(
+    searchParams.get("limit") ?? String(defaultLimit),
+  );
+
+  const page =
+    Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
   const limitRaw =
-    Number.isFinite(rawLimit) && rawLimit > 0 ? Math.floor(rawLimit) : 20;
-  const limit = Math.min(limitRaw, 100); // chặn client kéo cả DB
+    Number.isFinite(rawLimit) && rawLimit > 0
+      ? Math.floor(rawLimit)
+      : defaultLimit;
+  const limit = Math.min(Math.max(minLimit, limitRaw), MAX_PAGINATION_LIMIT);
 
-  return { page, limit, skip: (page - 1) * limit };
+  const skip = (page - 1) * limit;
+  if (!Number.isSafeInteger(skip) || skip > INT32_MAX) {
+    throw new PaginationValidationError("Số trang phân trang không hợp lệ.");
+  }
+
+  return { page, limit, skip };
+}
+
+/** Helper phân trang nghiêm ngặt cho V2 (`limit >= 1`, mặc định 20). */
+export function parseSafePagination(
+  searchParams: URLSearchParams,
+  defaultLimit = 20,
+): {
+  page: number;
+  limit: number;
+  skip: number;
+} {
+  return getPagination(searchParams, { defaultLimit, minLimit: 1 });
 }
