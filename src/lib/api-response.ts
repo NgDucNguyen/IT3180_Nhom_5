@@ -29,7 +29,39 @@ export type ApiErrorCode =
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "CONFLICT"
+  | "RATE_LIMITED"
+  | "SERVICE_UNAVAILABLE"
   | "INTERNAL_ERROR";
+
+const VALID_API_ERROR_CODES = new Set<ApiErrorCode>([
+  "VALIDATION_ERROR",
+  "UNAUTHENTICATED",
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "CONFLICT",
+  "RATE_LIMITED",
+  "SERVICE_UNAVAILABLE",
+  "INTERNAL_ERROR",
+]);
+
+interface HttpApiError extends Error {
+  code: ApiErrorCode;
+  status: number;
+}
+
+/** Kiểm tra cấu trúc domain error (AuthError, CatalogError, ...) để tránh vòng lặp import. */
+function isHttpApiError(error: unknown): error is HttpApiError {
+  if (!(error instanceof Error)) return false;
+  const candidate = error as unknown as { code?: unknown; status?: unknown };
+  return (
+    typeof candidate.code === "string" &&
+    VALID_API_ERROR_CODES.has(candidate.code as ApiErrorCode) &&
+    typeof candidate.status === "number" &&
+    Number.isInteger(candidate.status) &&
+    candidate.status >= 400 &&
+    candidate.status <= 599
+  );
+}
 
 export interface ApiErrorBody {
   error: {
@@ -62,6 +94,10 @@ export function fail(
  * Dùng trong `catch` của mọi route handler.
  */
 export function handleApiError(error: unknown): NextResponse {
+  if (isHttpApiError(error)) {
+    return fail(error.code, error.message, error.status);
+  }
+
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     if (error.code === "P2002") {
       return fail("CONFLICT", "Dữ liệu đã tồn tại (vi phạm ràng buộc unique).", 409);
@@ -71,6 +107,12 @@ export function handleApiError(error: unknown): NextResponse {
     }
     if (error.code === "P2003") {
       return fail("CONFLICT", "Bản ghi liên quan không tồn tại (khóa ngoại).", 409);
+    }
+    if (error.code === "P2034") {
+      return fail("CONFLICT", "Xung đột ghi dữ liệu đồng thời, vui lòng thử lại.", 409);
+    }
+    if (error.code === "P2028") {
+      return fail("SERVICE_UNAVAILABLE", "Hệ thống đang bận xử lý giao dịch, vui lòng thử lại.", 503);
     }
   }
 
