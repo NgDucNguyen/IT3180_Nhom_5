@@ -50,8 +50,14 @@ export function adminErrorResponse(error: unknown) {
   return response;
 }
 
+function normalizeAdminNote(note: string | null | undefined): string | null {
+  if (typeof note !== "string") return null;
+  const trimmed = note.trim();
+  return trimmed.length > 0 ? trimmed.slice(0, 500) : null;
+}
+
 /** Tạo báo cáo vi phạm cho 1 tin đăng (User đã đăng nhập).
- *  Lớp 2 hậu kiểm tự động: nếu tin ACTIVE nhận >= 3 báo cáo PENDING độc lập,
+ *  Lớp 2 hậu kiểm tự động: nếu tin ACTIVE nhận >= 3 reporterId độc lập,
  *  hệ thống tự động chuyển tin về PENDING để Admin kiểm tra và thông báo cho chủ tin.
  */
 export async function createListingReport(
@@ -111,13 +117,18 @@ export async function createListingReport(
 
     let listingAutoHeld = false;
     if (listing.status === LISTING_STATUS.ACTIVE) {
-      const pendingReportCount = await tx.report.count({
+      const pendingReporterGroups = await tx.report.groupBy({
+        by: ["reporterId"],
         where: {
           listingId: input.listingId,
           status: REPORT_STATUS.PENDING,
         },
       });
-      if (pendingReportCount >= AUTO_MODERATION_THRESHOLDS.COMMUNITY_REPORT_HOLD_COUNT) {
+      const distinctPendingCount = pendingReporterGroups.length;
+      if (
+        distinctPendingCount >=
+        AUTO_MODERATION_THRESHOLDS.COMMUNITY_REPORT_HOLD_COUNT
+      ) {
         assertListingTransition(LISTING_STATUS.ACTIVE, LISTING_STATUS.PENDING);
         await tx.listing.update({
           where: { id: listing.id },
@@ -129,7 +140,7 @@ export async function createListingReport(
             userId: listing.sellerId,
             type: NOTIFICATION_TYPE.REPORT_RESOLVED,
             title: "Tin đăng tạm chuyển về chờ kiểm tra",
-            message: `Tin "${listing.title}" đã nhận ${pendingReportCount} báo cáo từ cộng đồng nên hệ thống tạm chuyển về hàng chờ quản trị viên kiểm tra.`,
+            message: `Tin "${listing.title}" đã nhận ${distinctPendingCount} báo cáo độc lập từ cộng đồng nên hệ thống tạm chuyển về hàng chờ quản trị viên kiểm tra.`,
             link: "/seller/listings",
           },
           tx,
@@ -194,50 +205,76 @@ export async function parseCreateReportInput(request: Request) {
   return { listingId, reason, description };
 }
 
-/** Danh sách tin đăng cho Admin kiểm duyệt (kèm phân tích điểm rủi ro cho tin PENDING). */
+/** Danh sách tin đăng cho Admin kiểm duyệt (ưu tiên PENDING, không bị cắt khi >= 100 tin ACTIVE). */
 export async function listAdminListings(status?: ListingStatus) {
-  const [rows, categoryAverages] = await Promise.all([
-    prisma.listing.findMany({
-      where: status ? { status } : {},
-      orderBy: [{ status: "asc" }, { createdAt: "desc" }],
-      take: 100,
+  const listingSelect = {
+    id: true,
+    title: true,
+    description: true,
+    imagesJson: true,
+    exchangePreference: true,
+    specsJson: true,
+    price: true,
+    condition: true,
+    status: true,
+    allowExchange: true,
+    createdAt: true,
+    categoryId: true,
+    category: { select: { id: true, name: true, slug: true } },
+    brand: { select: { id: true, name: true } },
+    seller: {
       select: {
         id: true,
-        title: true,
-        description: true,
-        imagesJson: true,
-        price: true,
-        condition: true,
-        status: true,
-        allowExchange: true,
+        fullName: true,
+        email: true,
         createdAt: true,
-        categoryId: true,
-        category: { select: { id: true, name: true } },
-        brand: { select: { id: true, name: true } },
-        seller: {
-          select: {
-            id: true,
-            fullName: true,
-            email: true,
-            createdAt: true,
-            shop: {
-              select: { id: true, name: true, slug: true, isVerified: true },
-            },
-          },
-        },
-        _count: {
-          select: {
-            reports: { where: { status: REPORT_STATUS.PENDING } },
-          },
+        shop: {
+          select: { id: true, name: true, slug: true, isVerified: true },
         },
       },
-    }),
+    },
+    _count: {
+      select: {
+        reports: { where: { status: REPORT_STATUS.PENDING } },
+      },
+    },
+  } satisfies Prisma.ListingSelect;
+
+  const [rows, categoryAverages] = await Promise.all([
+    status
+      ? prisma.listing.findMany({
+          where: { status },
+          orderBy: { createdAt: "desc" },
+          take: 100,
+          select: listingSelect,
+        })
+      : Promise.all([
+          prisma.listing.findMany({
+            where: { status: LISTING_STATUS.PENDING },
+            orderBy: { createdAt: "desc" },
+            select: listingSelect,
+          }),
+          prisma.listing.findMany({
+            where: { status: { not: LISTING_STATUS.PENDING } },
+            orderBy: [{ status: "asc" }, { createdAt: "desc" }],
+            take: 100,
+            select: listingSelect,
+          }),
+        ]).then(([pendingRows, otherRows]) => [...pendingRows, ...otherRows]),
     prisma.listing.groupBy({
       by: ["categoryId"],
       where: {
-        status: { in: [LISTING_STATUS.ACTIVE, LISTING_STATUS.SOLD, LISTING_STATUS.EXCHANGED] },
+        status: {
+          in: [
+            LISTING_STATUS.ACTIVE,
+            LISTING_STATUS.SOLD,
+            LISTING_STATUS.EXCHANGED,
+          ],
+        },
       },
       _avg: { price: true },
+      _min: { price: true },
+      _max: { price: true },
       _count: { id: true },
     }),
   ]);
@@ -245,7 +282,12 @@ export async function listAdminListings(status?: ListingStatus) {
   const avgByCategory = new Map(
     categoryAverages.map((entry) => [
       entry.categoryId,
-      { avg: entry._avg.price, count: entry._count.id },
+      {
+        avg: entry._avg.price,
+        min: entry._min.price,
+        max: entry._max.price,
+        count: entry._count.id,
+      },
     ]),
   );
 
@@ -256,8 +298,13 @@ export async function listAdminListings(status?: ListingStatus) {
       description: row.description,
       price: row.price,
       imagesJson: row.imagesJson,
+      exchangePreference: row.exchangePreference,
+      specsJson: row.specsJson,
+      categorySlug: row.category.slug,
       categoryAvgPrice: catStats?.avg ?? null,
       categorySampleCount: catStats?.count ?? 0,
+      categoryMinPrice: catStats?.min ?? null,
+      categoryMaxPrice: catStats?.max ?? null,
     });
 
     const reasons = [...contentRisk.reasons];
@@ -275,7 +322,7 @@ export async function listAdminListings(status?: ListingStatus) {
       status: row.status,
       allowExchange: row.allowExchange,
       createdAt: row.createdAt,
-      category: row.category,
+      category: { id: row.category.id, name: row.category.name },
       brand: row.brand,
       seller: {
         id: row.seller.id,
@@ -299,18 +346,32 @@ export async function moderateListingByAdmin(
   adminId?: string,
   reason?: string | null,
 ) {
-  const cleanReason =
-    typeof reason === "string" && reason.trim()
-      ? reason.trim().slice(0, 500)
-      : null;
+  const cleanReason = normalizeAdminNote(reason);
 
   return prisma.$transaction(async (tx) => {
     const listing = await tx.listing.findUnique({
       where: { id: listingId },
-      select: { id: true, title: true, sellerId: true, status: true },
+      select: {
+        id: true,
+        title: true,
+        sellerId: true,
+        status: true,
+        seller: { select: { status: true } },
+      },
     });
     if (!listing) {
       throw new AdminReportError("NOT_FOUND", "Không tìm thấy tin đăng.", 404);
+    }
+
+    if (
+      action === "approve" &&
+      listing.seller.status === USER_STATUS.LOCKED
+    ) {
+      throw new AdminReportError(
+        "CONFLICT",
+        "Không thể duyệt tin đăng của tài khoản đang bị khóa (LOCKED).",
+        409,
+      );
     }
 
     const targetStatus =
@@ -331,7 +392,7 @@ export async function moderateListingByAdmin(
       select: { id: true, title: true, status: true },
     });
 
-    if (action === "reject" && listing.status === LISTING_STATUS.ACTIVE) {
+    if (action === "reject") {
       const pendingPurchases = await tx.purchaseRequest.findMany({
         where: { listingId: listing.id, status: PURCHASE_REQUEST_STATUS.PENDING },
         select: { id: true, buyerId: true },
@@ -368,7 +429,12 @@ export async function moderateListingByAdmin(
             { offeredListingId: listing.id },
           ],
         },
-        select: { id: true, proposerId: true },
+        select: {
+          id: true,
+          proposerId: true,
+          receiverId: true,
+          offeredListingId: true,
+        },
       });
       if (pendingOffers.length > 0) {
         await tx.exchangeOffer.updateMany({
@@ -379,18 +445,28 @@ export async function moderateListingByAdmin(
           data: { status: EXCHANGE_OFFER_STATUS.REJECTED },
         });
         for (const offerItem of pendingOffers) {
-          await createNotification(
-            {
-              userId: offerItem.proposerId,
-              type: NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED,
-              title: "Đề nghị trao đổi đã bị đóng",
-              message: cleanReason
-                ? `Đề nghị trao đổi liên quan tới "${listing.title}" đã bị từ chối do tin đăng bị gỡ. Lý do: ${cleanReason}`
-                : `Đề nghị trao đổi liên quan tới "${listing.title}" đã bị từ chối do tin đăng bị gỡ.`,
-              link: "/exchanges",
-            },
-            tx,
+          const notifyIds = Array.from(
+            new Set([
+              offerItem.proposerId,
+              ...(offerItem.offeredListingId === listing.id
+                ? [offerItem.receiverId]
+                : []),
+            ]),
           );
+          for (const userId of notifyIds) {
+            await createNotification(
+              {
+                userId,
+                type: NOTIFICATION_TYPE.EXCHANGE_OFFER_REJECTED,
+                title: "Đề nghị trao đổi đã bị đóng",
+                message: cleanReason
+                  ? `Đề nghị trao đổi liên quan tới "${listing.title}" đã bị từ chối do tin đăng bị gỡ. Lý do: ${cleanReason}`
+                  : `Đề nghị trao đổi liên quan tới "${listing.title}" đã bị từ chối do tin đăng bị gỡ.`,
+                link: "/exchanges",
+              },
+              tx,
+            );
+          }
         }
       }
     }
@@ -495,6 +571,15 @@ export async function resolveReportByAdmin(
       400,
     );
   }
+  if (input.status === REPORT_STATUS.DISMISSED && input.rejectListing) {
+    throw new AdminReportError(
+      "VALIDATION_ERROR",
+      "Không thể bỏ qua báo cáo (DISMISSED) đồng thời gỡ tin vi phạm.",
+      400,
+    );
+  }
+
+  const normalizedAdminNote = normalizeAdminNote(input.adminNote);
 
   return prisma.$transaction(async (tx) => {
     const report = await tx.report.findUnique({
@@ -536,6 +621,7 @@ export async function resolveReportByAdmin(
         data: { status: LISTING_STATUS.REJECTED },
       });
       listingRejected = true;
+
       const otherPendingReports = await tx.report.findMany({
         where: {
           listingId: report.listingId,
@@ -553,10 +639,12 @@ export async function resolveReportByAdmin(
           data: {
             status: REPORT_STATUS.RESOLVED,
             adminNote:
-              input.adminNote ?? "Đã đóng kèm quyết định gỡ tin đăng vi phạm.",
+              normalizedAdminNote ??
+              "Đã đóng kèm quyết định gỡ tin đăng vi phạm.",
           },
         });
       }
+
       const reporterIds = Array.from(
         new Set([
           report.reporterId,
@@ -581,7 +669,7 @@ export async function resolveReportByAdmin(
       where: { id: reportId },
       data: {
         status: input.status,
-        adminNote: input.adminNote,
+        adminNote: normalizedAdminNote,
       },
       select: { id: true, status: true, adminNote: true, listingId: true },
     });
@@ -596,7 +684,7 @@ export async function resolveReportByAdmin(
               : AUDIT_ACTION.DISMISS_REPORT,
           targetType: AUDIT_TARGET_TYPE.REPORT,
           targetId: report.id,
-          reason: input.adminNote,
+          reason: normalizedAdminNote,
           metadata: {
             listingId: report.listingId,
             rejectListing: listingRejected,
@@ -604,6 +692,24 @@ export async function resolveReportByAdmin(
         },
         tx,
       );
+
+      if (listingRejected) {
+        await recordAdminAudit(
+          {
+            adminId,
+            action: AUDIT_ACTION.REJECT_LISTING,
+            targetType: AUDIT_TARGET_TYPE.LISTING,
+            targetId: report.listingId,
+            reason: normalizedAdminNote,
+            metadata: {
+              previousStatus: report.listing.status,
+              nextStatus: LISTING_STATUS.REJECTED,
+              sourceReportId: report.id,
+            },
+          },
+          tx,
+        );
+      }
     }
 
     if (listingRejected) {
@@ -734,7 +840,10 @@ export async function updateUserStatusByAdmin(
 
     if (nextStatus === USER_STATUS.LOCKED) {
       await tx.listing.updateMany({
-        where: { sellerId: targetUserId, status: LISTING_STATUS.ACTIVE },
+        where: {
+          sellerId: targetUserId,
+          status: { in: [LISTING_STATUS.ACTIVE, LISTING_STATUS.PENDING] },
+        },
         data: { status: LISTING_STATUS.HIDDEN },
       });
 
@@ -814,6 +923,19 @@ export async function updateUserStatusByAdmin(
           );
         }
       }
+
+      await tx.transaction.updateMany({
+        where: {
+          status: TRANSACTION_STATUS.IN_PROGRESS,
+          OR: [{ buyerId: targetUserId }, { sellerId: targetUserId }],
+        },
+        data: {
+          status: TRANSACTION_STATUS.DISPUTED,
+          disputedById: adminId,
+          disputedAt: new Date(),
+          disputeReason: "Tài khoản liên quan bị khóa bởi Quản trị viên.",
+        },
+      });
     }
     return updated;
   });
@@ -865,7 +987,7 @@ export async function setShopVerifiedByAdmin(
         message: isVerified
           ? `Cửa hàng "${existing.name}" đã được Quản trị viên xác minh.`
           : `Huy hiệu xác minh của cửa hàng "${existing.name}" đã được cập nhật.`,
-        link: "/seller/shop",
+        link: "/seller/listings",
       },
       tx,
     );
