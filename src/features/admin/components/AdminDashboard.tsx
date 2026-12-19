@@ -33,6 +33,7 @@ import type {
   listAdminReports,
   listAdminUsers,
 } from "@/features/admin/service";
+import { CatalogTab } from "@/features/admin/components/CatalogTab";
 
 export type AdminListingItem = Awaited<ReturnType<typeof listAdminListings>>[number];
 export type AdminReportItem = Awaited<ReturnType<typeof listAdminReports>>[number];
@@ -126,7 +127,7 @@ export function AdminDashboard({
   initialInProgressTransactions = [],
 }: AdminDashboardProps) {
   const [tab, setTab] = useState<
-    "listings" | "reports" | "transactions" | "users" | "audit"
+    "listings" | "reports" | "transactions" | "users" | "catalog" | "audit"
   >("listings");
   const [listings, setListings] = useState<AdminListingItem[]>(initialListings);
   const [reports, setReports] = useState<AdminReportItem[]>(initialReports);
@@ -853,6 +854,18 @@ export function AdminDashboard({
 
         <button
           type="button"
+          onClick={() => setTab("catalog")}
+          className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
+            tab === "catalog"
+              ? "bg-indigo-600 text-white"
+              : "text-slate-600 hover:bg-slate-50"
+          }`}
+        >
+          Danh m?c &amp; Th??ng hi?u
+        </button>
+
+        <button
+          type="button"
           onClick={() => setTab("audit")}
           className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
             tab === "audit"
@@ -1463,6 +1476,8 @@ export function AdminDashboard({
       )}
 
       {/* TAB 4: NHẬT KÝ KIỂM DUYỆT (ADMIN AUDIT LOG) */}
+      {tab === "catalog" && <CatalogTab />}
+
       {tab === "audit" && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
