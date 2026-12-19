@@ -1,5 +1,6 @@
 import { randomUUID, createHmac } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import * as bcrypt from "bcryptjs";
 import { compare, hash } from "bcryptjs";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -8,10 +9,15 @@ import { POST as login } from "@/app/api/auth/login/route";
 import { POST as logout } from "@/app/api/auth/logout/route";
 import { PATCH as changePassword } from "@/app/api/auth/password/route";
 import { GET as me, PATCH as updateProfile } from "@/app/api/auth/me/route";
-import { AUTH_COOKIE_NAME, createSessionToken, verifySessionToken, requireAdmin } from "@/lib/auth";
+import { AUTH_COOKIE_NAME, createSessionToken, verifySessionToken, requireAdmin, assertAuthConfigured } from "@/lib/auth";
 import { CONDITION, LISTING_STATUS, ROLES, TRANSACTION_STATUS, TRANSACTION_TYPE, USER_STATUS } from "@/lib/constants";
 import { getProfileStats } from "@/features/auth/profile-stats";
 import { readAuthInput } from "@/features/auth/validation";
+
+vi.mock("bcryptjs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("bcryptjs")>();
+  return { ...actual, compare: vi.fn(actual.compare) };
+});
 
 const email = `tv1-${randomUUID()}@example.test`;
 const password = "MatKhau123!";
@@ -31,6 +37,20 @@ function request(path: string, body?: unknown, session?: string) {
 beforeAll(() => { process.env.JWT_SECRET = randomUUID() + randomUUID(); });
 
 describe("TV1 V2 - thu hồi phiên", () => {
+  it("TV1-02: chặn secret mẫu ngoài test và chạy bcrypt khi email không tồn tại", async () => {
+    const original = process.env.JWT_SECRET;
+    try {
+      vi.stubEnv("NODE_ENV", "production");
+      process.env.JWT_SECRET = "change-me-local-dev-secret-at-least-32-bytes";
+      expect(() => assertAuthConfigured()).toThrow("giá trị mẫu");
+    } finally { vi.unstubAllEnvs(); process.env.JWT_SECRET = original; }
+    const spy = vi.spyOn(bcrypt, "compare");
+    try {
+      const response = await login(request("login", { email: `missing-${randomUUID()}@example.test`, password }));
+      expect(response.status).toBe(401);
+      expect(spy).toHaveBeenCalledWith(password, expect.stringMatching(/^\$2[aby]\$10\$/));
+    } finally { spy.mockRestore(); }
+  });
   it("TV1-01: đổi mật khẩu thu hồi phiên khác và đăng nhập lại dùng phiên bản mới", async () => {
     const account = await prisma.user.create({ data: {
       email: `revoke-${randomUUID()}@example.test`, fullName: "Thu hồi phiên",

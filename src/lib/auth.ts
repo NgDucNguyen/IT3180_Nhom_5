@@ -27,6 +27,9 @@ function secret(): string {
   if (!value || Buffer.byteLength(value) < 32) {
     throw new Error("JWT_SECRET phải có ít nhất 32 byte.");
   }
+  if (process.env.NODE_ENV !== "test" && value === "change-me-local-dev-secret-at-least-32-bytes") {
+    throw new Error("JWT_SECRET đang dùng giá trị mẫu. Vui lòng cấu hình secret riêng.");
+  }
   return value;
 }
 
