@@ -10,7 +10,7 @@ Tài liệu định nghĩa chiến lược kiểm thử, bảng Phân vùng tư�
 
 | Tham số kiểm tra | Biên dưới lỗi | Biên hợp lệ | Biên trên lỗi | Mã TC kiểm chứng |
 | --- | --- | --- | --- | --- |
-| Mật khẩu đăng ký / đổi | 5 ký tự | 6 .. 72 ký tự | Rỗng hoặc quá dài | `TC-01.1.3-1`, `TC-04.1.3-1` |
+| Mật khẩu đăng ký / đổi | 7 ký tự | 8 .. 72 ký tự | Rỗng hoặc quá dài | `TC-01.1.3-1`, `TC-04.1.3-1` |
 | Giá bán thiết bị | <= 0 VND | >= 1.000 VND | Số âm hoặc sai kiểu | `TC-07.1.3-1` |
 | Số ảnh tải lên tin đăng | 0 ảnh (+30 điểm rủi ro) | 1 .. 5 ảnh, mỗi ảnh <= 5MB | 6 ảnh hoặc sai magic bytes | `TC-07.1.3-2`, `TC-07.1.3-3` |
 | Điểm rủi ro kiểm duyệt Lớp 1 | - | 0 .. 29 (tự duyệt ACTIVE) | 30 .. 100 (giữ PENDING) | `TC-07.2.1`, `TC-07.2.2` |
@@ -18,13 +18,13 @@ Tài liệu định nghĩa chiến lược kiểm thử, bảng Phân vùng tư�
 | Thời hạn giao dịch treo | < 7 ngày / < 72 giờ | >= 7 ngày / >= 72 giờ | Đã COMPLETED hoặc CANCELLED | `TC-19.2.1`, `TC-20.2.1` |
 | Giãn cách nhắc đối tác | < 12 giờ (409) | >= 12 giờ (200) | - | `TC-19.2.2`, `TC-19.2.3` |
 | Số sao đánh giá | 0 sao | 1 .. 5 sao | 6 sao hoặc số thập phân | `TC-14.2.1`, `TC-14.2.3` |
-| Số thiết bị so sánh | 0 .. 1 máy | 2 .. 4 máy | 5 máy | `TC-11.1.1`, `TC-11.1.3` |
+| Số thiết bị so sánh | 0 .. 1 máy | 2 .. 3 máy | 4 máy | `TC-11.1.1`, `TC-11.1.3` |
 
 ## 2. Các cấp độ kiểm thử & Kết quả chạy thực tế
 
-| Cấp độ | Công cụ thực thi | Mục tiêu kiểm chứng | Kết quả ghi nhận (13/12/2026) |
+| Cấp độ | Công cụ thực thi | Mục tiêu kiểm chứng | Kết quả ghi nhận (19/12/2026) |
 | --- | --- | --- | --- |
-| Unit & Pure Rule Test | Vitest (`npm.cmd run check`) | State Machine, Auto-Moderation, quy tắc giao dịch & so sánh | Đạt (16/16 tệp, 447/447 test pass) |
+| Unit & Pure Rule Test | Vitest (`npm.cmd run check`) | State Machine, Auto-Moderation, quy tắc giao dịch & so sánh | Đạt (16/16 tệp, 557/557 test pass) |
 | API & Service Integration Test | Vitest + Prisma SQLite local | Mã HTTP, phân quyền, Same-Origin CSRF, DB transaction và AuditLog | Đạt (`report-admin.test.ts`: 17/17; `three-actors.test.ts`: 11/11) |
 | Concurrency & Race Condition Test | Vitest (Promise.all) | Khóa đồng thời, hủy chéo và chống gửi trùng (409 CONFLICT) | Đạt |
 | UI / UX Manual & Responsive Test | Trình duyệt Desktop & Mobile | Light/Dark Mode, biểu mẫu giữ dữ liệu khi lỗi, trạng thái rỗng SVG | Kiểm tra theo checklist UI |
@@ -72,6 +72,6 @@ Tài liệu định nghĩa chiến lược kiểm thử, bảng Phân vùng tư�
 
 ## 5. Tiêu chí Nghiệm thu (Exit Criteria)
 
-1. `npm.cmd run check` (`tsc --noEmit && vitest run`) đạt 100% Pass (đã ghi nhận **16/16 tệp, 447/447 test pass** trong 21.62s).
+1. `npm.cmd run check` (`tsc --noEmit && vitest run`) đạt 100% Pass (đã ghi nhận **16/16 tệp, 557/557 test pass** trong 18.80s).
 2. Không phát sinh 2 giao dịch `IN_PROGRESS` trên cùng 1 tin đăng khi gọi đồng thời.
 3. Toàn bộ 26 cặp `dac-ta.md` và `test-cases.md` truy vết khép kín và mọi biểu đồ Mermaid render sạch không lỗi cú pháp.
