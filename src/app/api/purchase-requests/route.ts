@@ -5,8 +5,7 @@ import { assertSameOrigin } from "@/features/auth/validation";
 import { PurchaseError, purchaseErrorResponse } from "@/features/purchase/errors";
 import {
   createPurchaseRequest,
-  getBuyerPurchaseRequests,
-  listPurchaseRequests,
+  getPurchaseRequestPage,
 } from "@/features/purchase/service";
 import {
   parseCreatePurchaseRequestInput,
@@ -21,10 +20,7 @@ export async function GET(request: NextRequest) {
       throw new PurchaseError("VALIDATION_ERROR", "Hộp yêu cầu mua không hợp lệ.", 400);
     }
     const filters = parsePurchaseRequestFilters(request.nextUrl.searchParams);
-    // TV6 đang dùng mảng yêu cầu nhận được; giữ contract đó trong lúc tích hợp.
-    const data = boxParam === "received"
-      ? await listPurchaseRequests(user.id, "received")
-      : await getBuyerPurchaseRequests(user.id, filters);
+    const data = await getPurchaseRequestPage(user.id, boxParam === "received" ? "received" : "sent", filters);
     const response = ok(data);
     response.headers.set("Cache-Control", "no-store");
     return response;
