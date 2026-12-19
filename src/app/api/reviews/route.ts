@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { ok } from "@/lib/api-response";
+import { ok, parseSafePagination } from "@/lib/api-response";
 import { requireUser } from "@/lib/auth";
 import { ROLES } from "@/lib/constants";
 import { assertSameOrigin } from "@/features/auth/validation";
@@ -9,11 +9,13 @@ import { parseCreateReviewInput } from "@/features/review/validation";
 
 export async function GET(request: NextRequest) {
   try {
-    const userId = new URL(request.url).searchParams.get("userId")?.trim() ?? "";
+    const searchParams = new URL(request.url).searchParams;
+    const userId = searchParams.get("userId")?.trim() ?? "";
     if (!userId) {
       throw new ReviewError("VALIDATION_ERROR", "Thiếu tham số userId.", 400);
     }
-    const response = ok(await getUserReviewSummary(userId));
+    const { page, limit } = parseSafePagination(searchParams, 50);
+    const response = ok(await getUserReviewSummary(userId, { page, limit }));
     response.headers.set("Cache-Control", "no-store");
     return response;
   } catch (error) {

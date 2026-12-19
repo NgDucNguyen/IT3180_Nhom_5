@@ -163,7 +163,7 @@ export function ListingActionSlots({
   }, [activeSlot, user]);
 
   async function handleStartChat() {
-    if (startingChat || isOwnListing) return;
+    if (startingChat || isOwnListing || !isAvailableForDeal) return;
     if (!user) {
       router.push("/login");
       return;
@@ -207,7 +207,7 @@ export function ListingActionSlots({
   }
 
   async function handleToggleSaved() {
-    if (cartPending || !isAvailableForDeal || isOwnListing) return;
+    if (cartPending || isOwnListing || (!isAvailableForDeal && !isSaved)) return;
     setCartPending(true);
     setCartNotice("");
 
@@ -522,7 +522,7 @@ export function ListingActionSlots({
         <Button
           variant="primary"
           size="md"
-          disabled={startingChat || authLoading}
+          disabled={startingChat || authLoading || !isAvailableForDeal}
           onClick={() => void handleStartChat()}
           className="py-2.5 text-xs font-extrabold"
         >
@@ -576,7 +576,7 @@ export function ListingActionSlots({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            disabled={cartPending || !isAvailableForDeal}
+            disabled={cartPending || (!isAvailableForDeal && !isSaved)}
             onClick={() => void handleToggleSaved()}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition disabled:opacity-50 ${
               isSaved

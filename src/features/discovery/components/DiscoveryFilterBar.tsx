@@ -75,9 +75,22 @@ export function DiscoveryFilterBar({
     setSearchInput(appliedFilters.q ?? "");
   }, [appliedFilters.q]);
 
+  const normalizedAppliedCategory =
+    categories.find(
+      (c) => c.slug === appliedFilters.category || c.id === appliedFilters.category,
+    )?.slug ??
+    appliedFilters.category ??
+    "";
+  const normalizedAppliedBrand =
+    brands.find(
+      (b) => b.slug === appliedFilters.brand || b.id === appliedFilters.brand,
+    )?.slug ??
+    appliedFilters.brand ??
+    "";
+
   // State tạm cho Modal lọc nâng cao
-  const [draftCategory, setDraftCategory] = useState(appliedFilters.category ?? "");
-  const [draftBrand, setDraftBrand] = useState(appliedFilters.brand ?? "");
+  const [draftCategory, setDraftCategory] = useState(normalizedAppliedCategory);
+  const [draftBrand, setDraftBrand] = useState(normalizedAppliedBrand);
   const [draftCity, setDraftCity] = useState(appliedFilters.city ?? "");
   const [draftCondition, setDraftCondition] = useState<string>(
     appliedFilters.condition ?? "",
@@ -93,8 +106,8 @@ export function DiscoveryFilterBar({
   );
 
   function openFilterModal() {
-    setDraftCategory(appliedFilters.category ?? "");
-    setDraftBrand(appliedFilters.brand ?? "");
+    setDraftCategory(normalizedAppliedCategory);
+    setDraftBrand(normalizedAppliedBrand);
     setDraftCity(appliedFilters.city ?? "");
     setDraftCondition(appliedFilters.condition ?? "");
     setDraftMinPrice(
@@ -180,10 +193,23 @@ export function DiscoveryFilterBar({
     ? brands.filter(
         (b) =>
           b.activeCount > 0 ||
-          b.slug === appliedFilters.brand ||
+          b.slug === normalizedAppliedBrand ||
           b.id === appliedFilters.brand,
       )
     : brands;
+
+  // Trong Modal: nếu người dùng đổi hoặc bỏ chọn draftCategory so với category đang áp dụng,
+  // hiển thị toàn bộ danh sách hãng để không bị kẹt bởi bộ đếm của danh mục cũ.
+  const modalVisibleBrands =
+    draftCategory === normalizedAppliedCategory
+      ? brands.filter(
+          (b) =>
+            !hasNonBrandFilters ||
+            b.activeCount > 0 ||
+            b.slug === draftBrand ||
+            b.id === draftBrand,
+        )
+      : brands;
 
   return (
     <div className="min-w-0 space-y-4">
@@ -261,7 +287,7 @@ export function DiscoveryFilterBar({
             {/* Dropdown nhanh Thương hiệu (số lượng cập nhật theo bộ lọc hiện tại) */}
             <select
               aria-label="Lọc theo thương hiệu"
-              value={appliedFilters.brand ?? ""}
+              value={normalizedAppliedBrand}
               onChange={(e) => pushPatch({ brand: e.target.value || undefined })}
               className="w-full min-w-0 truncate rounded-full border border-[#dfd5cc] bg-[#faf7f4] px-2.5 py-2 text-xs font-semibold text-[#3e2723] focus:border-[#7c4a2d] focus:outline-none sm:w-auto sm:px-3"
             >
@@ -646,9 +672,11 @@ export function DiscoveryFilterBar({
                 className="mt-1.5 w-full rounded-xl border border-[#dfd5cc] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#7c4a2d] focus:outline-none"
               >
                 <option value="">Tất cả thương hiệu</option>
-                {visibleBrands.map((brand) => (
+                {modalVisibleBrands.map((brand) => (
                   <option key={brand.id} value={brand.slug}>
-                    {brand.name} ({brand.activeCount})
+                    {draftCategory === normalizedAppliedCategory
+                      ? `${brand.name} (${brand.activeCount})`
+                      : brand.name}
                   </option>
                 ))}
               </select>

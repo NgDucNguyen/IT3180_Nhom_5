@@ -2,6 +2,9 @@ import { isCondition, type Condition } from "@/lib/constants";
 import type { DiscoveryFilterParams, SortOption, ViewMode } from "./types";
 
 const DEFAULT_DEVICE_IMAGE = "/images/placeholder-device.svg";
+const INT32_MAX = 2_147_483_647;
+const MAX_DISCOVERY_PAGE = 10_000;
+const FORBIDDEN_SPEC_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 export const SPEC_LABELS_VI: Record<string, string> = {
   screen: "Màn hình",
@@ -26,7 +29,7 @@ export const SPEC_LABELS_VI: Record<string, string> = {
 
 export function formatSpecLabel(key: string): string {
   const normalized = key.trim().toLowerCase();
-  if (SPEC_LABELS_VI[normalized]) {
+  if (Object.hasOwn(SPEC_LABELS_VI, normalized)) {
     return SPEC_LABELS_VI[normalized];
   }
   return key.charAt(0).toUpperCase() + key.slice(1);
@@ -43,8 +46,12 @@ export function parseSpecsJson(
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       const result: Record<string, string> = {};
       for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+        const trimmedKey = k.trim();
+        if (!trimmedKey || FORBIDDEN_SPEC_KEYS.has(trimmedKey.toLowerCase())) {
+          continue;
+        }
         if (v !== null && v !== undefined && String(v).trim() !== "") {
-          result[k] = String(v);
+          result[trimmedKey] = String(v);
         }
       }
       return result;
@@ -96,7 +103,7 @@ function parseNonNegativeInt(raw: string | undefined): number | undefined {
   if (!raw) return undefined;
   const num = Number(raw);
   if (!Number.isFinite(num) || num < 0) return undefined;
-  return Math.floor(num);
+  return Math.min(Math.floor(num), INT32_MAX);
 }
 
 export function normalizeDiscoverySearchParams(
@@ -134,11 +141,13 @@ export function normalizeDiscoverySearchParams(
 
   const rawPage = Number(getFirstString(raw.page) ?? "1");
   const page =
-    Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
+    Number.isFinite(rawPage) && rawPage >= 1
+      ? Math.min(Math.floor(rawPage), MAX_DISCOVERY_PAGE)
+      : 1;
 
   const rawLimit = Number(getFirstString(raw.limit) ?? "15");
   const limit =
-    Number.isFinite(rawLimit) && rawLimit > 0
+    Number.isFinite(rawLimit) && rawLimit >= 1
       ? Math.min(Math.floor(rawLimit), 48)
       : 15;
 
