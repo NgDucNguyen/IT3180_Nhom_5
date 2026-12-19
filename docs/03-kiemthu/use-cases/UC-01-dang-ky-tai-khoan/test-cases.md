@@ -1,7 +1,7 @@
 # Test Cases — UC-01 — Đăng ký tài khoản
 
 - **Nguồn đặc tả** [`UC-01`](../../../01-phantich/use-cases/UC-01-dang-ky-tai-khoan/dac-ta.md)
-- **Endpoint liên quan** `POST /api/auth/register`. [Hợp đồng API TV1](../../../02-thietke/_api-tv1-auth.md)
+- **Endpoint liên quan** `POST /api/auth/register`. [Hợp đồng API TV1](../../../02-thietke/04-hop-dong-api.md)
 - **Quy tắc thiết kế kiểm chứng** Dùng tài khoản thử riêng, cô lập dữ liệu mỗi ca và kiểm tra trạng thái trước/sau thao tác ghi. Với ca mạng, chặn yêu cầu trước khi tới máy chủ trừ khi ca nêu khác. Cột kết quả ghi trạng thái thực thi của từng ca trong tài liệu này.
 
 ## 1. `US-01.1` — Đăng ký tài khoản
@@ -24,5 +24,19 @@
 | Dữ liệu | Phân vùng hợp lệ | Phân vùng không hợp lệ |
 |---|---|---|
 | Email sau trim | Khớp mẫu email, đến 254 đơn vị UTF-16 | Thiếu @, thiếu dấu chấm sau @, có khoảng trắng nội bộ hoặc từ 255 đơn vị UTF-16 |
-| Mật khẩu đăng ký | Từ 8 đơn vị UTF-16 và đến 72 byte UTF-8 | 7 đơn vị UTF-16 hoặc 73 byte UTF-8 |
+| Mật khẩu đăng ký | Từ 8 điểm mã Unicode và đến 72 byte UTF-8 | 7 đơn vị UTF-16 hoặc 73 byte UTF-8 |
 | Họ tên sau trim | 2, 100 đơn vị UTF-16 | 1, 101 đơn vị UTF-16 |
+
+## Hồi quy V2 - TV5 tiếp nhận TV1 (20/12/2026)
+
+| Mã TC V2 | Điều kiện/thao tác | Kết quả mong đợi | Bằng chứng trong tests/auth.test.ts | Kết quả |
+|---|---|---|---|---|
+| TC-01-V2-01 | Mật khẩu 4 emoji và tên có Cc/Cf | 400, không ghi dữ liệu | TV1-04: chặn Unicode vô hình, mật khẩu 4 emoji, Referer lạ và same-site thiếu Origin | Pass (tự động) |
+| TC-01-V2-02 | Register lần thứ sáu trong cửa sổ | 429 RATE_LIMITED, không tạo user thứ sáu | TC-02-V2-04: login thành công reset hạn mức, register lần thứ sáu trả 429 | Pass (tự động) |
+| TC-01-V2-03 | 8 emoji hợp lệ và Referer ngoài origin | Đủ 8 điểm mã được parser chấp nhận; request Referer lạ bị chặn 403 | TC-01-V2-03: 8 điểm mã Unicode hợp lệ; đăng ký qua Referer lạ bị chặn trước khi ghi | Pass (tự động) |
+
+Kết quả đối chiếu: npm.cmd run check đạt 670/670 test trong 18 file trên prisma/test.db cô lập. Không dùng dev.db để chạy Vitest. Test lỗi DB chỉ thay method update trong phạm vi ca kiểm thử và khôi phục sau đó; các truy vấn còn lại dùng SQLite thật.
+
+Các ca giao diện/mạng trong bảng gốc chưa có lần chạy V2 mới vẫn giữ Chưa chạy, không suy ra Pass từ test API. Cần kiểm tra Light/Dark: mật khẩu dài không đè nút Hiện/Ẩn, next sau login, city tùy chỉnh, upload avatar rồi lưu tên/SĐT, xác nhận/hủy logout-all, loading/error của profile.
+
+Mã TC V2 trong bảng đối chiếu trực tiếp tên test; giữ mã TC-F01 lịch sử để không đứt truy vết.

@@ -1,7 +1,7 @@
 # Test Cases — UC-04 — Đổi mật khẩu
 
 - **Nguồn đặc tả** [`UC-04`](../../../01-phantich/use-cases/UC-04-doi-mat-khau/dac-ta.md)
-- **Endpoint liên quan** `PATCH /api/auth/password`. [Hợp đồng API TV1](../../../02-thietke/_api-tv1-auth.md)
+- **Endpoint liên quan** `PATCH /api/auth/password`. [Hợp đồng API TV1](../../../02-thietke/04-hop-dong-api.md)
 - **Quy tắc thiết kế kiểm chứng** Dùng tài khoản thử riêng, cô lập dữ liệu mỗi ca và kiểm tra trạng thái trước/sau thao tác ghi. Với ca mạng, chặn yêu cầu trước khi tới máy chủ trừ khi ca nêu khác. Cột kết quả ghi trạng thái thực thi của từng ca trong tài liệu này.
 
 ## 1. `US-04.1` — Đổi mật khẩu
@@ -27,3 +27,16 @@
 | Mật khẩu hiện tại | 1–72 byte UTF-8 và khớp hash | 0 byte, 73 byte hoặc sai mật khẩu |
 | Mật khẩu mới | 8 điểm mã đến 72 byte UTF-8, khác mật khẩu cũ | 7 điểm mã, 73 byte hoặc trùng mật khẩu cũ |
 | Xác nhận | Bằng mật khẩu mới | Khác mật khẩu mới |
+
+## Hồi quy V2 - TV5 tiếp nhận TV1 (20/12/2026)
+
+| Mã TC V2 | Điều kiện/thao tác | Kết quả mong đợi | Bằng chứng trong tests/auth.test.ts | Kết quả |
+|---|---|---|---|---|
+| TC-04-V2-01 | Đổi mật khẩu thành công, truy cập lại bằng JWT cũ | tokenVersion tăng 1; JWT cũ 401; login mật khẩu mới cấp tv mới và truy cập được | TV1-01: đổi mật khẩu thu hồi phiên khác và đăng nhập lại dùng phiên bản mới | Pass (tự động) |
+| TC-04-V2-02 | Mật khẩu hiện tại sai, newPassword sai biên hoặc đổi đồng thời | 401/400/409 theo ca, không ghi sai hash | Các test TC-F01-05-01-02-1, TC-F01-05-01-03-1, TC-F01-05-01-05-1 đã có | Pass (tự động) |
+
+Kết quả đối chiếu: npm.cmd run check đạt 670/670 test trong 18 file trên prisma/test.db cô lập. Không dùng dev.db để chạy Vitest. Test lỗi DB chỉ thay method update trong phạm vi ca kiểm thử và khôi phục sau đó; các truy vấn còn lại dùng SQLite thật.
+
+Các ca giao diện/mạng trong bảng gốc chưa có lần chạy V2 mới vẫn giữ Chưa chạy, không suy ra Pass từ test API. Cần kiểm tra Light/Dark: mật khẩu dài không đè nút Hiện/Ẩn, next sau login, city tùy chỉnh, upload avatar rồi lưu tên/SĐT, xác nhận/hủy logout-all, loading/error của profile.
+
+Mã TC V2 trong bảng đối chiếu trực tiếp tên test; giữ mã TC-F01 lịch sử để không đứt truy vết.
