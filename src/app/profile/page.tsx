@@ -179,6 +179,7 @@ export default async function ProfilePage() {
                 Thông tin cá nhân
               </h2>
               <ProfileForm
+                key={user.updatedAt.toISOString()}
                 fullName={user.fullName}
                 phone={user.phone}
                 city={user.city || "Hà Nội"}
