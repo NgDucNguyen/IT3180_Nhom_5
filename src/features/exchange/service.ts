@@ -117,6 +117,8 @@ const EXCHANGE_OFFER_SELECT = {
       allowExchange: true,
       imagesJson: true,
       sellerId: true,
+      condition: true,
+      specsJson: true,
     },
   },
   offeredListing: {
@@ -128,6 +130,8 @@ const EXCHANGE_OFFER_SELECT = {
       allowExchange: true,
       imagesJson: true,
       sellerId: true,
+      condition: true,
+      specsJson: true,
     },
   },
   proposer: {

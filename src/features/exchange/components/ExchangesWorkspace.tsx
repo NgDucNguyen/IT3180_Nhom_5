@@ -17,6 +17,7 @@ import { EXCHANGE_OFFER_STATUS, LISTING_STATUS } from "@/lib/constants";
 import type { ExchangeOfferDTO } from "@/features/exchange/service";
 import { ExchangeOfferModal, type ExchangeTarget } from "./ExchangeOfferModal";
 
+import { ExchangeCompareSnippet } from "./ExchangeCompareSnippet";
 import { EditOfferModal } from "./EditOfferModal";
 
 export interface ExchangesWorkspaceProps {
@@ -408,6 +409,8 @@ export function ExchangesWorkspace({
                     </div>
                   </div>
                 </div>
+
+                <ExchangeCompareSnippet offer={offer} />
 
                 {offer.message && (
                   <p className="mt-3 rounded-xl bg-muted px-3 py-2 text-xs text-foreground">

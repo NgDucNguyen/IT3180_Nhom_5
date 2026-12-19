@@ -7,8 +7,9 @@ import { prisma } from "@/lib/prisma";
 import * as notificationHelpers from "@/lib/notifications";
 import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
 import { POST as createOffer, GET as listOffers } from "@/app/api/exchange-offers/route";
-import { runExchangeWrite } from "@/features/exchange/write-queue";
 import { PATCH as editOffer } from "@/app/api/exchange-offers/[id]/route";
+import { parseExchangeSpecs, exchangeSpecLabel } from "@/features/exchange/comparison";
+import { runExchangeWrite } from "@/features/exchange/write-queue";
 import { POST as acceptOffer } from "@/app/api/exchange-offers/[id]/accept/route";
 import { POST as rejectOffer } from "@/app/api/exchange-offers/[id]/reject/route";
 import { POST as cancelOffer } from "@/app/api/exchange-offers/[id]/cancel/route";
@@ -1086,6 +1087,12 @@ describe.sequential("F07 — API trao đổi với database local", () => {
     const afterEdit = await notifications();
     expect((await editOffer(patchRequest(proposer, { cashTopUp: 250_000 }), context(id))).status).toBe(200);
     expect(await notifications()).toEqual(afterEdit);
+    const receiverHtml = renderToStaticMarkup(createElement(ExchangesWorkspace, {
+      currentUserId: owner, currentUserRole: ROLES.USER, initialOffers: [data],
+    }));
+    expect(receiverHtml).toContain("So sánh nhanh hai thiết bị");
+    expect(receiverHtml).toContain("Đề nghị gửi tới bạn");
+    expect(receiverHtml).not.toContain("Shop");
     const senderHtml = renderToStaticMarkup(createElement(ExchangesWorkspace, {
       currentUserId: proposer, currentUserRole: ROLES.USER, initialOffers: [data],
     }));
@@ -1144,7 +1151,16 @@ describe.sequential("F07 — API trao đổi với database local", () => {
 });
 
 
-describe("V2: hàng đợi ghi", () => {
+describe("V2: dữ liệu so sánh và hàng đợi ghi", () => {
+  it("chỉ đọc thông số riêng, bỏ khóa nguy hiểm và JSON hỏng", () => {
+    const specs = parseExchangeSpecs('{"constructor":"x","__proto__":{"polluted":true},"ram":"8 GB","battery":5000,"other":{}}');
+    expect(Object.keys(specs)).toEqual(["ram", "battery"]);
+    expect(specs.ram).toBe("8 GB");expect(specs.battery).toBe("5000");
+    expect(Object.keys(parseExchangeSpecs("{"))).toEqual([]);
+    expect(Object.keys(parseExchangeSpecs("[]"))).toEqual([]);
+    expect(exchangeSpecLabel("constructor")).toBe("constructor");
+    expect(exchangeSpecLabel("ram")).toBe("RAM");
+  });
   it("một lần ghi lỗi không làm kẹt hàng đợi", async () => {
     const order: number[] = [];
     const first = runExchangeWrite(async () => { order.push(1);throw new Error("queue test"); });
