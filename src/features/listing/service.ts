@@ -18,6 +18,7 @@ import {
 } from "@/features/catalog";
 import { ListingError } from "./errors";
 import { cleanupListingImages, listingImageUrls } from "./image-cleanup";
+import { assertListingImagesOwnership } from "./upload-registry";
 import { rejectPendingListingInterests } from "./pending-interests";
 import { isListingDeletable } from "./rules";
 import { getSellerListingFilters, validateListingImages } from "./validation";
@@ -135,6 +136,7 @@ async function getOwnedListing(tx: Prisma.TransactionClient, id: string, sellerI
 export async function createListing(sellerId: string, input: ListingInput): Promise<SellerListing> {
   const imagesJson = validateListingImages(input.imagesJson);
   return prisma.$transaction(async (tx) => {
+    await assertListingImagesOwnership(tx, sellerId, listingImageUrls(imagesJson), []);
     const resolved = await resolveAndAssertCatalogReferences(tx, sellerId, input);
     const resolvedCategoryId = resolved.categoryId ?? input.categoryId;
 
@@ -241,6 +243,12 @@ export async function editListing(sellerId: string, id: string, input: Partial<L
     // Giữ dữ liệu ảnh cũ khi người bán chỉ sửa thông tin khác của tin.
     if (updates.imagesJson !== undefined && updates.imagesJson !== row.imagesJson) {
       updates.imagesJson = validateListingImages(updates.imagesJson);
+      await assertListingImagesOwnership(
+        tx,
+        sellerId,
+        listingImageUrls(updates.imagesJson),
+        listingImageUrls(row.imagesJson),
+      );
     }
     // Khác định dạng/thứ tự khóa JSON không làm đổi nội dung, giữ dữ liệu gốc.
     if (updates.specsJson !== undefined && sameSpecsJson(updates.specsJson, row.specsJson)) {
