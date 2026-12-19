@@ -3,8 +3,16 @@ import { NextRequest } from "next/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { POST as acceptPurchaseRoute } from "@/app/api/purchase-requests/[id]/accept/route";
 import { POST as rejectPurchaseRoute } from "@/app/api/purchase-requests/[id]/reject/route";
+import { GET as getTransactionsRoute } from "@/app/api/transactions/route";
 import { PATCH as cancelTransactionRoute } from "@/app/api/transactions/[id]/cancel/route";
+import { PATCH as confirmTransactionRoute } from "@/app/api/transactions/[id]/confirm/route";
+import { POST as disputeTransactionRoute } from "@/app/api/transactions/[id]/dispute/route";
+import { POST as remindTransactionRoute } from "@/app/api/transactions/[id]/remind/route";
 import { PURCHASE_REQUEST_TTL_MS } from "@/features/purchase/policy";
+import {
+  cancelTransactionByAdmin,
+  reconcileExpiredTransactions,
+} from "@/features/transaction/service";
 import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
 import {
   CONDITION,
@@ -214,6 +222,9 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await prisma.adminAuditLog.deleteMany({
+    where: { adminId: { in: createdUserIds } },
+  });
   await prisma.notification.deleteMany({
     where: { userId: { in: createdUserIds } },
   });
@@ -582,5 +593,303 @@ describe("Route handler SQLite thật: cancel (TV6-08)", () => {
       select: { status: true },
     });
     expect(listing?.status).toBe(LISTING_STATUS.SOLD);
+  });
+});
+
+describe("Route handler SQLite thật: dispute và remind (TV6-09)", () => {
+  it("dispute trả 401 chưa đăng nhập, 403 sai Origin và 403 người ngoài", async () => {
+    const res401 = await disputeTransactionRoute(
+      buildRequest("/api/transactions/fake/dispute", "POST", {
+        body: { reason: "Kiểm thử" },
+      }),
+      { params: Promise.resolve({ id: "fake" }) },
+    );
+    expect(res401.status).toBe(401);
+
+    const resCsrf = await disputeTransactionRoute(
+      buildRequest("/api/transactions/fake/dispute", "POST", {
+        userId: buyerId,
+        origin: "https://evil.example",
+        body: { reason: "Kiểm thử" },
+      }),
+      { params: Promise.resolve({ id: "fake" }) },
+    );
+    expect(resCsrf.status).toBe(403);
+
+    const listingId = await createListingFixture(sellerId, LISTING_STATUS.IN_TRANSACTION);
+    const txId = await createTransactionFixture({
+      listingId,
+      txBuyerId: buyerId,
+      txSellerId: sellerId,
+    });
+
+    const res403 = await disputeTransactionRoute(
+      buildRequest(`/api/transactions/${txId}/dispute`, "POST", {
+        userId: otherUserId,
+        body: { reason: "Không phải thành viên giao dịch" },
+      }),
+      { params: Promise.resolve({ id: txId }) },
+    );
+    expect(res403.status).toBe(403);
+  });
+
+  it("dispute từ chối lý do rỗng hoặc vượt 500 ký tự với 400", async () => {
+    const listingId = await createListingFixture(sellerId, LISTING_STATUS.IN_TRANSACTION);
+    const txId = await createTransactionFixture({
+      listingId,
+      txBuyerId: buyerId,
+      txSellerId: sellerId,
+    });
+
+    const resEmpty = await disputeTransactionRoute(
+      buildRequest(`/api/transactions/${txId}/dispute`, "POST", {
+        userId: buyerId,
+        body: { reason: "   " },
+      }),
+      { params: Promise.resolve({ id: txId }) },
+    );
+    expect(resEmpty.status).toBe(400);
+
+    const resLong = await disputeTransactionRoute(
+      buildRequest(`/api/transactions/${txId}/dispute`, "POST", {
+        userId: buyerId,
+        body: { reason: "x".repeat(501) },
+      }),
+      { params: Promise.resolve({ id: txId }) },
+    );
+    expect(resLong.status).toBe(400);
+  });
+
+  it("dispute đóng băng timer, chặn confirm/cancel/remind/dispute lặp và vẫn cho Admin hủy mở lại listing", async () => {
+    const listingId = await createListingFixture(sellerId, LISTING_STATUS.IN_TRANSACTION);
+    const oldCreatedAt = new Date(
+      Date.now() - TRANSACTION_TIMEOUT_MS.UNCONFIRMED_AUTO_CANCEL - 60_000,
+    );
+    const txId = await createTransactionFixture({
+      listingId,
+      txBuyerId: buyerId,
+      txSellerId: sellerId,
+      createdAt: new Date(Date.now() - 60_000),
+    });
+
+    const beforeNotif = await prisma.notification.count({
+      where: { userId: sellerId },
+    });
+
+    const resDispute = await disputeTransactionRoute(
+      buildRequest(`/api/transactions/${txId}/dispute`, "POST", {
+        userId: buyerId,
+        body: { reason: "Màn hình có điểm chết không đúng mô tả." },
+      }),
+      { params: Promise.resolve({ id: txId }) },
+    );
+    expect(resDispute.status).toBe(200);
+
+    const disputedRow = await prisma.transaction.findUnique({
+      where: { id: txId },
+      select: {
+        status: true,
+        disputedById: true,
+        disputeReason: true,
+        disputedAt: true,
+      },
+    });
+    expect(disputedRow?.status).toBe(TRANSACTION_STATUS.DISPUTED);
+    expect(disputedRow?.disputedById).toBe(buyerId);
+    expect(disputedRow?.disputedAt).toBeTruthy();
+
+    const afterNotif = await prisma.notification.count({
+      where: { userId: sellerId },
+    });
+    expect(afterNotif).toBeGreaterThan(beforeNotif);
+
+    // Đẩy createdAt về quá 7 ngày nhưng reconcile không được đụng tới đơn DISPUTED
+    await prisma.transaction.update({
+      where: { id: txId },
+      data: { createdAt: oldCreatedAt },
+    });
+    await reconcileExpiredTransactions(new Date(), { userId: buyerId });
+
+    const stillDisputed = await prisma.transaction.findUnique({
+      where: { id: txId },
+      select: { status: true },
+    });
+    expect(stillDisputed?.status).toBe(TRANSACTION_STATUS.DISPUTED);
+
+    // Mọi thao tác của buyer/seller đều bị chặn 409
+    const [resConfirm, resCancel, resRemind, resDisputeAgain] = await Promise.all([
+      confirmTransactionRoute(
+        buildRequest(`/api/transactions/${txId}/confirm`, "PATCH", { userId: sellerId }),
+        { params: Promise.resolve({ id: txId }) },
+      ),
+      cancelTransactionRoute(
+        buildRequest(`/api/transactions/${txId}/cancel`, "PATCH", {
+          userId: sellerId,
+          body: { reason: "Muốn hủy" },
+        }),
+        { params: Promise.resolve({ id: txId }) },
+      ),
+      remindTransactionRoute(
+        buildRequest(`/api/transactions/${txId}/remind`, "POST", { userId: buyerId }),
+        { params: Promise.resolve({ id: txId }) },
+      ),
+      disputeTransactionRoute(
+        buildRequest(`/api/transactions/${txId}/dispute`, "POST", {
+          userId: sellerId,
+          body: { reason: "Báo tranh chấp lặp" },
+        }),
+        { params: Promise.resolve({ id: txId }) },
+      ),
+    ]);
+    expect(resConfirm.status).toBe(409);
+    expect(resCancel.status).toBe(409);
+    expect(resRemind.status).toBe(409);
+    expect(resDisputeAgain.status).toBe(409);
+
+    // Admin hủy giao dịch DISPUTED -> kết quả trả về phản ánh đúng listing.status = ACTIVE
+    const adminCancelled = await cancelTransactionByAdmin(
+      otherUserId,
+      txId,
+      "Admin xác minh và hủy giao dịch tranh chấp.",
+    );
+    expect(adminCancelled.status).toBe(TRANSACTION_STATUS.CANCELLED);
+    expect(adminCancelled.listing.status).toBe(LISTING_STATUS.ACTIVE);
+  });
+
+  it("dispute trên đơn 1/2 quá 72h trả 409 và tự chốt AUTO_COMPLETED", async () => {
+    const listingId = await createListingFixture(sellerId, LISTING_STATUS.IN_TRANSACTION);
+    const oldConfirmedAt = new Date(
+      Date.now() - TRANSACTION_TIMEOUT_MS.SINGLE_CONFIRMED_AUTO_COMPLETE - 60_000,
+    );
+    const txId = await createTransactionFixture({
+      listingId,
+      txBuyerId: buyerId,
+      txSellerId: sellerId,
+      buyerConfirmed: true,
+      sellerConfirmed: false,
+      createdAt: oldConfirmedAt,
+      firstConfirmedAt: oldConfirmedAt,
+    });
+
+    const res = await disputeTransactionRoute(
+      buildRequest(`/api/transactions/${txId}/dispute`, "POST", {
+        userId: sellerId,
+        body: { reason: "Báo tranh chấp sau hạn 72 giờ" },
+      }),
+      { params: Promise.resolve({ id: txId }) },
+    );
+    expect(res.status).toBe(409);
+
+    const row = await prisma.transaction.findUnique({
+      where: { id: txId },
+      select: { status: true, resolutionType: true },
+    });
+    expect(row).toEqual({
+      status: TRANSACTION_STATUS.COMPLETED,
+      resolutionType: TRANSACTION_RESOLUTION_TYPE.AUTO_COMPLETED,
+    });
+  });
+
+  it("remind trả 401/403/404 chuẩn, gửi thông báo và chặn cooldown 12h khi gọi song song", async () => {
+    const res401 = await remindTransactionRoute(
+      buildRequest("/api/transactions/fake/remind", "POST"),
+      { params: Promise.resolve({ id: "fake" }) },
+    );
+    expect(res401.status).toBe(401);
+
+    const resCsrf = await remindTransactionRoute(
+      buildRequest("/api/transactions/fake/remind", "POST", {
+        userId: buyerId,
+        origin: "https://evil.example",
+      }),
+      { params: Promise.resolve({ id: "fake" }) },
+    );
+    expect(resCsrf.status).toBe(403);
+
+    const res404 = await remindTransactionRoute(
+      buildRequest("/api/transactions/not-found/remind", "POST", { userId: buyerId }),
+      { params: Promise.resolve({ id: "not-found" }) },
+    );
+    expect(res404.status).toBe(404);
+
+    const listingId = await createListingFixture(sellerId, LISTING_STATUS.IN_TRANSACTION);
+    const txId = await createTransactionFixture({
+      listingId,
+      txBuyerId: buyerId,
+      txSellerId: sellerId,
+      buyerConfirmed: true,
+      sellerConfirmed: false,
+      firstConfirmedAt: new Date(),
+    });
+
+    const [r1, r2] = await Promise.all([
+      remindTransactionRoute(
+        buildRequest(`/api/transactions/${txId}/remind`, "POST", { userId: buyerId }),
+        { params: Promise.resolve({ id: txId }) },
+      ),
+      remindTransactionRoute(
+        buildRequest(`/api/transactions/${txId}/remind`, "POST", { userId: buyerId }),
+        { params: Promise.resolve({ id: txId }) },
+      ),
+    ]);
+    expect([r1.status, r2.status].sort((a, b) => a - b)).toEqual([200, 409]);
+
+    const resPartnerConfirmed = await remindTransactionRoute(
+      buildRequest(`/api/transactions/${txId}/remind`, "POST", { userId: sellerId }),
+      { params: Promise.resolve({ id: txId }) },
+    );
+    expect(resPartnerConfirmed.status).toBe(409);
+  });
+
+  it("remind trên đơn 0/2 quá 7 ngày trả 409 và tự hủy AUTO_CANCELLED", async () => {
+    const listingId = await createListingFixture(sellerId, LISTING_STATUS.IN_TRANSACTION);
+    const oldCreatedAt = new Date(
+      Date.now() - TRANSACTION_TIMEOUT_MS.UNCONFIRMED_AUTO_CANCEL - 60_000,
+    );
+    const txId = await createTransactionFixture({
+      listingId,
+      txBuyerId: buyerId,
+      txSellerId: sellerId,
+      createdAt: oldCreatedAt,
+    });
+
+    const res = await remindTransactionRoute(
+      buildRequest(`/api/transactions/${txId}/remind`, "POST", { userId: buyerId }),
+      { params: Promise.resolve({ id: txId }) },
+    );
+    expect(res.status).toBe(409);
+
+    const tx = await prisma.transaction.findUnique({
+      where: { id: txId },
+      select: { status: true, resolutionType: true },
+    });
+    expect(tx).toEqual({
+      status: TRANSACTION_STATUS.CANCELLED,
+      resolutionType: TRANSACTION_RESOLUTION_TYPE.AUTO_CANCELLED,
+    });
+  });
+
+  it("GET /api/transactions phân trang chuẩn và chịu được tham số page/limit biên", async () => {
+    const resPaged = await getTransactionsRoute(
+      buildRequest("/api/transactions?page=1&limit=2", "GET", { userId: buyerId }),
+    );
+    expect(resPaged.status).toBe(200);
+    const body = (await resPaged.json()) as {
+      data: { items: unknown[]; page: number; limit: number; total: number };
+    };
+    expect(body.data.page).toBe(1);
+    expect(body.data.limit).toBe(2);
+    expect(body.data.items.length).toBeLessThanOrEqual(2);
+    expect(body.data.total).toBeGreaterThanOrEqual(body.data.items.length);
+
+    const resDecimal = await getTransactionsRoute(
+      buildRequest("/api/transactions?page=0.5&limit=0.5", "GET", { userId: buyerId }),
+    );
+    expect([200, 400]).toContain(resDecimal.status);
+
+    const resHuge = await getTransactionsRoute(
+      buildRequest("/api/transactions?page=1e20&limit=500", "GET", { userId: buyerId }),
+    );
+    expect(resHuge.status).toBe(400);
   });
 });
