@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { startNotificationPolling } from "@/features/notification/hooks/use-notification-polling";
 import { GET } from "@/app/api/notifications/route";
 import { PATCH as readOne } from "@/app/api/notifications/[id]/read/route";
 import { PATCH as readAll } from "@/app/api/notifications/read-all/route";
@@ -8,6 +9,83 @@ import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
 import { NOTIFICATION_TYPE, NOTIFICATION_TYPE_VALUES, ROLES, USER_STATUS } from "@/lib/constants";
 import { NOTIFICATION_GROUPS, safeNotificationLink } from "@/features/notification/service";
 import { prisma } from "@/lib/prisma";
+
+describe("TV5-03 - lịch cập nhật thông báo", () => {
+  function visibility(initiallyHidden = false) {
+    let hidden = initiallyHidden;
+    const listeners = new Set<() => void>();
+    return {
+      get hidden() { return hidden; },
+      addEventListener(_type: "visibilitychange", listener: () => void) { listeners.add(listener); },
+      removeEventListener(_type: "visibilitychange", listener: () => void) { listeners.delete(listener); },
+      change(value: boolean) { hidden = value; listeners.forEach(listener => listener()); },
+      listenerCount: () => listeners.size,
+    };
+  }
+
+  it("tự cập nhật khi đứng yên; dừng khi tab ẩn và tải ngay khi trở lại", async () => {
+    vi.useFakeTimers();
+    const source = visibility();
+    const refresh = vi.fn(async (_signal: AbortSignal) => {});
+    const stop = startNotificationPolling(source, refresh);
+    try {
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(refresh).toHaveBeenCalledTimes(3);
+      source.change(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(refresh).toHaveBeenCalledTimes(3);
+      source.change(false);
+      expect(refresh).toHaveBeenCalledTimes(4);
+      stop();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(refresh).toHaveBeenCalledTimes(4);
+      expect(source.listenerCount()).toBe(0);
+    } finally { stop(); vi.useRealTimers(); }
+  });
+
+  it("tab ẩn từ đầu không gọi API; hủy request khi ẩn hoặc cleanup", async () => {
+    vi.useFakeTimers();
+    const source = visibility(true);
+    const signals: AbortSignal[] = [];
+    const refresh = vi.fn((signal: AbortSignal) => {
+      signals.push(signal);
+      return new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
+    });
+    const stop = startNotificationPolling(source, refresh);
+    try {
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(refresh).not.toHaveBeenCalled();
+      source.change(false);
+      expect(signals[0].aborted).toBe(false);
+      source.change(true);
+      expect(signals[0].aborted).toBe(true);
+      source.change(false);
+      stop();
+      expect(signals[1].aborted).toBe(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(refresh).toHaveBeenCalledTimes(2);
+    } finally { stop(); vi.useRealTimers(); }
+  });
+
+  it("request chậm không bị gọi chồng; lỗi mạng vẫn được thử lại", async () => {
+    vi.useFakeTimers();
+    const source = visibility();
+    let finish: () => void = () => {};
+    const refresh = vi.fn((_signal: AbortSignal): Promise<void> => new Promise(resolve => { finish = resolve; }));
+    const stop = startNotificationPolling(source, refresh);
+    try {
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      finish();
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(refresh).toHaveBeenCalledTimes(2);
+      refresh.mockRejectedValueOnce(new Error("Mất kết nối"));
+      finish();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(refresh).toHaveBeenCalledTimes(4);
+    } finally { stop(); vi.useRealTimers(); }
+  });
+});
 
 const suffix = randomUUID();
 const previousSecret = process.env.JWT_SECRET;
