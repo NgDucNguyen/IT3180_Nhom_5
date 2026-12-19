@@ -4,10 +4,10 @@
 - **Endpoint liên quan:** `GET /api/exchange-offers`, `POST /api/exchange-offers/[id]/accept`, `POST /api/exchange-offers/[id]/reject`.
 - **Quy tắc thiết kế kiểm chứng:** Template 9; kiểm tra quyền receiver, offer PENDING chưa hết hạn, điều kiện X/Y riêng khi chấp nhận, giữ chỗ nguyên tử hai máy, từ chối chéo và rollback thông báo. Reject không yêu cầu tin ACTIVE; kiểm tra cặp trùng/hạn mức khi tạo thuộc UC-21.
 - **Dữ liệu:** fixture Vitest tạo user/tin riêng có UUID, không dùng hoặc xóa dữ liệu seed. Kiểm thử tay dùng `an@nhom5.vn`, `binh@nhom5.vn`, `mua@nhom5.vn`, `admin@nhom5.vn`, mật khẩu `123456` theo AGENTS; cần tự chuẩn bị X/Y ACTIVE phù hợp, không giả định seed lúc nào cũng có tin ở đúng trạng thái.
-- **Bằng chứng:** [tests/exchange.test.ts](../../../../tests/exchange.test.ts) và [biên bản kiểm chứng TV7](../../../specs/007-exchange/verification.md). Mã TC-F07-* là định danh test kế thừa; các ca bổ sung dùng TC-21/TC-22. Mỗi mã ở cột Cách test được đối chiếu với mã nguồn test; một test tham số hóa có thể chứng minh nhiều dòng TC tài liệu.
-- **Trạng thái kiểm chứng ngày 14/12/2026:** snapshot `b49baa1`; code nghiệp vụ cùng nền main `e75cda5`. `npm run check` đạt TypeScript, **16/16** tệp và **546/546** lượt test; riêng `tests/exchange.test.ts` **91/91**. Production build thành công; có **3 cảnh báo tracing filesystem** tại `listing/image-cleanup.ts` và `listing/upload.ts`. Kiểm thử chạy trên bản sao code cùng CSDL riêng, không tác động dữ liệu demo.
-- **Kiểm chứng tài liệu:** **25/25 AC** của UC-21/UC-22 có TC truy vết; tổng **96 dòng TC** (UC-21: 67, UC-22: 29). Đã kiểm tra lại cú pháp **10/10** sơ đồ Mermaid trong hai đặc tả, liên kết và UTF-8. Kiểm tra cú pháp sơ đồ không thay thế nghiệm thu hình hiển thị trên trình duyệt.
-- **Phạm vi kết quả UI:** Các dòng Edge/CDP giữ kết quả Pass đã ghi trong hồ sơ nghiệm thu trước đợt chỉnh docs, được lưu tại commit `d1722d4`. Đợt này chưa chạy lại tương tác UI/timeout hoặc render sơ đồ trên Edge. Test render server chỉ chứng minh nội dung tĩnh; không dùng kết quả 546 test tự động để suy ra toàn bộ ca UI đã chạy lại.
+- **Bằng chứng:** [tests/exchange.test.ts](../../../../tests/exchange.test.ts) và [biên bản V1 lưu trữ](../../../_archive-sprint3/specs/007-exchange/verification.md). Mã TC-F07-* là định danh test kế thừa; các ca bổ sung dùng TC-21/TC-22. Mỗi mã ở cột Cách test được đối chiếu với mã nguồn test; một test tham số hóa có thể chứng minh nhiều dòng TC tài liệu.
+- **Kiểm chứng V2 ngày 19/12/2026:** code TV7-01..08 tại `c2fa355`, nền `v2` tại `571f3d3`, bổ sung bộ test TV7-09..10 trên nhánh `feat/tv7-v2-exchange-tests-docs`. `npm run check` đạt TypeScript, **16/16 tệp**, **621/621 test**; riêng `tests/exchange.test.ts` **161/161**. Chạy trực tiếp trên repo chính với `prisma/test.db` cô lập, không ghi CSDL demo. Build của code nghiệp vụ tại `c2fa355` đã đạt; đợt này chỉ đổi test và tài liệu, không thay mã chạy.
+- **Kiểm chứng tài liệu:** **35/35 AC** có TC truy vết; **147 dòng TC** (UC-21: 109, UC-22: 38); **12 sơ đồ Mermaid** trong hai đặc tả; đối chiếu mã AC/TC và tên test, kiểm tra liên kết, UTF-8 và cú pháp Mermaid. Kiểm tra cú pháp không thay thế nghiệm thu bố cục hình.
+- **Phạm vi kết quả:** Test tự động gọi route thật với SQLite thật, không mock Prisma hoặc Auth. Mock helper thông báo chỉ dùng để chứng minh rollback khi helper lỗi. Các ca UI cũ giữ kết quả nghiệm thu V1 tại `d1722d4`; ca UI/timeout bổ sung V2 chưa chạy lại được ghi **Chưa chạy**. Render tĩnh không chứng minh đầy đủ tương tác trên trình duyệt. Biên bản V1 ở liên kết trên chỉ là lịch sử, không phải kết quả V2.
 
 ---
 
@@ -50,6 +50,21 @@
 | **TC-22.2.5-2** | `AC-22.2.5` | Conflict | Offer quá 7 ngày | POST reject | 409; CANCELLED đã đối soát, không có Transaction | Vitest: TC-22.1.5-3 với reject | Pass |
 | **TC-22.2.5-3** | `AC-22.2.5` | Conflict | Receiver đồng thời accept/reject một offer | Promise.all hai thao tác | 200+409; trạng thái, khóa tin, số Transaction và thông báo đúng kết quả thắng | Vitest: TC-22.2.5-2 | Pass |
 
+## 3. `US-22.3` - So sánh hai thiết bị trước khi quyết định
+
+| Mã TC | Mã AC | Loại | Dữ liệu đầu vào & Tiền điều kiện | Các bước thực hiện | Kết quả mong đợi (HTTP / DB / UI) | Cách test | Kết quả |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **TC-22.3.1-1** | `AC-22.3.1` | Happy Path | DTO của đề nghị hợp lệ | GET/PATCH rồi render thẻ bằng DTO trả về | Có hai máy, giá, tình trạng, tiền bù và bảng so sánh | Vitest: V2-04: sửa tiền bù/lời nhắn; TV7-10-COMPARE | Pass |
+| **TC-22.3.2-1** | `AC-22.3.2` | Alternative | Y=1 triệu, X=2 triệu, bù 250 nghìn | PATCH rồi render so sánh | X cao hơn 1 triệu; Y cộng bù thấp hơn X 750 nghìn | Vitest: TV7-10-COMPARE với 1000000/2000000/250000 | Pass |
+| **TC-22.3.2-2** | `AC-22.3.2` | Alternative | Y=2 triệu, X=1 triệu, bù 0 | PATCH rồi render so sánh | X thấp hơn 1 triệu; Y cộng bù cao hơn X 1 triệu | Vitest: TV7-10-COMPARE với 2000000/1000000/0 | Pass |
+| **TC-22.3.2-3** | `AC-22.3.2` | Alternative | X/Y cùng 1 triệu, bù 0 | PATCH rồi render so sánh | Hai giá bằng nhau; giá Y cộng tiền bù bằng giá X | Vitest: TV7-10-COMPARE với 1000000/1000000/0 | Pass |
+| **TC-22.3.2-4** | `AC-22.3.2` | Alternative | Một máy JSON hỏng, máy kia có RAM | Đọc DTO và render thẻ | Vẫn có giá/tình trạng; bên thiếu RAM ghi Chưa cung cấp | Vitest: TV7-10-COMPARE-FALLBACK | Pass |
+| **TC-22.3.3-1** | `AC-22.3.3` | Exception | JSON chứa __proto__/constructor và giá trị phức tạp | Parse cấu hình và render | Không hiện khóa hoặc giá trị nguy hiểm; RAM hợp lệ vẫn có | Vitest: chỉ đọc thông số riêng; TV7-10-COMPARE-FALLBACK | Pass |
+| **TC-22.3.4-1** | `AC-22.3.4` | Timeout | Request tải danh sách bị chậm/lỗi | Làm chậm hoặc ngắt mạng rồi tải lại /exchanges | Có trạng thái tải/lỗi; không suy ra đã accept hoặc tự gửi thao tác ghi | UI: kiểm tra loading/error, chưa chạy lại trong đợt TV7-09..12 | Chưa chạy |
+| **TC-22.3.5-1** | `AC-22.3.5` | Conflict | PATCH thay đổi tiền bù | Render lại bằng DTO mới | Chênh lệch dùng mức bù mới; giá chỉ tham khảo | Vitest: TV7-10-COMPARE; chỉ chứng minh render tĩnh từ DTO | Pass |
+| **TC-22.3.5-2** | `AC-22.3.5` | Conflict | Y không còn ACTIVE trước khi accept | POST accept dù người dùng đã xem đề nghị trước đó | 409; không tạo Transaction hoặc khóa lẻ X | Vitest: TC-F07-02-01-02-1; TC-F07-04-02-03-2 | Pass |
+
+
 ---
 
-Truy vết: mọi AC của các User Story trên đều xuất hiện trong cột Mã AC. Trong thử nghiệm concurrency SQLite, 409 có thể đến từ kiểm tra trạng thái/count hoặc lỗi tranh chấp Prisma được ánh xạ; không yêu cầu chính xác một thông điệp lỗi duy nhất. Trong rollback helper, 500 là kết quả mong đợi của ca kiểm thử lỗi, không phải toàn bộ bộ test thất bại.
+Truy vết: mọi AC của các User Story trên đều xuất hiện trong cột Mã AC. 409 là kết quả của thao tác ghi không còn thỏa trạng thái. Riêng hai GET đối soát cùng tiến trình phải đều 200; không chấp nhận 409 chỉ vì dòng hết hạn đã được luồng khác chuyển. Trong rollback helper, 500 là kết quả mong đợi của ca kiểm thử lỗi, không phải toàn bộ bộ test thất bại.
