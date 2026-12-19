@@ -968,8 +968,7 @@ describe.sequential("F07 — API trao đổi với database local", () => {
       listOffers(request(owner, undefined, "?box=received")),
       listOffers(request(proposer, undefined, "?box=sent")),
     ]);
-    expect(responses.some((response) => response.status === 200)).toBe(true);
-    expect(responses.every((response) => [200, 409].includes(response.status))).toBe(true);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
     expect(await offerStatus(id)).toBe(EXCHANGE_OFFER_STATUS.CANCELLED);
     const created = await notifications(before);
     expect(created).toHaveLength(2);
@@ -1146,6 +1145,119 @@ describe.sequential("F07 — API trao đổi với database local", () => {
     expect(await offerStatus(id)).toBe(EXCHANGE_OFFER_STATUS.ACCEPTED);
     expect(await prisma.transaction.count({ where: { exchangeOfferId: id } })).toBe(1);
     expect((await editOffer(patchRequest(proposer, { cashTopUp: 300_000 }), context(id))).status).toBe(409);
+  });
+
+  // TV7-09: kiểm thử bổ sung trên SQLite thật, không giả lập Prisma hoặc phiên đăng nhập.
+  it("TV7-09-BATCH: đối soát nhiều đề nghị chỉ chuyển các dòng còn chờ và đủ hạn", async () => {
+    const expired = await Promise.all([pair(), pair(), pair()]);
+    const terminal = await pair();
+    const recent = await pair();
+    const now = new Date();
+    const awaitedTitles = new Map(await Promise.all(expired.map(async (offer) =>
+      [offer.id, await listingTitle(offer.x)] as const)));
+    const expiredAt = new Date(now.getTime() - EXCHANGE_PENDING_TTL_MS);
+    await prisma.exchangeOffer.updateMany({ where: { id: { in: expired.map((row) => row.id) } }, data: { createdAt: expiredAt } });
+    await prisma.exchangeOffer.update({ where: { id: terminal.id }, data: { createdAt: expiredAt, status: EXCHANGE_OFFER_STATUS.REJECTED } });
+    const before = await notifications();
+    const counts = await Promise.all([
+      reconcileExpiredExchangeOffers(owner, now),
+      reconcileExpiredExchangeOffers(proposer, now),
+      reconcileExpiredExchangeOffers(owner, now),
+    ]);
+    expect(counts.reduce((sum, value) => sum + value, 0)).toBe(3);
+    const fresh = await notifications(before.map((item) => item.id));
+    expect(fresh).toHaveLength(6);
+    for (const offer of expired) {
+      expect(await offerStatus(offer.id)).toBe(EXCHANGE_OFFER_STATUS.CANCELLED);
+      expect(await listingStatus(offer.x)).toBe(LISTING_STATUS.ACTIVE);
+      expect(await listingStatus(offer.y)).toBe(LISTING_STATUS.ACTIVE);
+      const related = fresh.filter((item) => item.message.includes(awaitedTitles.get(offer.id)!));
+      expect(related.map((item) => item.userId).sort()).toEqual([owner, proposer].sort());
+    }
+    expect(await offerStatus(terminal.id)).toBe(EXCHANGE_OFFER_STATUS.REJECTED);
+    expect(await offerStatus(recent.id)).toBe(EXCHANGE_OFFER_STATUS.PENDING);
+    expect(await prisma.transaction.count({ where: { exchangeOfferId: { in: expired.map((row) => row.id) } } })).toBe(0);
+  });
+
+  it("TV7-09-LIMIT: tám lần gửi đồng thời chỉ dùng tối đa năm suất và phát năm thông báo", async () => {
+    const y = await listing(proposer);
+    const targets = await Promise.all(Array.from({ length: 8 }, () => listing(owner)));
+    const before = await notifications();
+    const responses = await Promise.all(targets.map((targetListingId) =>
+      createOffer(request(proposer, { targetListingId, offeredListingId: y }))));
+    expect(responses.filter((response) => response.status === 201)).toHaveLength(5);
+    expect(responses.filter((response) => response.status === 409)).toHaveLength(3);
+    expect(await prisma.exchangeOffer.count({ where: { offeredListingId: y, status: EXCHANGE_OFFER_STATUS.PENDING } })).toBe(5);
+    const fresh = await notifications(before.map((item) => item.id));
+    expect(fresh).toHaveLength(5);
+    expect(fresh.every((item) => item.userId === owner && item.type === NOTIFICATION_TYPE.EXCHANGE_OFFER_RECEIVED)).toBe(true);
+    expect(await listingStatus(y)).toBe(LISTING_STATUS.ACTIVE);
+    expect(await prisma.transaction.count({ where: { secondaryListingId: y } })).toBe(0);
+  });
+
+  it.each(["create", "accept"] as const)("TV7-09-ROLE: %s chặn đối tác vừa chuyển sang ADMIN", async (action) => {
+    const prepared = action === "accept" ? await pair() : null;
+    const changedUser = prepared ? proposer : owner;
+    const x = prepared?.x ?? await listing(owner);
+    const y = prepared?.y ?? await listing(proposer);
+    const before = await notifications();
+    await prisma.user.update({ where: { id: changedUser }, data: { role: ROLES.ADMIN } });
+    try {
+      const response = prepared ? await acceptOffer(request(owner, {}), context(prepared.id))
+        : await createOffer(request(proposer, { targetListingId: x, offeredListingId: y }));
+      expect(response.status).toBe(403);
+      expect((await response.json()).error.code).toBe("FORBIDDEN");
+      expect(await listingStatus(x)).toBe(LISTING_STATUS.ACTIVE);
+      expect(await listingStatus(y)).toBe(LISTING_STATUS.ACTIVE);
+      expect(await notifications()).toEqual(before);
+    } finally { await prisma.user.update({ where: { id: changedUser }, data: { role: ROLES.SELLER } }); }
+  });
+
+  it.each([
+    ["", 1, 20], ["?page=0&limit=-1", 1, 20], ["?page=-2&limit=0", 1, 20],
+    ["?page=0.5&limit=0.5", 1, 0], ["?page=2.9&limit=1.9", 2, 1],
+    ["?page=abc&limit=abc", 1, 20], ["?page=1&limit=101", 1, 100],
+  ] as const)("TV7-09-PAGE: chuẩn hóa phân trang %s theo helper hiện có", async (query, page, limit) => {
+    const response = await listOffers(request(owner, undefined, query ? `${query}&box=all` : "?box=all"));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.data).toMatchObject({ page, limit });
+    expect(body.data.items.length).toBeLessThanOrEqual(limit);
+    expect(body.data.items.every((offer: { proposerId: string; receiverId: string }) =>
+      offer.proposerId === owner || offer.receiverId === owner)).toBe(true);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(JSON.stringify(body)).not.toContain("passwordHash");
+  });
+
+  it.each(["Infinity", "1000001", "1e308"])("TV7-09-PAGE-ERROR: trang vượt miền %s trả lỗi 400", async (page) => {
+    const response = await listOffers(request(proposer, undefined, `?box=sent&page=${page}&limit=20`));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("TV7-09-ORDER: hai trang liên tiếp không trùng hoặc mất đề nghị khi trùng thời gian", async () => {
+    const member = await prisma.user.create({ data: {
+      email: `tv7-pagination-${randomUUID()}@example.test`, fullName: "TV7 phân trang",
+      passwordHash: "fixture-not-used-for-login", role: ROLES.USER, status: USER_STATUS.ACTIVE,
+    }, select: { id: true } });
+    userIds.push(member.id);
+    const offeredListingId = await listing(member.id);
+    const ids: string[] = [];
+    for (let index = 0; index < 3; index++) {
+      const targetListingId = await listing(owner);
+      const response = await createOffer(request(member.id, { targetListingId, offeredListingId }));
+      expect(response.status).toBe(201);ids.push((await response.json()).data.id);
+    }
+    await prisma.exchangeOffer.updateMany({ where: { id: { in: ids } }, data: { createdAt: new Date() } });
+    const pages = [];
+    for (const page of [1, 2]) {
+      const response = await listOffers(request(member.id, undefined, `?box=sent&page=${page}&limit=2`));
+      expect(response.status).toBe(200);pages.push((await response.json()).data);
+    }
+    expect(pages.every((page) => page.total === 3)).toBe(true);
+    const collected = pages.flatMap((page) => page.items.map((offer: { id: string }) => offer.id));
+    expect(collected).toEqual(ids.sort().reverse());
+    expect(new Set(collected).size).toBe(3);
   });
 
 });
