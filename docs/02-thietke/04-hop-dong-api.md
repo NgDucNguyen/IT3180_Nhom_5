@@ -1,6 +1,6 @@
 # 04. Hợp đồng API (REST API Contract)
 
-Tài liệu quy định hợp đồng giao tiếp HTTP/REST giữa Frontend và Backend cho toàn bộ 26 Use Case (`UC-01` .. `UC-26`) thuộc 8 phân hệ của hệ thống **Elade**, đối chiếu trực tiếp với toàn bộ 54 Route Handlers trong `src/app/api/**` trên nhánh tích hợp V2 (`v2`, đóng băng `main` tại V1) và tổng hợp đầy đủ từ đóng góp của cả 8 thành viên (TV1 - TV8). Các tệp nháp `_api-tv*.md` đã được gộp xong và lưu trữ tại `docs/_archive-sprint3/api-drafts/` để bảo toàn liên kết truy vết.
+Tài liệu quy định hợp đồng giao tiếp HTTP/REST giữa Frontend và Backend cho toàn bộ 26 Use Case (`UC-01` .. `UC-26`) thuộc 8 phân hệ của hệ thống **Elade**, đối chiếu trực tiếp với toàn bộ 59 Route Handlers trong `src/app/api/**` trên nhánh tích hợp V2 (`v2`, đóng băng `main` tại V1) và tổng hợp đầy đủ từ đóng góp của cả 8 thành viên (TV1 - TV8). Các tệp nháp `_api-tv*.md` đã được gộp xong và lưu trữ tại `docs/_archive-sprint3/api-drafts/` để bảo toàn liên kết truy vết.
 
 ---
 
@@ -54,7 +54,8 @@ Tài liệu quy định hợp đồng giao tiếp HTTP/REST giữa Frontend và 
 | `auth` (TV1) | `GET /api/auth/me` | `UC-03` | Thành viên / Admin (`ACTIVE`) | Lấy thông tin hồ sơ người dùng hiện tại |
 | `auth` (TV1) | `PATCH /api/auth/me` | `UC-03` | Thành viên / Admin (`ACTIVE`) | Cập nhật thông tin hồ sơ hoặc gỡ ảnh về mặc định |
 | `auth` (TV1) | `POST /api/auth/me/media` | `UC-03` | Thành viên / Admin (`ACTIVE`) | Tải ảnh đại diện hoặc ảnh bìa (`multipart/form-data`) |
-| `auth` (TV1) | `PATCH /api/auth/password` | `UC-04` | Thành viên / Admin (`ACTIVE`) | Đổi mật khẩu và xóa cookie phiên hiện tại |
+| `auth` (TV1) | `PATCH /api/auth/password` | `UC-04` | Thành viên / Admin (`ACTIVE`) | Đổi mật khẩu, tăng `tokenVersion` thu hồi mọi phiên và xóa cookie hiện tại |
+| `auth` (TV1/TV5) | `POST /api/auth/logout-all` | `UC-04` | Thành viên / Admin (`ACTIVE`) | Tăng `tokenVersion` để đăng xuất trên toàn bộ thiết bị và xóa cookie hiện tại |
 | `catalog` (TV2) | `GET /api/categories` | `UC-05` | Công khai | Lấy danh sách danh mục sắp xếp tiếng Việt kèm `listingCount` |
 | `catalog` (TV2) | `POST /api/categories` | `UC-05` | `ADMIN` (`ACTIVE`) | Tạo mới danh mục thiết bị |
 | `catalog` (TV2) | `PATCH /api/categories/[id]` | `UC-05` | `ADMIN` (`ACTIVE`) | Cập nhật danh mục thiết bị |
@@ -71,7 +72,10 @@ Tài liệu quy định hợp đồng giao tiếp HTTP/REST giữa Frontend và 
 | `listing` (TV3) | `PATCH /api/listings/[id]` | `UC-08` | Chủ tin (`ACTIVE`, chặn `ADMIN`) | Chỉnh sửa tin đăng (đưa về `PENDING`, từ chối đơn chờ, dọn ảnh thừa) |
 | `listing` (TV3) | `PATCH /api/listings/[id]/hide` | `UC-09` | Chủ tin (`ACTIVE`, chặn `ADMIN`) | Ẩn hoặc bỏ ẩn tin đăng (`ACTIVE <-> HIDDEN`) |
 | `listing` (TV3) | `DELETE /api/listings/[id]` | `UC-08` | Chủ tin (`ACTIVE`, chặn `ADMIN`) | Xóa vật lý tin `PENDING`/`HIDDEN`/`REJECTED` chưa có lịch sử liên quan |
+| `listing` (TV2/TV3) | `POST /api/listings/[id]/relist` | `UC-09` | Chủ tin (`ACTIVE`, chặn `ADMIN`) | Đăng lại (nhân bản) tin `SOLD`/`EXCHANGED`/`REJECTED` qua tiền kiểm Lớp 1 |
+| `listing` (TV2/TV3) | `POST /api/listings/[id]/bump` | `UC-09` | Chủ tin (`ACTIVE`, chặn `ADMIN`) | Đẩy tin `ACTIVE` lên đầu (cooldown `24h`, vượt ngưỡng trả `429`) |
 | `discovery` (TV4) | `GET /api/listings` | `UC-10` | Công khai | Tìm kiếm, lọc nâng cao tin `ACTIVE` *(chi tiết tin dùng Server Query `getListingDetailById`)* |
+| `discovery` (TV4) | `GET /api/listings/[id]/contact` | `UC-11` | Đã đăng nhập (`ACTIVE`) | Lấy số điện thoại liên hệ của người bán theo yêu cầu (tránh nhúng thô vào SSR) |
 | `cart` (TV4) | `GET /api/cart` | `UC-12` | Thành viên (`ACTIVE`) | Lấy danh sách Tin đã lưu (`/saved`) |
 | `cart` (TV4) | `POST /api/cart` | `UC-12` | Thành viên (`ACTIVE`, chặn `ADMIN`) | Lưu một tin đăng `ACTIVE` |
 | `cart` (TV4) | `DELETE /api/cart` | `UC-12` | Thành viên (`ACTIVE`) | Xóa toàn bộ Tin đã lưu hoặc chỉ xóa tin hết bán (`onlyUnavailable=true`) |
@@ -98,6 +102,7 @@ Tài liệu quy định hợp đồng giao tiếp HTTP/REST giữa Frontend và 
 | `transaction` (TV6) | `POST /api/transactions/[id]/dispute` | `UC-20` | Bên mua hoặc Bên bán | Báo tranh chấp giao dịch `IN_PROGRESS -> DISPUTED` và đóng băng bộ đếm |
 | `exchange` (TV7) | `GET /api/exchange-offers` | `UC-21`, `UC-22` | Thành viên (`ACTIVE`, chặn `ADMIN`) | Liệt kê đề nghị trao đổi theo `box` kèm đối soát quá hạn 7 ngày |
 | `exchange` (TV7) | `POST /api/exchange-offers` | `UC-21` | Thành viên (`ACTIVE`, chặn `ADMIN`) | Gửi đề nghị trao đổi kèm thiết bị đem đổi và tiền bù |
+| `exchange` (TV7) | `PATCH /api/exchange-offers/[id]` | `UC-21` | Người đề nghị (`ACTIVE`) | Chỉnh sửa tiền bù / lời nhắn của đề nghị trao đổi đang `PENDING` |
 | `exchange` (TV7) | `POST` / `PATCH /api/exchange-offers/[id]/cancel` | `UC-21` | Người đề nghị (`ACTIVE`) | Hủy đề nghị trao đổi đang `PENDING` (`PATCH` là alias tương thích) |
 | `exchange` (TV7) | `POST` / `PATCH /api/exchange-offers/[id]/accept` | `UC-22` | Người nhận (`ACTIVE`) | Chấp nhận trao đổi, khóa đồng thời 2 máy & sinh giao dịch |
 | `exchange` (TV7) | `POST` / `PATCH /api/exchange-offers/[id]/reject` | `UC-22` | Người nhận (`ACTIVE`) | Từ chối đề nghị trao đổi đang `PENDING` |
@@ -154,7 +159,7 @@ Mọi endpoint hồ sơ dùng select cụ thể, không bao giờ trả `passwor
 ```
 - **Quy tắc kiểm tra:** Email được trim và chuẩn hóa chữ thường (`<= 254` ký tự); mật khẩu tối thiểu 8 ký tự và tối đa 72 byte UTF-8; `fullName` sau trim từ `2..100` ký tự; `phone` tùy chọn; schema cấp `city` mặc định, server cố định `role = "USER"`, `status = "ACTIVE"`.
 - **Response `201 Created`:** Trả `{ "data": UserProfileDTO }` kèm `Set-Cookie` phiên `httpOnly` và `Cache-Control: no-store`.
-- **Lỗi có thể trả:** `400 VALIDATION_ERROR`, `403 FORBIDDEN` (cross-site), `409 CONFLICT` (email đã tồn tại), `500 INTERNAL_ERROR`.
+- **Lỗi có thể trả:** `400 VALIDATION_ERROR`, `403 FORBIDDEN` (cross-site), `409 CONFLICT` (email đã tồn tại), `429 RATE_LIMITED` (vượt giới hạn tần suất sliding-window), `500 INTERNAL_ERROR`.
 
 ### 3.2. `POST /api/auth/login` (`UC-02`)
 - **Quyền:** Công khai, `assertSameOrigin`.
@@ -166,7 +171,7 @@ Mọi endpoint hồ sơ dùng select cụ thể, không bao giờ trả `passwor
 }
 ```
 - **Response `200 OK`:** Trả `{ "data": UserProfileDTO }` kèm `Set-Cookie` phiên `httpOnly` và `Cache-Control: no-store`.
-- **Lỗi có thể trả:** `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED` (thông báo chung `"Email hoặc mật khẩu không đúng."`), `403 FORBIDDEN` (cross-site hoặc tài khoản `LOCKED` khi mật khẩu đúng), `500 INTERNAL_ERROR`.
+- **Lỗi có thể trả:** `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED` (thông báo chung `"Email hoặc mật khẩu không đúng."`), `403 FORBIDDEN` (cross-site hoặc tài khoản `LOCKED` khi mật khẩu đúng), `429 RATE_LIMITED` (vượt giới hạn tần suất sliding-window), `500 INTERNAL_ERROR`.
 
 ### 3.3. `POST /api/auth/logout` (`UC-02`)
 - **Quyền:** Công khai, `assertSameOrigin`. Không yêu cầu body; gọi lại được khi vắng cookie.
@@ -231,8 +236,13 @@ Mọi endpoint hồ sơ dùng select cụ thể, không bao giờ trả `passwor
   "confirmPassword": "MatKhauMoi123"
 }
 ```
-- **Response `200 OK`:** Xóa cookie phiên hiện tại, đặt `Cache-Control: no-store` và trả `{ "data": { "reloginRequired": true } }`.
+- **Response `200 OK`:** Tăng `User.tokenVersion` (thu hồi mọi JWT cũ), xóa cookie phiên hiện tại, đặt `Cache-Control: no-store` và trả `{ "data": { "reloginRequired": true } }`.
 - **Lỗi có thể trả:** `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED` (mật khẩu hiện tại sai hoặc thiếu phiên), `403 FORBIDDEN`, `409 CONFLICT` (trạng thái hoặc hash vừa thay đổi đồng thời), `500 INTERNAL_ERROR`.
+
+### 3.8. `POST /api/auth/logout-all` (`UC-04`)
+- **Quyền:** Phiên `ACTIVE`, `assertSameOrigin`. Không yêu cầu body.
+- **Response `200 OK`:** Tăng `User.tokenVersion` lên `1` để vô hiệu hóa toàn bộ phiên JWT đang mở trên mọi thiết bị, xóa cookie phiên hiện tại, đặt `Cache-Control: no-store` và trả `{ "data": { "reloginRequired": true } }`.
+- **Lỗi có thể trả:** `401 UNAUTHENTICATED`, `403 FORBIDDEN` (cross-site hoặc tài khoản `LOCKED`), `500 INTERNAL_ERROR`.
 
 ---
 
@@ -423,10 +433,22 @@ Mọi endpoint hồ sơ dùng select cụ thể, không bao giờ trả `passwor
 
 ### 5.6. `DELETE /api/listings/[id]` (`UC-08`)
 - **Quyền:** `requireSeller` đúng chủ tin (`ACTIVE`), `assertSameOrigin`.
-- **Request Body (`application/json`, tùy chọn):** `{ "expectedUpdatedAt": "2026-12-13T10:00:00.000Z" }`.
+- **Request Body (`application/json`, tùy chọn):** `{ "expectedUpdatedAt": "2026-12-13T10:00:00.000Z" }` (hỗ trợ cả body rỗng `0-byte`).
 - **Xử lý:** Chỉ cho xóa vật lý tin đang ở `PENDING`, `HIDDEN`, `REJECTED` chưa có `Transaction` (chính/phụ), `PurchaseRequest`, `ExchangeOffer`, `Report`, `Conversation` hay `Message`; dọn ảnh UUID upload không dùng chung sau commit.
 - **Response `200 OK`:** `{ "data": { "id": "clxlist01" } }` (hoặc kèm `imageCleanupPending: true` nếu lỗi xóa tệp đĩa).
 - **Lỗi có thể trả:** `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 CONFLICT`.
+
+### 5.7. `POST /api/listings/[id]/relist` (`UC-09`)
+- **Quyền:** `requireSeller` đúng chủ tin (`ACTIVE`), `assertSameOrigin`. Không yêu cầu body.
+- **Xử lý:** Nhân bản tin đang ở trạng thái `SOLD`, `EXCHANGED` hoặc `REJECTED` thành tin mới và chạy lại tiền kiểm tự động Lớp 1 (`evaluateListingAutoModeration`).
+- **Response `201 Created`:** `{ "data": SellerListing }` (kèm `moderation`).
+- **Lỗi có thể trả:** `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 CONFLICT` (tin đang `ACTIVE`/`PENDING`/`HIDDEN`/`IN_TRANSACTION`).
+
+### 5.8. `POST /api/listings/[id]/bump` (`UC-09`)
+- **Quyền:** `requireSeller` đúng chủ tin (`ACTIVE`), `assertSameOrigin`. Không yêu cầu body.
+- **Xử lý:** Đẩy tin `ACTIVE` bằng cách cập nhật `updatedAt`; giới hạn cooldown `24h` (`BUMP_COOLDOWN_MS`).
+- **Response `200 OK`:** `{ "data": SellerListing }`.
+- **Lỗi có thể trả:** `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 CONFLICT` (tin không `ACTIVE`), `429 RATE_LIMITED` (đã đẩy trong vòng `24h`).
 
 ---
 
@@ -438,6 +460,12 @@ Mọi endpoint hồ sơ dùng select cụ thể, không bao giờ trả `passwor
 - **Quyền:** Công khai khi không truyền `mine=true`.
 - **Query Parameters:** `q`, `categoryId`, `brandId`, `condition`, `minPrice`, `maxPrice`, `allowExchange`, `city`, `sort`, `page`, `limit`.
 - **Response `200 OK`:** Trả danh sách tin `ACTIVE` phân trang theo định dạng `{ "data": { "items", "page", "limit", "total" } }`.
+
+### 6.1b. `GET /api/listings/[id]/contact` (`UC-11`)
+- **Quyền:** Đã đăng nhập (`requireUser`, `ACTIVE`).
+- **Xử lý:** Trả số điện thoại đầy đủ của người bán theo yêu cầu (on-demand), tránh nhúng số điện thoại thô vào HTML SSR trang chi tiết. Cho phép chủ tin hoặc `ADMIN` xem mọi trạng thái; thành viên khác chỉ xem khi chủ tin `ACTIVE` và tin đang hiển thị công khai hoặc thuộc trạng thái giao dịch/đã bán/đã đổi.
+- **Response `200 OK` (`Cache-Control: no-store`):** `{ "data": { "phone": "0912345678" } }` (hoặc `null`).
+- **Lỗi có thể trả:** `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`.
 
 ### 6.2. `GET /api/cart` (`UC-12`)
 - **Quyền:** Đã đăng nhập (`requireUser`, `ACTIVE`).
@@ -523,14 +551,14 @@ Mọi endpoint hồ sơ dùng select cụ thể, không bao giờ trả `passwor
 
 ### 6.7. `GET /api/conversations/[id]/messages`, `POST .../messages` & `PATCH .../read` (`UC-13`)
 - **Quyền:** Thành viên thuộc hội thoại (`buyerId` hoặc `sellerId`); riêng `POST` chặn `ADMIN`, chặn đối tác `LOCKED` và kiểm tra `assertSameOrigin`.
-- **`GET .../messages` Response `200 OK`:** `{ "data": { "conversation": { ... }, "messages": [ ... ] } }` (lấy tối đa 150 tin nhắn mới nhất theo thứ tự thời gian tăng dần).
+- **`GET .../messages` Response `200 OK`:** Hỗ trợ phân trang con trỏ `?before=<messageId>&limit=50`; trả `{ "data": { "conversation": { ... }, "messages": [ ... ], "hasMore": false, "nextCursor": null } }` theo thứ tự thời gian tăng dần.
 - **`POST .../messages` Request Body:** `{ "content": "Hẹn xem máy chiều nay lúc 17h nhé.", "listingId": "lst-ipad-air" }` (`content` từ `1..1000` ký tự; `listingId` tùy chọn để gắn thẻ sản phẩm).
 - **`POST .../messages` Response `201 Created`:** Trả tin nhắn vừa tạo kèm tóm tắt `listing` nếu có.
 - **`PATCH .../read` Response `200 OK`:** Đánh dấu `isRead = true` cho tin nhắn đối tác và đồng bộ thông báo `NEW_CHAT_MESSAGE`, trả `{ "data": { "updatedCount": 2 } }`.
 
 ### 6.8. `GET /api/reviews` & `POST /api/reviews` (`UC-14`)
-- **`GET /api/reviews`:** Công khai, bắt buộc query `?userId=...`. Trả `200 OK` với `averageRating` (tính qua `prisma.review.aggregate`), `totalCount`, `tagCounts` và tối đa 50 đánh giá mới nhất kèm `reviewerRole`.
-- **`POST /api/reviews`:** Thành viên tham gia giao dịch đã `COMPLETED`, `assertSameOrigin`.
+- **`GET /api/reviews`:** Công khai, bắt buộc query `?userId=...`; hỗ trợ phân trang an toàn `?page=1&limit=50` qua `parseSafePagination`. Trả `200 OK` với `averageRating` (tính qua `prisma.review.aggregate`), `totalCount`, `tagCounts` và danh sách đánh giá theo trang kèm `reviewerRole` (`Cache-Control: no-store`).
+- **`POST /api/reviews`:** Thành viên tham gia giao dịch đã `COMPLETED` (chặn `ADMIN`), `assertSameOrigin`.
 - **Request Body (`POST`):**
 ```json
 {
@@ -566,9 +594,7 @@ Mọi endpoint hồ sơ dùng select cụ thể, không bao giờ trả `passwor
 ### 7.2. `GET /api/purchase-requests` (`UC-16`)
 - **Quyền:** Tài khoản `ACTIVE`. Tự động chạy lazy reconcile cho các yêu cầu `PENDING` đủ 7 ngày trước khi trả danh sách.
 - **Query Parameters:** `box` (`sent` mặc định hoặc `received`), `status` (`PENDING | ACCEPTED | REJECTED | CANCELLED`), `page` (mặc định `1`), `limit` (mặc định `20`, tối đa `100`).
-- **Response `200 OK`:**
-  - Nhánh `box=sent`: trả dạng phân trang chuẩn `{ "data": { "items": [PurchaseRequestDTO], "page": 1, "limit": 20, "total": 1 } }`.
-  - Nhánh `box=received`: trả mảng `[PurchaseRequestDTO]` để giữ tương thích với luồng xử lý của TV6.
+- **Response `200 OK` (`Cache-Control: no-store`):** Cả `box=sent` và `box=received` đều trả định dạng phân trang chuẩn `{ "data": { "items": [PurchaseRequestDTO], "page": 1, "limit": 20, "total": 1 } }` (ẩn `buyer.phone` khi trạng thái là `PENDING`/`REJECTED`).
 - **Lỗi có thể trả:** `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `409 CONFLICT`, `500 INTERNAL_ERROR`.
 
 ### 7.3. `PATCH /api/purchase-requests/[id]/cancel` (`UC-16`)
@@ -734,6 +760,12 @@ Mọi endpoint hồ sơ dùng select cụ thể, không bao giờ trả `passwor
 - **Quyền:** `/reject` chỉ dành cho `receiverId`; `/cancel` chỉ dành cho `proposerId`; đều kiểm tra `ACTIVE` và `assertSameOrigin`. Không yêu cầu body.
 - **Response `200 OK`:** Trả `{ "data": ExchangeOfferDTO }` với `status: "REJECTED"` hoặc `"CANCELLED"` và gửi thông báo tương ứng trong cùng transaction.
 - **Lỗi có thể trả:** `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 CONFLICT`.
+
+### 9.5. `PATCH /api/exchange-offers/[id]` (`UC-21`)
+- **Quyền:** Người đề nghị (`proposerId`) đang `ACTIVE` (chặn `ADMIN`), `assertSameOrigin`.
+- **Request Body (`application/json`):** Cập nhật `cashTopUp` và/hoặc `message` của đề nghị `PENDING` còn hạn (không gia hạn TTL `7 ngày`); kiểm tra lại điều kiện `ACTIVE` và `allowExchange` của cả 2 thiết bị.
+- **Response `200 OK` (`Cache-Control: no-store`):** Trả `{ "data": ExchangeOfferDTO }` kèm thông báo `EXCHANGE_OFFER_RECEIVED` cho người nhận trong cùng transaction khi có thay đổi.
+- **Lỗi có thể trả:** `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 CONFLICT`.
 
 ---
 
