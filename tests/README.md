@@ -24,3 +24,11 @@ Thư mục `tests/` chứa toàn bộ các bộ kiểm thử đơn vị (Unit), 
 - Mỗi khối `it("TC-Fxx-xx-xx-xx-x [AC-Fxx-xx-xx-xx]: ...")` đều gắn đúng mã Test Case và Acceptance Criteria tương ứng trong `specs/*/spec.md`.
 - Mọi test đều tự sinh dữ liệu cô lập bằng `randomUUID()` và dọn sạch bản ghi trong `afterAll` để không làm bẩn `prisma/dev.db`.
 - Chạy lệnh `npx vitest run` để thực thi toàn bộ test suite và `node scripts/trace-specs.mjs` để cập nhật `specs/traceability-matrix.md`.
+## E2E V2 Smoke Check (`tests/e2e-v2.mjs`)
+
+1. Khởi động ứng dụng ở local (`npm.cmd run dev` hoặc `npm.cmd run start`).
+2. Chạy kiểm tra khói các route & RBAC cơ bản:
+   ```powershell
+   $env:BASE_URL="http://127.0.0.1:3000"
+   node tests/e2e-v2.mjs
+   ```
