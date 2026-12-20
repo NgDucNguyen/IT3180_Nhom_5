@@ -8,7 +8,7 @@ import {
   StarIcon,
   UserProfileIcon,
 } from "@/components/ui/Icons";
-import { ChangePasswordForm } from "@/features/auth/components/ChangePasswordForm";
+import { SecurityPanel } from "@/features/auth/components/SecurityPanel";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { ProfileForm } from "@/features/auth/components/ProfileForm";
 import { ProfileHeaderMedia } from "@/features/auth/components/ProfileHeaderMedia";
@@ -19,6 +19,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { ROLES, USER_STATUS } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Hồ sơ và bảo mật | Elade", description: "Quản lý hồ sơ và bảo mật tài khoản Elade." };
 
 export default async function ProfilePage() {
   let user;
@@ -179,6 +180,7 @@ export default async function ProfilePage() {
                 Thông tin cá nhân
               </h2>
               <ProfileForm
+                key={user.updatedAt.toISOString()}
                 fullName={user.fullName}
                 phone={user.phone}
                 city={user.city || "Hà Nội"}
@@ -188,9 +190,9 @@ export default async function ProfilePage() {
 
             <Card className="rounded-3xl border-[#e7dfd8] p-6 shadow-2xs">
               <h2 className="text-lg font-extrabold text-[#222222]">
-                Đổi mật khẩu
+                Bảo mật tài khoản
               </h2>
-              <ChangePasswordForm />
+              <SecurityPanel status={user.status} profileComplete={Boolean(user.fullName && user.phone && user.city)} />
             </Card>
           </div>
         </div>

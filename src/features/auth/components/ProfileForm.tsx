@@ -38,13 +38,23 @@ export function ProfileForm(profile: ProfileFormProps) {
       setError("Số điện thoại cần có 8–15 chữ số hợp lệ.");
       return;
     }
+    const changes = {
+      ...(fullName !== profile.fullName ? { fullName } : {}),
+      ...((phone || null) !== profile.phone ? { phone: phone || null } : {}),
+      ...(city !== profile.city ? { city } : {}),
+      ...((avatarUrl || null) !== profile.avatarUrl ? { avatarUrl: avatarUrl || null } : {}),
+    };
+    if (!Object.keys(changes).length) {
+      setSuccess("Không có thay đổi cần lưu.");
+      return;
+    }
     setPending(true);
     try {
       const response = await fetch("/api/auth/me", {
         method: "PATCH",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fullName, phone, city, avatarUrl }),
+        body: JSON.stringify(changes),
       });
       const body: unknown = await response.json();
       if (!response.ok) {
@@ -100,7 +110,7 @@ export function ProfileForm(profile: ProfileFormProps) {
             name="profileCity"
             label="Khu vực giao dịch"
             defaultValue={profile.city || "Hà Nội"}
-            options={VIETNAM_CITIES.map((city) => ({ value: city, label: city }))}
+            options={[...new Set<string>([profile.city || "Hà Nội", ...VIETNAM_CITIES])].map((city) => ({ value: city, label: city }))}
           />
         </div>
         <Input

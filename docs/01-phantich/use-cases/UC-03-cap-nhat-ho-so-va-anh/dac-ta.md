@@ -7,7 +7,7 @@
 - **Tác nhân chính** Thành viên hoặc quản trị viên
 - **Tác nhân phụ** Không có
 - **Sự kiện kích hoạt** Mở `/profile` và chọn chỉnh sửa hoặc thay ảnh.
-- **Mốc đối chiếu** `origin/main` (`23d5efd`). [Hợp đồng API TV1](../../../02-thietke/_api-tv1-auth.md) · [Ca kiểm thử](../../../03-kiemthu/use-cases/UC-03-cap-nhat-ho-so-va-anh/test-cases.md)
+- **Mốc đối chiếu** V2 trên nhánh `feat/tv5-v2-auth-takeover` (20/12/2026). [Hợp đồng API TV1](../../../02-thietke/04-hop-dong-api.md) · [Ca kiểm thử](../../../03-kiemthu/use-cases/UC-03-cap-nhat-ho-so-va-anh/test-cases.md)
 
 ## 2. Mô tả ngắn gọn
 
@@ -42,7 +42,7 @@ Người dùng xem và cập nhật hồ sơ của chính mình. Ảnh đại di
 | 3a | Người dùng | Chỉ đọc hoặc chọn tải ảnh thay cho sửa thông tin. | Kết thúc hoặc bước 5. |
 | 4a / 6a | Hệ thống | Đầu vào sai trả `400`. Origin khác hoặc tài khoản đã khóa lúc xác thực trả `403`. | Bước 3 hoặc 5. |
 | 4b | Hệ thống | Tài khoản không còn khớp điều kiện lúc ghi hồ sơ, route ánh xạ P2025 thành `403`. | Kết thúc. |
-| 6b | Hệ thống | Tài khoản không còn khớp lúc ghi URL ảnh, route upload dùng ánh xạ P2025 thành `404`, tệp mới có thể còn trên đĩa. | Kết thúc. |
+| 6b | Hệ thống | Tài khoản không còn khớp lúc ghi URL ảnh, route upload trả `403` và dọn tệp mới chưa được lưu vào DB. | Kết thúc. |
 | 4c / 6c | Hệ thống | Mất kết nối khiến fetch bị từ chối thì báo lỗi và cho thao tác lại. | Bước 3 hoặc 5. |
 
 ## 7. Dữ liệu đầu vào (Input)
@@ -51,7 +51,7 @@ Người dùng xem và cập nhật hồ sơ của chính mình. Ảnh đại di
 |---|---|---|---|---|---|
 | 1 | `fullName`, `city` | Họ tên, khu vực | Tùy thao tác | Sau trim, 2–100 và 2–60 đơn vị UTF-16 tương ứng | Nguyễn Văn An, Hà Nội |
 | 2 | `phone` | Điện thoại | Không | 8–15 chữ số theo quy tắc UC-01, rỗng hoặc null để gỡ | `0912345678` |
-| 3 | `avatarUrl`, `coverUrl` | URL ảnh hoặc gỡ ảnh | Tùy thao tác | Đường dẫn nội bộ hoặc HTTP(S) đến 2048 đơn vị UTF-16, rỗng hoặc null để gỡ | `null` |
+| 3 | `avatarUrl`, `coverUrl` | URL ảnh hoặc gỡ ảnh | Tùy thao tác | Đường dẫn nội bộ hoặc HTTP(S) đến 2048 điểm mã Unicode, rỗng hoặc null để gỡ | `null` |
 | 4 | `kind`, `file` | Loại ảnh và tệp multipart | Có khi upload | `avatar` hoặc `cover`, 1–5.242.880 byte, JPG/PNG/WebP và MIME khớp nếu có khai báo | `avatar`, `avatar.png` |
 
 ## 8. Dữ liệu đầu ra (Output)
@@ -123,7 +123,7 @@ flowchart TD
         Invalid["Trả 400, 401 hoặc 403"]
         Write["Ghi tệp ảnh với tên duy nhất"]
         Refresh["Trả 200 hoặc 201 và làm mới hồ sơ"]
-        Conflict["Trả 403 khi PATCH hoặc 404 khi upload"]
+        Conflict["Trả 403 và dọn file mới nếu upload thất bại"]
     end
     Open --> Read
     Read -->|"[Không hợp lệ]"| Blocked --> Merge
@@ -193,7 +193,7 @@ sequenceDiagram
         else [Dữ liệu sai]
             System-->>User: 400 VALIDATION_ERROR
         else [Tài khoản vừa mất điều kiện ghi]
-            System-->>User: 403 khi PATCH hoặc 404 khi upload
+            System-->>User: 403 và dọn file mới nếu upload thất bại
         else [Đã lưu thay đổi]
             System-->>User: 200 hồ sơ hoặc 201 URL ảnh và hồ sơ
         end
@@ -206,3 +206,13 @@ Phản hồi phân biệt lỗi tại bước xác thực phiên với thay đ�
 ### 11.4. Sơ đồ Máy trạng thái liên quan (State Machine Diagram)
 
 Use case đọc và cập nhật thuộc tính hồ sơ. Hai thao tác giữ nguyên trạng thái vòng đời của tài khoản.
+
+## 12. Đặc tả bổ sung V2 (20/12/2026, TV5 tiếp nhận TV1)
+
+- ProfileForm chỉ gửi các trường thay đổi; key theo user.updatedAt giúp form nhận lại avatar mới sau router.refresh. City tự nhập được bổ sung vào Select thay vì tự đổi thành Hà Nội.
+- fullName/city từ chối Cc/Cf; phone có thể null. DTO không chứa passwordHash hoặc tokenVersion.
+- Upload kiểm tra quyền trước khi đọc file. TransformStream chặn multipart envelope vượt 5 MiB + 64 KiB trước formData; mỗi tệp vẫn tối đa đúng 5 MiB.
+- Chỉ nhận avatar/cover và MIME/chữ ký JPEG, PNG, WebP khớp nhau. Tên file do server sinh, không dùng tên do client gửi. Kiểm tra chữ ký không phải bộ giải mã/chuẩn hóa toàn bộ nội dung ảnh.
+- Ghi file mới rồi cập nhật User ACTIVE. Lỗi ghi/DB dọn file mới; P2025 trả 403 FORBIDDEN. Sau commit, ảnh cũ do server quản lý được xóa khi không còn user nào tham chiếu avatarUrl/coverUrl đó; không xóa URL bên ngoài hoặc file tùy ý.
+- Mục Bảo mật hiển thị trạng thái tài khoản, đổi mật khẩu, xác nhận đăng xuất mọi thiết bị và gợi ý bổ sung hồ sơ. /profile có metadata riêng, loading và error boundary với thông báo chung, nút thử lại.
+- Kiểm tra lại giao diện Light/Dark và tình huống upload rồi lưu tên/SĐT cần được ghi nhận riêng; test API không thay thế bằng chứng trình duyệt.

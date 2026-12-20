@@ -1,5 +1,7 @@
 import { AuthForm } from "@/features/auth/components/AuthForm";
 
+export const metadata = { title: "Đăng nhập | Elade", description: "Đăng nhập tài khoản Elade." };
+
 export default async function LoginPage({
   searchParams,
 }: {

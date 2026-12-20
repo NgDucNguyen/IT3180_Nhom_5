@@ -1,17 +1,31 @@
 import { randomUUID, createHmac } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { access, readdir, unlink } from "node:fs/promises";
+import { join } from "node:path";
+import { Prisma } from "@prisma/client";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { AuthRateLimiter, authRateLimiter } from "@/features/auth/rate-limit";
+import * as bcrypt from "bcryptjs";
 import { compare, hash } from "bcryptjs";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { POST as register } from "@/app/api/auth/register/route";
 import { POST as login } from "@/app/api/auth/login/route";
 import { POST as logout } from "@/app/api/auth/logout/route";
+import { POST as logoutAll } from "@/app/api/auth/logout-all/route";
+import { POST as uploadMedia } from "@/app/api/auth/me/media/route";
 import { PATCH as changePassword } from "@/app/api/auth/password/route";
 import { GET as me, PATCH as updateProfile } from "@/app/api/auth/me/route";
-import { AUTH_COOKIE_NAME, createSessionToken, verifySessionToken, requireAdmin } from "@/lib/auth";
+import { AUTH_COOKIE_NAME, createSessionToken, verifySessionToken, requireAdmin, assertAuthConfigured } from "@/lib/auth";
 import { CONDITION, LISTING_STATUS, ROLES, TRANSACTION_STATUS, TRANSACTION_TYPE, USER_STATUS } from "@/lib/constants";
 import { getProfileStats } from "@/features/auth/profile-stats";
-import { readAuthInput } from "@/features/auth/validation";
+import { readAuthInput, assertSameOrigin } from "@/features/auth/validation";
+import { readProfileUpdate } from "@/features/auth/profile-validation";
+import { resolveAuthRedirect } from "@/features/auth/redirect";
+
+vi.mock("bcryptjs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("bcryptjs")>();
+  return { ...actual, compare: vi.fn(actual.compare) };
+});
 
 const email = `tv1-${randomUUID()}@example.test`;
 const password = "MatKhau123!";
@@ -29,6 +43,217 @@ function request(path: string, body?: unknown, session?: string) {
 }
 
 beforeAll(() => { process.env.JWT_SECRET = randomUUID() + randomUUID(); });
+beforeEach(() => { authRateLimiter.clear(); vi.clearAllMocks(); });
+
+describe("TV1-10 - upload hồ sơ trên SQLite thật", () => {
+  const directory = join(process.cwd(), "public", "uploads", "profiles");
+  const uploaded = new Set<string>();
+  const png = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==", "base64"));
+  async function account() {
+    const user = await prisma.user.create({ data: { email: `media-${randomUUID()}@example.test`, fullName: "Kiểm thử ảnh", passwordHash: "fixture" }, select: { id: true } });
+    createdIds.push(user.id);
+    return user.id;
+  }
+  function upload(id: string | null, bytes = png, type = "image/png", kind = "avatar", origin = "http://localhost:3000") {
+    const form = new FormData();
+    form.set("kind", kind);
+    form.set("file", new File([bytes], "fixture.png", { type }));
+    return uploadMedia(new NextRequest("http://localhost:3000/api/auth/me/media", { method: "POST", body: form,
+      headers: { Origin: origin, ...(id ? { Cookie: `${AUTH_COOKIE_NAME}=${createSessionToken(id)}` } : {}) } }));
+  }
+  async function track(response: Response) {
+    expect(response.status).toBe(201);
+    const { data } = await response.json();
+    uploaded.add(data.url);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(data.user).not.toHaveProperty("passwordHash");
+    expect(data.user).not.toHaveProperty("tokenVersion");
+    return data as { url: string; user: { avatarUrl: string | null; coverUrl: string | null } };
+  }
+  afterAll(async () => {
+    for (const url of uploaded) await unlink(join(directory, url.split("/").pop()!)).catch(() => {});
+  });
+
+  it("TC-03-V2-01: upload PNG/JPEG/WebP, thay ảnh dọn file cũ và giữ ảnh khác còn được tham chiếu", async () => {
+    const id = await account();
+    const first = await track(await upload(id));
+    await expect(access(join(directory, first.url.split("/").pop()!))).resolves.toBeUndefined();
+    const second = await track(await upload(id));
+    await expect(access(join(directory, first.url.split("/").pop()!))).rejects.toThrow();
+    expect(second.user.avatarUrl).toBe(second.url);
+    const other = await account();
+    await prisma.user.update({ where: { id: other }, data: { avatarUrl: second.url } });
+    await track(await upload(id, new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), "image/jpeg"));
+    await expect(access(join(directory, second.url.split("/").pop()!))).resolves.toBeUndefined();
+    const cover = await track(await upload(id, Uint8Array.from(Buffer.from("RIFF0000WEBP0000")), "image/webp", "cover"));
+    expect(cover.user.coverUrl).toBe(cover.url);
+    expect(cover.user.avatarUrl).not.toBeNull();
+  });
+
+  it("TC-03-V2-02: chặn Guest, CSRF, LOCKED, sai MIME/magic/kind, file rỗng và quá 5 MB", async () => {
+    const id = await account();
+    expect((await upload(null)).status).toBe(401);
+    expect((await upload(id, png, "image/png", "avatar", "https://other.example")).status).toBe(403);
+    for (const [bytes, type, kind] of [
+      [new Uint8Array(), "image/png", "avatar"], [new Uint8Array([1, 2, 3]), "image/png", "avatar"],
+      [png, "image/jpeg", "avatar"], [png, "image/png", "invalid"],
+      [new Uint8Array(5 * 1024 * 1024 + 1), "image/png", "avatar"],
+      [new Uint8Array(6 * 1024 * 1024), "image/png", "avatar"],
+    ] as const) {
+      const response = await upload(id, bytes, type, kind);
+      expect(response.status).toBe(400);
+      expect((await response.json()).error.code).toBe("VALIDATION_ERROR");
+    }
+    await prisma.user.update({ where: { id }, data: { status: USER_STATUS.LOCKED } });
+    expect((await upload(id)).status).toBe(403);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id }, select: { avatarUrl: true } })).avatarUrl).toBeNull();
+  });
+
+  it("TC-03-V2-03: lỗi DB và P2025 dọn file mới, giữ ảnh đã lưu trước đó", async () => {
+    const id = await account();
+    const first = await track(await upload(id));
+    const before = (await readdir(directory)).sort();
+    for (const failure of [new Error("TV1 upload DB failure"), new Prisma.PrismaClientKnownRequestError("Locked", { code: "P2025", clientVersion: "test" })]) {
+      const originalUpdate = prisma.user.update;
+      prisma.user.update = vi.fn().mockRejectedValueOnce(failure);
+      try { expect((await upload(id)).status).toBe(failure instanceof Prisma.PrismaClientKnownRequestError ? 403 : 500); }
+      finally { prisma.user.update = originalUpdate; }
+      expect((await readdir(directory)).sort()).toEqual(before);
+      expect((await prisma.user.findUniqueOrThrow({ where: { id }, select: { avatarUrl: true } })).avatarUrl).toBe(first.url);
+    }
+  });
+});
+
+describe("TV1 V2 - thu hồi phiên", () => {
+  it("TC-02-V2-04: login thành công reset hạn mức, register lần thứ sáu trả 429", async () => {
+    const account = await prisma.user.create({ data: { email: `security-${randomUUID()}@example.test`, fullName: "Kiểm thử hạn mức", passwordHash: await hash(password, 10) }, select: { id: true, email: true } });
+    createdIds.push(account.id);
+    for (let i = 0; i < 9; i++) expect((await login(request("login", { email: account.email, password: "wrong" }))).status).toBe(401);
+    expect((await login(request("login", { email: account.email, password }))).status).toBe(200);
+    for (let i = 0; i < 9; i++) expect((await login(request("login", { email: account.email, password: "wrong" }))).status).toBe(401);
+    for (let i = 0; i < 5; i++) {
+      const response = await register(request("register", { email: `quota-${randomUUID()}@example.test`, password, fullName: "Kiểm thử đăng ký" }));
+      expect(response.status).toBe(201);
+      createdIds.push((await response.json()).data.id);
+    }
+    const blocked = await register(request("register", { email: `blocked-${randomUUID()}@example.test`, password, fullName: "Bị giới hạn" }));
+    expect(blocked.status).toBe(429);
+    expect((await blocked.json()).error.code).toBe("RATE_LIMITED");
+  });
+
+  it("TC-02-V2-05: logout-all chỉ tăng phiên bản của chủ phiên, chặn LOCKED và JWT cũ", async () => {
+    const rows = await Promise.all(["owner", "other"].map(name => prisma.user.create({ data: {
+      email: `isolation-${name}-${randomUUID()}@example.test`, fullName: name, passwordHash: "fixture",
+    }, select: { id: true } })));
+    createdIds.push(...rows.map(row => row.id));
+    const [owner, other] = rows;
+    const oldCookie = `${AUTH_COOKIE_NAME}=${createSessionToken(owner.id)}`;
+    expect((await logoutAll(new NextRequest("http://localhost:3000/api/auth/logout-all", { method: "POST", headers: { Cookie: oldCookie } }))).status).toBe(200);
+    expect((await me(request("me", undefined, oldCookie))).status).toBe(401);
+    expect((await me(request("me", undefined, `${AUTH_COOKIE_NAME}=${createSessionToken(other.id)}`))).status).toBe(200);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: other.id }, select: { tokenVersion: true } })).tokenVersion).toBe(0);
+    await prisma.user.update({ where: { id: other.id }, data: { status: USER_STATUS.LOCKED } });
+    expect((await logoutAll(new NextRequest("http://localhost:3000/api/auth/logout-all", { method: "POST", headers: { Cookie: `${AUTH_COOKIE_NAME}=${createSessionToken(other.id)}` } }))).status).toBe(403);
+  });
+
+  it("TC-01-V2-03: 8 điểm mã Unicode hợp lệ; đăng ký qua Referer lạ bị chặn trước khi ghi", async () => {
+    await expect(readAuthInput(request("register", { email, password: "😀".repeat(8), fullName: "Hợp lệ" }), true)).resolves.toMatchObject({ password: "😀".repeat(8) });
+    const response = await register(new Request("http://localhost:3000/api/auth/register", {
+      method: "POST", headers: { Referer: "https://other.example/register" },
+      body: JSON.stringify({ email: `csrf-${randomUUID()}@example.test`, password, fullName: "Hợp lệ" }),
+    }));
+    expect(response.status).toBe(403);
+    expect((await response.json()).error.code).toBe("FORBIDDEN");
+  });
+  it("TV1-08: logout-all thu hồi mọi phiên, giữ tài khoản khác và chặn Guest/CSRF", async () => {
+    const account = await prisma.user.create({ data: { email: `logout-all-${randomUUID()}@example.test`, fullName: "Đăng xuất tất cả", passwordHash: "fixture" }, select: { id: true } });
+    createdIds.push(account.id);
+    const session = `${AUTH_COOKIE_NAME}=${createSessionToken(account.id)}`;
+    const forbidden = await logoutAll(new NextRequest("http://localhost:3000/api/auth/logout-all", { method: "POST", headers: { Cookie: session, Origin: "https://other.example" } }));
+    expect(forbidden.status).toBe(403);
+    const response = await logoutAll(new NextRequest("http://localhost:3000/api/auth/logout-all", { method: "POST", headers: { Cookie: session } }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect((await me(request("me", undefined, session))).status).toBe(401);
+    expect((await logoutAll(request("logout-all"))).status).toBe(401);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: account.id }, select: { tokenVersion: true } })).tokenVersion).toBe(1);
+  });
+  it("TV1-07: next nội bộ giữ bộ lọc, ADMIN về admin, link ngoài hoặc mã hóa độc hại về khám phá", () => {
+    expect(resolveAuthRedirect("/notifications?unreadOnly=true")).toBe("/notifications?unreadOnly=true");
+    expect(resolveAuthRedirect("/profile", ROLES.ADMIN)).toBe("/admin");
+    for (const next of [null, "https://other.example", "//other.example", "/\\other.example", "/%5cother.example", "/%2f%2fother.example", "/login", "/a/..//other.example"]) {
+      expect(resolveAuthRedirect(next)).toBe("/listings");
+    }
+  });
+  it("TV1-04: chặn Unicode vô hình, mật khẩu 4 emoji, Referer lạ và same-site thiếu Origin", async () => {
+    for (const char of ["\u200b", "\u202e", "\0"]) {
+      await expect(readAuthInput(request("register", { email, password, fullName: `Tên${char}` }), true)).rejects.toThrow();
+      for (const key of ["fullName", "city"]) {
+        await expect(readProfileUpdate(request("me", { [key]: `Tên${char}` }))).rejects.toThrow();
+      }
+    }
+    await expect(readAuthInput(request("register", { email, password: "😀😀😀😀", fullName: "Hợp lệ" }), true)).rejects.toThrow();
+    await expect(readAuthInput(request("register", { email, password, fullName: "Hợp lệ", phone: null }), true)).resolves.toMatchObject({ phone: null });
+    const badHeaders: Record<string, string>[] = [{ Referer: "https://other.example/page" }, { "Sec-Fetch-Site": "same-site" }, { Referer: "invalid" }];
+    for (const headers of badHeaders) {
+      expect(() => assertSameOrigin(new Request("http://localhost:3000/api/auth/login", { headers }))).toThrow();
+    }
+    expect(() => assertSameOrigin(new Request("http://localhost:3000/api/auth/login", {
+      headers: { Referer: "http://localhost:3000/login", "Sec-Fetch-Site": "same-origin" },
+    }))).not.toThrow();
+  });
+  it("TV1-03: sliding window chặn theo IP hoặc email, hết cửa sổ và reset cho phép lại", async () => {
+    const limiter = new AuthRateLimiter();
+    for (let i = 0; i < 10; i++) limiter.check("login", "ip-a", "a@test.vn", i);
+    expect(() => limiter.check("login", "ip-b", "a@test.vn", 10)).toThrow("Quá nhiều");
+    expect(() => limiter.check("login", "ip-a", "b@test.vn", 10)).toThrow("Quá nhiều");
+    expect(() => limiter.check("login", "ip-a", "a@test.vn", 300_010)).not.toThrow();
+    const reset = limiter.check("register", "ip-a", "b@test.vn", 0);
+    reset();
+    for (let i = 0; i < 5; i++) limiter.check("register", "ip-a", "b@test.vn", i);
+    expect(() => limiter.check("register", "ip-a", "b@test.vn", 6)).toThrow("Quá nhiều");
+    const missing = `rate-${randomUUID()}@example.test`;
+    for (let i = 0; i < 10; i++) expect((await login(request("login", { email: missing, password }))).status).toBe(401);
+    const blocked = await login(request("login", { email: missing, password }));
+    expect(blocked.status).toBe(429);
+    expect((await blocked.json()).error.code).toBe("RATE_LIMITED");
+  });
+  it("TV1-02: chặn secret mẫu ngoài test và chạy bcrypt khi email không tồn tại", async () => {
+    const original = process.env.JWT_SECRET;
+    try {
+      vi.stubEnv("NODE_ENV", "production");
+      process.env.JWT_SECRET = "change-me-local-dev-secret-at-least-32-bytes";
+      expect(() => assertAuthConfigured()).toThrow("giá trị mẫu");
+    } finally { vi.unstubAllEnvs(); process.env.JWT_SECRET = original; }
+    const spy = vi.spyOn(bcrypt, "compare");
+    try {
+      const response = await login(request("login", { email: `missing-${randomUUID()}@example.test`, password }));
+      expect(response.status).toBe(401);
+      expect(spy).toHaveBeenCalledWith(password, expect.stringMatching(/^\$2[aby]\$10\$/));
+    } finally { spy.mockRestore(); }
+  });
+  it("TV1-01: đổi mật khẩu thu hồi phiên khác và đăng nhập lại dùng phiên bản mới", async () => {
+    const account = await prisma.user.create({ data: {
+      email: `revoke-${randomUUID()}@example.test`, fullName: "Thu hồi phiên",
+      passwordHash: await hash(password, 10),
+    }, select: { id: true, email: true } });
+    createdIds.push(account.id);
+    const oldCookie = `${AUTH_COOKIE_NAME}=${createSessionToken(account.id)}`;
+    const response = await changePassword(new NextRequest("http://localhost:3000/api/auth/password", {
+      method: "PATCH", headers: { Cookie: oldCookie, Origin: "http://localhost:3000" },
+      body: JSON.stringify({ currentPassword: password, newPassword: "NewPassword123!", confirmPassword: "NewPassword123!" }),
+    }));
+    expect(response.status).toBe(200);
+    expect((await me(request("me", undefined, oldCookie))).status).toBe(401);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: account.id }, select: { tokenVersion: true } })).tokenVersion).toBe(1);
+    const fresh = await login(request("login", { email: account.email, password: "NewPassword123!" }));
+    expect(fresh.status).toBe(200);
+    expect((await fresh.clone().json()).data).not.toHaveProperty("tokenVersion");
+    const freshCookie = fresh.headers.get("set-cookie")!.split(";")[0];
+    expect((await me(request("me", undefined, freshCookie))).status).toBe(200);
+  });
+});
 afterAll(async () => {
   await prisma.user.deleteMany({ where: { id: { in: createdIds } } });
   if (previousSecret === undefined) delete process.env.JWT_SECRET;

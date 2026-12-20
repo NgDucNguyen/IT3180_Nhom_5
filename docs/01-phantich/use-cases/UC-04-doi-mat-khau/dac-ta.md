@@ -7,7 +7,7 @@
 - **Tác nhân chính** Thành viên hoặc quản trị viên
 - **Tác nhân phụ** Không có
 - **Sự kiện kích hoạt** Gửi biểu mẫu Đổi mật khẩu tại `/profile`.
-- **Mốc đối chiếu** `origin/main` (`23d5efd`). [Hợp đồng API TV1](../../../02-thietke/_api-tv1-auth.md) · [Ca kiểm thử](../../../03-kiemthu/use-cases/UC-04-doi-mat-khau/test-cases.md)
+- **Mốc đối chiếu** V2 trên nhánh `feat/tv5-v2-auth-takeover` (20/12/2026). [Hợp đồng API TV1](../../../02-thietke/04-hop-dong-api.md) · [Ca kiểm thử](../../../03-kiemthu/use-cases/UC-04-doi-mat-khau/test-cases.md)
 
 ## 2. Mô tả ngắn gọn
 
@@ -24,7 +24,7 @@ Chủ tài khoản đổi mật khẩu bằng cách xác nhận mật khẩu hi�
 |---|---|---|
 | 1 | Người dùng | Nhập mật khẩu hiện tại, mật khẩu mới và xác nhận rồi gửi. |
 | 2 | Hệ thống | Thực hiện S-1 để xác minh phiên, dữ liệu và mật khẩu. |
-| 3 | Hệ thống | Thực hiện S-2 để cập nhật hash. |
+| 3 | Hệ thống | Thực hiện S-2 để cập nhật hash và tăng tokenVersion cùng một lần ghi. |
 | 4 | Hệ thống | Trả `200` với `reloginRequired: true`, xóa cookie và chuyển tới `/login?passwordChanged=1`. |
 
 ## 5. Các luồng con
@@ -61,7 +61,7 @@ Chủ tài khoản đổi mật khẩu bằng cách xác nhận mật khẩu hi�
 ## 9. Hậu điều kiện
 
 - DB lưu hash mới nếu cập nhật thành công. Đăng nhập mới dùng mật khẩu mới. Cookie trình duyệt đang thao tác hết hạn.
-- JWT ở thiết bị khác có thể tiếp tục truy cập đến hết hạn nếu tài khoản còn hoạt động. Yêu cầu lỗi trước bước cập nhật giữ nguyên hash.
+- JWT cũ ở thiết bị khác bị thu hồi do tokenVersion thay đổi. Yêu cầu lỗi trước bước cập nhật giữ nguyên hash.
 
 ## 10. User Story và Acceptance Criteria
 
@@ -173,9 +173,38 @@ Chỉ nhánh cập nhật thành công trả chỉ thị hết hạn cookie.
 ```mermaid
 stateDiagram-v2
     [*] --> AUTHENTICATED
-    AUTHENTICATED --> NO_SESSION : Đổi mật khẩu [cập nhật hash thành công] / Xóa cookie hiện tại
+    AUTHENTICATED --> NO_SESSION : Đổi mật khẩu [cập nhật hash thành công] / Tăng tokenVersion, xóa cookie hiện tại
 ```
 
 Trạng thái trong hình thuộc trình duyệt gửi yêu cầu đổi mật khẩu.
 
 Sơ đồ mô tả phiên trên trình duyệt gửi yêu cầu. Việc đổi mật khẩu giữ nguyên trạng thái `ACTIVE` của tài khoản.
+
+## 12. Đặc tả bổ sung V2 (20/12/2026, TV5 tiếp nhận TV1)
+
+- S-2 cập nhật passwordHash và tăng tokenVersion trong cùng updateMany, chỉ khi id/ACTIVE/hash cũ còn khớp. Không tăng phiên bản nếu kiểm tra đầu vào hoặc mật khẩu hiện tại thất bại.
+- Thành công xóa cookie hiện tại; mọi JWT cũ mang tv trước đó bị getCurrentUser trả 401 ở lần đọc tiếp theo. Đăng nhập lại bằng mật khẩu mới ký tv mới từ DB.
+- Hai request đã xác minh cùng hash cũ: tối đa một cập nhật thành công, lần còn lại 409 khi điều kiện ghi không còn khớp; nếu phiên đã bị thu hồi trước bước requireUser thì có thể nhận 401.
+- POST /api/auth/logout-all cũng thu hồi phiên nhưng không đổi hash; hợp đồng và luồng xem UC-02. Không có API liệt kê hoặc thu hồi riêng từng thiết bị.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Chủ tài khoản
+    participant API as PasswordRoute
+    participant DB as PrismaSQLite
+    participant Guard as getCurrentUser
+    User->>API: PATCH currentPassword, newPassword, confirmPassword
+    API->>API: Same-Origin, phiên, validation, bcrypt
+    API->>DB: updateMany ACTIVE và hash cũ, hash mới + increment tokenVersion
+    DB-->>API: count
+    alt [Một dòng đã ghi]
+        API-->>User: 200, reloginRequired, xóa cookie
+        User->>Guard: Gọi từ thiết bị còn JWT cũ
+        Guard->>DB: Đọc tokenVersion hiện tại
+        DB-->>Guard: Phiên bản mới
+        Guard-->>User: 401 vì tv không khớp
+    else [Điều kiện ghi không còn khớp]
+        API-->>User: 409, không đổi thêm hash hoặc phiên bản
+    end
+```

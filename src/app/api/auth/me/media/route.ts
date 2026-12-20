@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open } from "node:fs/promises";
+import { mkdir, open, unlink } from "node:fs/promises";
+import { Prisma } from "@prisma/client";
 import { join } from "node:path";
 import type { NextRequest } from "next/server";
 import { ok } from "@/lib/api-response";
@@ -33,6 +34,7 @@ function detectImageMime(bytes: Buffer): string | undefined {
  * Tải lên và cập nhật trực tiếp ảnh đại diện (`kind=avatar`) hoặc ảnh bìa (`kind=cover`).
  */
 export async function POST(request: NextRequest) {
+  let newFilePath: string | undefined;
   try {
     assertSameOrigin(request);
     const user = await requireUser(request);
@@ -44,7 +46,20 @@ export async function POST(request: NextRequest) {
 
     let form: FormData;
     try {
-      form = await request.formData();
+      // Giới hạn cả multipart envelope trước khi formData buffer vào RAM.
+      let received = 0;
+      const body = request.body?.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          received += chunk.byteLength;
+          if (received > MAX_PROFILE_IMAGE_BYTES + 64 * 1024) {
+            throw new AuthError("VALIDATION_ERROR", "Dữ liệu tải lên vượt giới hạn 5 MB.", 400);
+          }
+          controller.enqueue(chunk);
+        },
+      }));
+      const limited = new Request(request.url, { method: "POST", headers: request.headers, body,
+        duplex: "half" } as RequestInit & { duplex: "half" });
+      form = await limited.formData();
     } catch {
       throw new AuthError("VALIDATION_ERROR", "Không thể đọc dữ liệu tệp ảnh.", 400);
     }
@@ -75,6 +90,7 @@ export async function POST(request: NextRequest) {
     await mkdir(directory, { recursive: true });
     const filePath = join(/*turbopackIgnore: true*/ directory, filename);
     const handle = await open(filePath, "wx");
+    newFilePath = filePath;
     try {
       await handle.writeFile(bytes);
     } finally {
@@ -88,10 +104,24 @@ export async function POST(request: NextRequest) {
       select: PUBLIC_USER_SELECT,
     });
 
+    // DB đã commit: lỗi dọn ảnh cũ không được xóa ảnh mới đang được sử dụng.
+    newFilePath = undefined;
+    const oldUrl = kind === "avatar" ? user.avatarUrl : user.coverUrl;
+    if (oldUrl && /^\/uploads\/profiles\/(?:avatar|cover)-[a-f0-9-]{36}\.(?:jpg|png|webp)$/.test(oldUrl)) {
+      const referenced = await prisma.user.findFirst({
+        where: { OR: [{ avatarUrl: oldUrl }, { coverUrl: oldUrl }] }, select: { id: true },
+      }).catch(() => ({ id: "keep-on-query-error" }));
+      if (!referenced) await unlink(join(/*turbopackIgnore: true*/ directory, oldUrl.split("/").pop()!)).catch(() => {});
+    }
+
     const response = ok({ url: publicUrl, user: updated }, 201);
     response.headers.set("Cache-Control", "no-store");
     return response;
   } catch (error) {
+    if (newFilePath) await unlink(newFilePath).catch(() => {});
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
+      return authErrorResponse(new AuthError("FORBIDDEN", "Tài khoản không còn hoạt động.", 403));
+    }
     return authErrorResponse(error);
   }
 }
