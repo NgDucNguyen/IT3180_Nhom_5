@@ -178,7 +178,7 @@ erDiagram
 
 **Nguyên tắc Thiết kế & Toàn vẹn CSDL (tóm tắt):**
 - **Chuẩn hóa 3NF (15 bảng):** Không lưu trường đa trị hoặc cột lặp (`1NF`); tách riêng `categories`, `brands`, `users` khỏi `listings` và `transactions` để loại bỏ dư thừa và phụ thuộc bắc cầu (`2NF`, `3NF`).
-- **Khóa ngoại & Ràng buộc duy nhất (`FK` / `UK`):** Khóa ngoại ngăn dữ liệu mồ côi (`onDelete: Cascade` cho `cart_items`, `notifications`, `messages`, `reviews`; `onDelete: SetNull` cho `messages.listingId`); khóa duy nhất chặn trùng lặp nghiệp vụ (`conversations.participantKey`, `cart_items(userId, listingId)`, `reviews(transactionId, reviewerId)`, và `{XOR}` giữa `transactions.purchaseRequestId` với `transactions.exchangeOfferId`).
+- **Khóa ngoại & Ràng buộc duy nhất (`FK` / `UK`):** Khóa ngoại ngăn dữ liệu mồ côi (`onDelete: Cascade` cho `cart_items`, `notifications`, `messages`, `reviews`; `onDelete: SetNull` cho `messages.listingId`; `onDelete: Restrict` cho `conversations.listingId` để tránh xóa nhầm 1 tin làm mất toàn bộ lịch sử chat 1-1); khóa duy nhất chặn trùng lặp nghiệp vụ (`conversations.participantKey`, `cart_items(userId, listingId)`, `reviews(transactionId, reviewerId)`, và `{XOR}` giữa `transactions.purchaseRequestId` với `transactions.exchangeOfferId`).
 - **Bảo vệ CSDL & Chống bán trùng trên SQLite:** Mọi thao tác chấp nhận mua hoặc trao đổi 2 thiết bị chạy trong **giao dịch nguyên tử (`$transaction`)** kết hợp khóa ghi loại trừ của SQLite và kiểm tra điều kiện `status = 'ACTIVE'`; mọi thao tác quản trị được ghi vào `admin_audit_logs` để truy vết.
 
 **Tóm tắt các mối quan hệ giữa 15 bảng:**
@@ -189,7 +189,7 @@ erDiagram
 - `listings` (`1`) — `exchange_offers` (`0..*`) qua 2 vai trò `targetListingId` và `offeredListingId`; `users` (`1`) — `exchange_offers` (`0..*`) qua `proposerId` và `receiverId`.
 - `purchase_requests` (`0..1`) — `transactions` (`0..1`) và `exchange_offers` (`0..1`) — `transactions` (`0..1`) qua cặp khóa ngoại `@unique`.
 - `transactions` (`1`) — `reviews` (`0..2`): mỗi bên trong giao dịch `COMPLETED` đánh giá tối đa 1 lần (`@@unique([transactionId, reviewerId])`), `onDelete: Cascade`.
-- `users` & `listings` — `cart_items`: `onDelete: Cascade`; `users` — `notifications`: `onDelete: Cascade`; `conversations` — `messages`: `onDelete: Cascade`; `listings` — `messages`: `onDelete: SetNull` để không mất lịch sử tin nhắn nếu tin đính kèm bị xóa sau này.
+- `users` & `listings` — `cart_items`: `onDelete: Cascade`; `users` — `notifications`: `onDelete: Cascade`; `conversations` — `messages`: `onDelete: Cascade`; `listings` — `conversations`: `onDelete: Restrict` (ngăn xóa nhầm tin đăng làm bay lịch sử chat 1-1 dùng chung giữa 2 thành viên); `listings` — `messages`: `onDelete: SetNull` để không mất lịch sử tin nhắn nếu tin đính kèm bị xóa sau này.
 
 ---
 
@@ -211,8 +211,9 @@ erDiagram
 | 8 | `coverUrl` | `TEXT` | `NULLABLE` | Đường dẫn ảnh bìa hồ sơ |
 | 9 | `role` | `TEXT` | `NOT NULL, DEFAULT 'USER'` | `USER`, `SELLER` (legacy), `ADMIN` |
 | 10 | `status` | `TEXT` | `NOT NULL, DEFAULT 'ACTIVE'` | `ACTIVE` hoặc `LOCKED` |
-| 11 | `createdAt` | `DATETIME` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | Thời điểm tạo tài khoản |
-| 12 | `updatedAt` | `DATETIME` | `NOT NULL` | Thời điểm cập nhật gần nhất |
+| 11 | `tokenVersion` | `INTEGER` | `NOT NULL, DEFAULT 0` | Số phiên bản JWT để thu hồi toàn bộ phiên cũ khi đổi mật khẩu hoặc `logout-all` |
+| 12 | `createdAt` | `DATETIME` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | Thời điểm tạo tài khoản |
+| 13 | `updatedAt` | `DATETIME` | `NOT NULL` | Thời điểm cập nhật gần nhất |
 | **Khóa chính** | `id` | | | |
 | **Khóa ngoại** | *Không có* | | | |
 
@@ -403,7 +404,7 @@ erDiagram
 |---|---|---|---|---|
 | 1 | `id` | `TEXT (CUID)` | `PRIMARY KEY` | Mã cuộc hội thoại |
 | 2 | `participantKey` | `TEXT` | `NOT NULL, UNIQUE` | Cặp ID sắp xếp tăng dần (`id1:id2`) |
-| 3 | `listingId` | `TEXT` | `NOT NULL, FK -> listings(id) ON DELETE CASCADE` | Tin đăng khởi tạo ngữ cảnh |
+| 3 | `listingId` | `TEXT` | `NOT NULL, FK -> listings(id) ON DELETE RESTRICT` | Tin đăng khởi tạo ngữ cảnh (chặn xóa nhầm tin làm mất lịch sử chat 1-1) |
 | 4 | `buyerId` | `TEXT` | `NOT NULL, FK -> users(id) ON DELETE CASCADE` | Thành viên thứ nhất |
 | 5 | `sellerId` | `TEXT` | `NOT NULL, FK -> users(id) ON DELETE CASCADE` | Thành viên thứ hai |
 | 6 | `lastMessageAt` | `DATETIME` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | Dùng sắp xếp hộp thư |
@@ -456,11 +457,11 @@ erDiagram
 |---|---|---|
 | `users` | `UNIQUE(email)`, `(role)`, `(status)` | Đăng nhập, lọc danh sách Admin, đếm theo vai trò |
 | `categories`, `brands` | `UNIQUE(slug)` | Tìm nhanh theo slug, chống trùng khi tạo/tự nhập |
-| `listings` | `(sellerId)`, `(categoryId)`, `(brandId)`, `(categoryId, status)`, `(brandId, status)`, `(status, createdAt)` | Lọc khám phá, đếm `activeListingCount`, phân trang mới nhất |
-| `purchase_requests` | `(listingId, status)`, `(buyerId)` | Lấy đơn chờ theo tin, từ chối cạnh tranh khi chốt đơn |
+| `listings` | `(sellerId)`, `(sellerId, status)`, `(sellerId, createdAt)`, `(categoryId)`, `(brandId)`, `(categoryId, status)`, `(brandId, status)`, `(status, createdAt)` | Lọc khám phá, quản lý tin cá nhân theo trạng thái/thời gian, đếm `activeListingCount`, phân trang mới nhất |
+| `purchase_requests` | `(listingId, status)`, `(buyerId)`, `(buyerId, listingId, status)` | Lấy đơn chờ theo tin, kiểm tra đơn trùng của người mua, từ chối cạnh tranh khi chốt đơn |
 | `exchange_offers` | `(targetListingId, status)`, `(offeredListingId, status)`, `(proposerId)`, `(receiverId)` | Danh sách đề nghị gửi/nhận, khóa và từ chối chéo cả 2 máy |
-| `transactions` | `UNIQUE(purchaseRequestId)`, `UNIQUE(exchangeOfferId)`, `(status)`, `(status, createdAt)`, `(buyerId)`, `(sellerId)`, `(disputedById)`, `(listingId)` | Đảm bảo 1 đơn -> tối đa 1 giao dịch, đối soát giao dịch treo và lọc tranh chấp `DISPUTED` |
-| `reports` | `(status)`, `(listingId)`, `(reporterId)` | Kiểm tra ngưỡng 3 báo cáo Lớp 2, lọc hàng chờ Admin |
+| `transactions` | `UNIQUE(purchaseRequestId)`, `UNIQUE(exchangeOfferId)`, `(status)`, `(status, createdAt)`, `(buyerId)`, `(sellerId)`, `(disputedById)`, `(listingId)`, `(secondaryListingId)` | Đảm bảo 1 đơn -> tối đa 1 giao dịch, đối soát giao dịch treo, tra cứu tin thứ hai trong trao đổi và lọc tranh chấp `DISPUTED` |
+| `reports` | `(status)`, `(listingId)`, `(listingId, status)`, `(reporterId)`, `(reporterId, listingId, status)` | Kiểm tra ngưỡng 3 báo cáo Lớp 2, chặn báo cáo trùng, lọc hàng chờ Admin |
 | `cart_items` | `UNIQUE(userId, listingId)`, `(userId, createdAt)`, `(listingId)` | Chống lưu trùng, tải danh sách Tin đã lưu |
 | `shops` | `UNIQUE(ownerId)`, `UNIQUE(slug)` | Legacy storefront lookup |
 | `notifications` | `(userId, isRead, createdAt)` | Đếm badge chưa đọc và tải thông báo mới nhất |

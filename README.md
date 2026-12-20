@@ -145,7 +145,7 @@ Mở **http://localhost:3000**
 ### Chạy bản Production (Local)
 
 ```bash
-npm run check   # TypeScript + toàn bộ bộ test Vitest
+npm run check   # TypeScript + ESLint + toàn bộ bộ test Vitest
 npm run build   # Build production Next.js 16
 npm run start   # Khởi chạy server production tại http://localhost:3000
 ```
@@ -180,7 +180,7 @@ Hệ thống áp dụng mô hình **2 nhóm vai trò** (`ADMIN` và `USER`, đã
 | `trang@nhom5.vn` | `123456` | `USER` | Phạm Thu Trang (Bình Dương) |
 | `khanh@nhom5.vn` | `123456` | `USER` | Trịnh Bảo Khánh (Đà Nẵng) |
 
-> Dữ liệu seed mặc định gồm: **11 người dùng** (`1 ADMIN`, `10 USER`), **5 danh mục**, **16 thương hiệu**, **111 tin đăng** (`102 ACTIVE`, `5 PENDING`, `3 SOLD`, `1 EXCHANGED`, trong đó **95 sản phẩm có 4-5 hình ảnh minh họa**), **1 yêu cầu mua**, **1 hội thoại trò chuyện mẫu**, **2 đánh giá sao mẫu**, **1 báo cáo mẫu**, **2 thông báo** và **1 nhật ký kiểm duyệt mẫu**. Mật khẩu băm `bcryptjs` (cost 10).
+> Dữ liệu seed mặc định gồm: **11 người dùng** (`1 ADMIN`, `10 USER`), **5 danh mục**, **16 thương hiệu**, **115 tin đăng** (gồm đầy đủ mẫu `ACTIVE`, `PENDING`, `IN_TRANSACTION`, `HIDDEN`, `REJECTED`, `SOLD`, `EXCHANGED`, trong đó **95 sản phẩm có trên 3 hình ảnh minh họa**), **1 yêu cầu mua**, **1 đề nghị trao đổi (`PENDING`)**, **2 tin đã lưu (`CartItem`)**, **3 giao dịch mẫu (`COMPLETED`, `IN_PROGRESS`, `DISPUTED`)**, **1 hội thoại trò chuyện mẫu**, **2 đánh giá sao mẫu**, **1 báo cáo mẫu**, **2 thông báo** và **1 nhật ký kiểm duyệt mẫu**. Mật khẩu băm `bcryptjs` (cost 10).
 
 ---
 
@@ -255,8 +255,9 @@ Hệ thống áp dụng mô hình **2 nhóm vai trò** (`ADMIN` và `USER`, đã
 | `npm run build` | Build production Next.js 16 |
 | `npm run start` | Chạy bản production đã build (`http://localhost:3000`) |
 | `npm run typecheck` | Kiểm tra TypeScript (`tsc --noEmit`) |
+| `npm run lint` | Kiểm tra ESLint (`eslint .`) |
 | `npm test` | Chạy bộ test Vitest |
-| `npm run check` | **typecheck + test** (bắt buộc xanh trước khi commit/PR) |
+| `npm run check` | **typecheck + lint + test** (bắt buộc xanh trước khi commit/PR) |
 | `npm run db:push` | Đồng bộ `prisma/schema.prisma` → `prisma/dev.db` |
 | `npm run db:seed` | Nạp dữ liệu mẫu idempotent |
 | `npm run db:reset` | Xóa DB + tạo lại + seed |

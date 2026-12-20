@@ -57,7 +57,8 @@ Hệ thống đã **bỏ hoàn toàn bước bắt buộc "Nâng cấp lên Shop
 | Database | **SQLite** (`prisma/dev.db`) | 15 bảng, không cần cài DB server |
 | Auth | JWT trong **httpOnly cookie** | **Cấm** lưu token vào localStorage |
 | Hash | **bcryptjs** | Cost 10 |
-| Test | **Vitest** (`/tests`) | Chạy `npm test` trên `prisma/test.db` cô lập (16 file / 547+ tests) |
+| Lint | **ESLint 9** (`eslint.config.mjs`) | Kiểm tra chuẩn code, cấm `any`, `@ts-ignore`, `dangerouslySetInnerHTML`, `new PrismaClient()` ngoài singleton |
+| Test | **Vitest** (`/tests`) | Chạy `npm test` trên `prisma/test.db` cô lập (18 file / 675 tests) |
 
 **Cấm thêm dependency mới** khi chưa được TV1 (PM) duyệt. Không thêm Redux, axios, react-query, UI kit khác, state library…
 
@@ -72,7 +73,8 @@ npx prisma db seed     # nạp dữ liệu mẫu
 npx prisma generate    # sinh lại Prisma Client (sau khi schema đổi)
 npm run dev            # chạy dev server: http://localhost:3000
 npm run build          # build production (phải pass trước khi merge)
-npm run check          # typecheck + test (BẮT BUỘC chạy trước khi commit)
+npm run lint           # kiểm tra ESLint (eslint.config.mjs)
+npm run check          # typecheck + lint + test (BẮT BUỘC chạy trước khi commit)
 npm run db:reset       # xóa DB + tạo lại + seed
 ```
 
@@ -373,7 +375,7 @@ git push origin feat/tv3-listing-create
 ## 10. DEFINITION OF DONE
 
 - [ ] Đúng phạm vi task, không sửa file ngoài vùng
-- [ ] `npm run check` xanh (typecheck + test)
+- [ ] `npm run check` xanh (typecheck + lint + test)
 - [ ] `npm run build` pass (với task có UI/route mới)
 - [ ] Có test cho happy path + ít nhất 1 case lỗi
 - [ ] Không có `any`, không `console.log`, không dùng emoji thô thay SVG icon trên UI
