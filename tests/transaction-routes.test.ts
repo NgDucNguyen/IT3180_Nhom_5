@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PATCH as adminCompleteTransactionRoute } from "@/app/api/admin/transactions/[id]/complete/route";
 import { POST as acceptPurchaseRoute } from "@/app/api/purchase-requests/[id]/accept/route";
 import { POST as rejectPurchaseRoute } from "@/app/api/purchase-requests/[id]/reject/route";
 import { GET as getTransactionsRoute } from "@/app/api/transactions/route";
@@ -15,6 +16,8 @@ import {
 } from "@/features/transaction/service";
 import { AUTH_COOKIE_NAME, createSessionToken } from "@/lib/auth";
 import {
+  AUDIT_ACTION,
+  AUDIT_TARGET_TYPE,
   CONDITION,
   EXCHANGE_OFFER_STATUS,
   LISTING_STATUS,
@@ -37,6 +40,7 @@ let buyerId = "";
 let otherUserId = "";
 let lockedBuyerId = "";
 let lockedSellerId = "";
+let adminId = "";
 let categoryId = "";
 let brandId = "";
 
@@ -213,11 +217,20 @@ beforeAll(async () => {
       },
       select: { id: true },
     }),
+    prisma.user.create({
+      data: {
+        email: `${runTag}-admin@test.local`,
+        passwordHash: "not-used-in-token-test",
+        fullName: "Quản trị viên TV6",
+        role: ROLES.ADMIN,
+        status: USER_STATUS.ACTIVE,
+      },
+      select: { id: true },
+    }),
   ]);
 
-  [sellerId, buyerId, otherUserId, lockedBuyerId, lockedSellerId] = users.map(
-    (u) => u.id,
-  );
+  [sellerId, buyerId, otherUserId, lockedBuyerId, lockedSellerId, adminId] =
+    users.map((u) => u.id);
   createdUserIds.push(...users.map((u) => u.id));
 });
 
@@ -891,5 +904,176 @@ describe("Route handler SQLite thật: dispute và remind (TV6-09)", () => {
       buildRequest("/api/transactions?page=1e20&limit=500", "GET", { userId: buyerId }),
     );
     expect(resHuge.status).toBe(400);
+  });
+});
+
+describe("Route handler SQLite thật: Admin phân xử hoàn tất tranh chấp EXCHANGE (TC-20.2.6-2)", () => {
+  it("chặn 401 chưa đăng nhập, 403 thành viên thường/sai Origin, 400 thiếu lý do và 409 khi không DISPUTED", async () => {
+    const res401 = await adminCompleteTransactionRoute(
+      buildRequest("/api/admin/transactions/fake/complete", "PATCH", {
+        body: { reason: "Phân xử hợp lệ" },
+      }),
+      { params: Promise.resolve({ id: "fake" }) },
+    );
+    expect(res401.status).toBe(401);
+
+    const resCsrf = await adminCompleteTransactionRoute(
+      buildRequest("/api/admin/transactions/fake/complete", "PATCH", {
+        userId: adminId,
+        origin: "https://evil.example",
+        body: { reason: "Phân xử hợp lệ" },
+      }),
+      { params: Promise.resolve({ id: "fake" }) },
+    );
+    expect(resCsrf.status).toBe(403);
+
+    const resNonAdmin = await adminCompleteTransactionRoute(
+      buildRequest("/api/admin/transactions/fake/complete", "PATCH", {
+        userId: buyerId,
+        body: { reason: "Phân xử hợp lệ" },
+      }),
+      { params: Promise.resolve({ id: "fake" }) },
+    );
+    expect(resNonAdmin.status).toBe(403);
+
+    const listingId = await createListingFixture(sellerId, LISTING_STATUS.IN_TRANSACTION);
+    const txId = await createTransactionFixture({
+      listingId,
+      txBuyerId: buyerId,
+      txSellerId: sellerId,
+      status: TRANSACTION_STATUS.IN_PROGRESS,
+    });
+
+    const resEmptyReason = await adminCompleteTransactionRoute(
+      buildRequest(`/api/admin/transactions/${txId}/complete`, "PATCH", {
+        userId: adminId,
+        body: { reason: "   " },
+      }),
+      { params: Promise.resolve({ id: txId }) },
+    );
+    expect(resEmptyReason.status).toBe(400);
+
+    const resWrongStatus = await adminCompleteTransactionRoute(
+      buildRequest(`/api/admin/transactions/${txId}/complete`, "PATCH", {
+        userId: adminId,
+        body: { reason: "Chốt khi chưa có tranh chấp" },
+      }),
+      { params: Promise.resolve({ id: txId }) },
+    );
+    expect(resWrongStatus.status).toBe(409);
+  });
+
+  it("Admin hoàn tất tranh chấp EXCHANGE -> cả hai listing EXCHANGED, ghi audit và gửi thông báo hai bên", async () => {
+    const mainListingId = await createListingFixture(
+      sellerId,
+      LISTING_STATUS.IN_TRANSACTION,
+    );
+    const secondaryListingId = await createListingFixture(
+      buyerId,
+      LISTING_STATUS.IN_TRANSACTION,
+    );
+    const tx = await prisma.transaction.create({
+      data: {
+        type: TRANSACTION_TYPE.EXCHANGE,
+        listingId: mainListingId,
+        secondaryListingId,
+        buyerId,
+        sellerId,
+        status: TRANSACTION_STATUS.DISPUTED,
+        buyerConfirmed: true,
+        sellerConfirmed: false,
+        firstConfirmedAt: new Date(Date.now() - 3600_000),
+        disputedAt: new Date(),
+        disputedById: buyerId,
+        disputeReason: "Cần Admin xác nhận hai bên đã đổi máy xong.",
+      },
+      select: { id: true },
+    });
+    createdTransactionIds.push(tx.id);
+
+    const beforeBuyerNotifs = await prisma.notification.count({
+      where: { userId: buyerId, type: NOTIFICATION_TYPE.TRANSACTION_COMPLETED },
+    });
+    const beforeSellerNotifs = await prisma.notification.count({
+      where: { userId: sellerId, type: NOTIFICATION_TYPE.TRANSACTION_COMPLETED },
+    });
+
+    const resolutionReason =
+      "Admin xác minh hai bên đã bàn giao đủ hai thiết bị trao đổi.";
+    const res = await adminCompleteTransactionRoute(
+      buildRequest(`/api/admin/transactions/${tx.id}/complete`, "PATCH", {
+        userId: adminId,
+        body: { reason: resolutionReason },
+      }),
+      { params: Promise.resolve({ id: tx.id }) },
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+
+    const updatedTx = await prisma.transaction.findUnique({
+      where: { id: tx.id },
+      select: {
+        status: true,
+        buyerConfirmed: true,
+        sellerConfirmed: true,
+        completedAt: true,
+        resolutionType: true,
+        resolutionReason: true,
+      },
+    });
+    expect(updatedTx).toMatchObject({
+      status: TRANSACTION_STATUS.COMPLETED,
+      buyerConfirmed: true,
+      sellerConfirmed: true,
+      resolutionType: TRANSACTION_RESOLUTION_TYPE.ADMIN_COMPLETED,
+      resolutionReason,
+    });
+    expect(updatedTx?.completedAt).toBeTruthy();
+
+    const [mainListing, secondaryListing] = await Promise.all([
+      prisma.listing.findUnique({
+        where: { id: mainListingId },
+        select: { status: true },
+      }),
+      prisma.listing.findUnique({
+        where: { id: secondaryListingId },
+        select: { status: true },
+      }),
+    ]);
+    expect(mainListing?.status).toBe(LISTING_STATUS.EXCHANGED);
+    expect(secondaryListing?.status).toBe(LISTING_STATUS.EXCHANGED);
+
+    const audit = await prisma.adminAuditLog.findFirst({
+      where: {
+        adminId,
+        action: AUDIT_ACTION.COMPLETE_TRANSACTION,
+        targetType: AUDIT_TARGET_TYPE.TRANSACTION,
+        targetId: tx.id,
+      },
+      select: { reason: true, metadataJson: true },
+    });
+    expect(audit?.reason).toBe(resolutionReason);
+    expect(audit?.metadataJson).toBeTruthy();
+    const metadata = JSON.parse(audit!.metadataJson!) as {
+      listingId: string;
+      secondaryListingId: string;
+      type: string;
+    };
+    expect(metadata).toMatchObject({
+      listingId: mainListingId,
+      secondaryListingId,
+      type: TRANSACTION_TYPE.EXCHANGE,
+    });
+
+    const [afterBuyerNotifs, afterSellerNotifs] = await Promise.all([
+      prisma.notification.count({
+        where: { userId: buyerId, type: NOTIFICATION_TYPE.TRANSACTION_COMPLETED },
+      }),
+      prisma.notification.count({
+        where: { userId: sellerId, type: NOTIFICATION_TYPE.TRANSACTION_COMPLETED },
+      }),
+    ]);
+    expect(afterBuyerNotifs).toBe(beforeBuyerNotifs + 1);
+    expect(afterSellerNotifs).toBe(beforeSellerNotifs + 1);
   });
 });
