@@ -1,0 +1,140 @@
+{
+  "date": "2026-12-21",
+  "sourceCommit": "e1de006ae34c78aa4e766be7dc6f83f780a2db2e",
+  "base": "http://localhost:3021",
+  "isolatedDatabase": "tv5-ui-notification-20261221.db",
+  "viewport": "1440x1050",
+  "results": [
+    {
+      "id": "V2-NOTIFY-01",
+      "theme": "light",
+      "status": "Pass",
+      "assertions": [
+        "Bell -> /notifications; 24 total, 10/page mặc định; đúng theme"
+      ],
+      "screenshot": "V2-NOTIFY-01-light.png"
+    },
+    {
+      "id": "V2-NOTIFY-02",
+      "theme": "light",
+      "status": "Pass",
+      "assertions": [
+        "transaction+unread: 8; trang 1 có5, trang2 có3, không lặp, giữ lọc"
+      ],
+      "screenshot": "V2-NOTIFY-02-light.png"
+    },
+    {
+      "id": "V2-NOTIFY-03",
+      "theme": "light",
+      "status": "Pass",
+      "assertions": [
+        "chat/moderation mỗi nhóm6; đọc một PATCH200, điều hướng, DB unread16->15 và lọc loại đúng"
+      ],
+      "screenshot": "V2-NOTIFY-03-light.png"
+    },
+    {
+      "id": "V2-NOTIFY-04",
+      "theme": "light",
+      "status": "Pass",
+      "assertions": [
+        "Loading thật khi PATCH chờ: nút bị khóa, aria-busy=true",
+        "Đọc tất cả PATCH200, DB0, empty unread và nút vô hiệu khi0"
+      ],
+      "loadingScreenshot": "V2-NOTIFY-loading-light.png",
+      "screenshot": "V2-NOTIFY-04-light.png"
+    },
+    {
+      "id": "V2-NOTIFY-05",
+      "theme": "light",
+      "status": "Pass",
+      "assertions": [
+        "Abort PATCH: lỗi rõ, nút mở lại, DB unread giữ16"
+      ],
+      "screenshot": "V2-NOTIFY-05-light.png"
+    },
+    {
+      "id": "V2-NOTIFY-06",
+      "theme": "light",
+      "status": "Pass",
+      "assertions": [
+        "Kết nối lại: thử lại thành công, chưa đọc=0"
+      ],
+      "screenshot": "V2-NOTIFY-06-light.png"
+    },
+    {
+      "id": "V2-NOTIFY-07",
+      "theme": "light",
+      "status": "Pass",
+      "assertions": [
+        "Tài khoản mua khác POST201 thật; tab /transactions đứng yên tự đổi badge0->1 trong22s"
+      ],
+      "screenshot": "V2-NOTIFY-07-light.png"
+    },
+    {
+      "id": "V2-NOTIFY-01",
+      "theme": "dark",
+      "status": "Pass",
+      "assertions": [
+        "Bell -> /notifications; 24 total, 10/page mặc định; đúng theme"
+      ],
+      "screenshot": "V2-NOTIFY-01-dark.png"
+    },
+    {
+      "id": "V2-NOTIFY-02",
+      "theme": "dark",
+      "status": "Pass",
+      "assertions": [
+        "transaction+unread: 8; trang 1 có5, trang2 có3, không lặp, giữ lọc"
+      ],
+      "screenshot": "V2-NOTIFY-02-dark.png"
+    },
+    {
+      "id": "V2-NOTIFY-03",
+      "theme": "dark",
+      "status": "Pass",
+      "assertions": [
+        "chat/moderation mỗi nhóm6; đọc một PATCH200, điều hướng, DB unread16->15 và lọc loại đúng"
+      ],
+      "screenshot": "V2-NOTIFY-03-dark.png"
+    },
+    {
+      "id": "V2-NOTIFY-04",
+      "theme": "dark",
+      "status": "Pass",
+      "assertions": [
+        "Loading thật khi PATCH chờ: nút bị khóa, aria-busy=true",
+        "Đọc tất cả PATCH200, DB0, empty unread và nút vô hiệu khi0"
+      ],
+      "loadingScreenshot": "V2-NOTIFY-loading-dark.png",
+      "screenshot": "V2-NOTIFY-04-dark.png"
+    },
+    {
+      "id": "V2-NOTIFY-05",
+      "theme": "dark",
+      "status": "Pass",
+      "assertions": [
+        "Abort PATCH: lỗi rõ, nút mở lại, DB unread giữ16"
+      ],
+      "screenshot": "V2-NOTIFY-05-dark.png"
+    },
+    {
+      "id": "V2-NOTIFY-06",
+      "theme": "dark",
+      "status": "Pass",
+      "assertions": [
+        "Kết nối lại: thử lại thành công, chưa đọc=0"
+      ],
+      "screenshot": "V2-NOTIFY-06-dark.png"
+    },
+    {
+      "id": "V2-NOTIFY-07",
+      "theme": "dark",
+      "status": "Pass",
+      "assertions": [
+        "Tài khoản mua khác POST201 thật; tab /transactions đứng yên tự đổi badge0->1 trong22s"
+      ],
+      "screenshot": "V2-NOTIFY-07-dark.png"
+    }
+  ],
+  "runtimeErrors": []
+}
