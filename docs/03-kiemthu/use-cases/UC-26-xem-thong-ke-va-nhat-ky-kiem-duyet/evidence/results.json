@@ -1,0 +1,39 @@
+{
+  "executedAt": "2026-12-21T15:07:55.284Z",
+  "isolatedDb": true,
+  "uc": "UC-26",
+  "cases": {
+    "TC-26.1.2-1": {
+      "status": "Pass",
+      "writeRequestsOnCancel": 0,
+      "images": [
+        {
+          "path": "docs/03-kiemthu/use-cases/UC-26-xem-thong-ke-va-nhat-ky-kiem-duyet/evidence/tc-26-1-2.png",
+          "sha256": "e15b0ddb08be",
+          "bytes": 74626
+        },
+        {
+          "path": "docs/03-kiemthu/use-cases/UC-26-xem-thong-ke-va-nhat-ky-kiem-duyet/evidence/tc-26-1-2-dark.png",
+          "sha256": "bb42727de45d",
+          "bytes": 75171
+        }
+      ]
+    },
+    "TC-26.1.4-1": {
+      "status": "Pass",
+      "offlineErrorShown": true,
+      "images": [
+        {
+          "path": "docs/03-kiemthu/use-cases/UC-26-xem-thong-ke-va-nhat-ky-kiem-duyet/evidence/tc-26-1-4.png",
+          "sha256": "230ae4cf7216",
+          "bytes": 72926
+        },
+        {
+          "path": "docs/03-kiemthu/use-cases/UC-26-xem-thong-ke-va-nhat-ky-kiem-duyet/evidence/tc-26-1-4-dark.png",
+          "sha256": "d885b1e90e9a",
+          "bytes": 73793
+        }
+      ]
+    }
+  }
+}

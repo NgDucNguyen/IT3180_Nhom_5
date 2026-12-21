@@ -1,0 +1,39 @@
+{
+  "executedAt": "2026-12-21T15:07:55.284Z",
+  "isolatedDb": true,
+  "uc": "UC-25",
+  "cases": {
+    "TC-25.1.2-1": {
+      "status": "Pass",
+      "writeRequestsOnCancel": 0,
+      "images": [
+        {
+          "path": "docs/03-kiemthu/use-cases/UC-25-quan-ly-tai-khoan-va-giao-dich-treo/evidence/tc-25-1-2.png",
+          "sha256": "17709d40d7df",
+          "bytes": 124873
+        },
+        {
+          "path": "docs/03-kiemthu/use-cases/UC-25-quan-ly-tai-khoan-va-giao-dich-treo/evidence/tc-25-1-2-dark.png",
+          "sha256": "9f7c2506fa02",
+          "bytes": 124256
+        }
+      ]
+    },
+    "TC-25.1.4-1": {
+      "status": "Pass",
+      "offlineTested": true,
+      "images": [
+        {
+          "path": "docs/03-kiemthu/use-cases/UC-25-quan-ly-tai-khoan-va-giao-dich-treo/evidence/tc-25-1-4.png",
+          "sha256": "2d79a7880600",
+          "bytes": 62751
+        },
+        {
+          "path": "docs/03-kiemthu/use-cases/UC-25-quan-ly-tai-khoan-va-giao-dich-treo/evidence/tc-25-1-4-dark.png",
+          "sha256": "787fc39b9ba8",
+          "bytes": 63685
+        }
+      ]
+    }
+  }
+}

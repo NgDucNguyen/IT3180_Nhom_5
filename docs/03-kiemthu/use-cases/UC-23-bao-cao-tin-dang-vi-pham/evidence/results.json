@@ -1,0 +1,40 @@
+{
+  "executedAt": "2026-12-21T15:07:55.284Z",
+  "isolatedDb": true,
+  "uc": "UC-23",
+  "cases": {
+    "TC-23.1.2-1": {
+      "status": "Pass",
+      "writeRequestsOnCancel": 0,
+      "images": [
+        {
+          "path": "docs/03-kiemthu/use-cases/UC-23-bao-cao-tin-dang-vi-pham/evidence/tc-23-1-2.png",
+          "sha256": "594b9c63514c",
+          "bytes": 234204
+        },
+        {
+          "path": "docs/03-kiemthu/use-cases/UC-23-bao-cao-tin-dang-vi-pham/evidence/tc-23-1-2-dark.png",
+          "sha256": "20c9ffa079ca",
+          "bytes": 234926
+        }
+      ]
+    },
+    "TC-23.1.4-1": {
+      "status": "Pass",
+      "preservedInput": true,
+      "buttonUnlocked": true,
+      "images": [
+        {
+          "path": "docs/03-kiemthu/use-cases/UC-23-bao-cao-tin-dang-vi-pham/evidence/tc-23-1-4.png",
+          "sha256": "ba153fb47e25",
+          "bytes": 231995
+        },
+        {
+          "path": "docs/03-kiemthu/use-cases/UC-23-bao-cao-tin-dang-vi-pham/evidence/tc-23-1-4-dark.png",
+          "sha256": "140cc1fa8c08",
+          "bytes": 232985
+        }
+      ]
+    }
+  }
+}

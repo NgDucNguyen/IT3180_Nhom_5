@@ -1,0 +1,39 @@
+{
+  "executedAt": "2026-12-21T15:07:55.284Z",
+  "isolatedDb": true,
+  "uc": "UC-24",
+  "cases": {
+    "TC-24.1.2-1": {
+      "status": "Pass",
+      "writeRequestsOnCancel": 0,
+      "images": [
+        {
+          "path": "docs/03-kiemthu/use-cases/UC-24-kiem-duyet-tin-va-xu-ly-bao-cao/evidence/tc-24-1-2.png",
+          "sha256": "dcf24eea0246",
+          "bytes": 133782
+        },
+        {
+          "path": "docs/03-kiemthu/use-cases/UC-24-kiem-duyet-tin-va-xu-ly-bao-cao/evidence/tc-24-1-2-dark.png",
+          "sha256": "60f11d5e143f",
+          "bytes": 132996
+        }
+      ]
+    },
+    "TC-24.1.4-1": {
+      "status": "Pass",
+      "offlineTested": true,
+      "images": [
+        {
+          "path": "docs/03-kiemthu/use-cases/UC-24-kiem-duyet-tin-va-xu-ly-bao-cao/evidence/tc-24-1-4.png",
+          "sha256": "2ae4a6478462",
+          "bytes": 63545
+        },
+        {
+          "path": "docs/03-kiemthu/use-cases/UC-24-kiem-duyet-tin-va-xu-ly-bao-cao/evidence/tc-24-1-4-dark.png",
+          "sha256": "f0e4eab7f27d",
+          "bytes": 64337
+        }
+      ]
+    }
+  }
+}
