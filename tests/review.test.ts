@@ -314,4 +314,13 @@ describe("Review API (/api/reviews)", () => {
     expect(pagedBody.data.totalPages).toBe(2);
     expect(pagedBody.data.items).toHaveLength(1);
   });
+
+  it("TC-14.1.3-1 [AC-14.1.3]: GET /api/reviews thiếu userId trả về 400 VALIDATION_ERROR", async () => {
+    const missingUserRes = await getReviewsRoute(makeRequest("/api/reviews"));
+    expect(missingUserRes.status).toBe(400);
+    const body = (await missingUserRes.json()) as {
+      error: { code: string; message: string };
+    };
+    expect(body.error.code).toBe("VALIDATION_ERROR");
+  });
 });

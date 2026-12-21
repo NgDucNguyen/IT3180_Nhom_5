@@ -1,0 +1,351 @@
+{
+  "executedAt": "2026-12-21T11:04:17.166Z",
+  "sourceCommit": "e1de006ae34c78aa4e766be7dc6f83f780a2db2e",
+  "isolatedDatabaseUsed": true,
+  "totalRuns": 24,
+  "passedRuns": 24,
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "testCasesCovered": [
+    "TC-10.1.2-1",
+    "TC-10.1.4-1",
+    "TC-10.2.2-1",
+    "TC-11.1.2-1",
+    "TC-11.1.4-1",
+    "TC-12.1.2-1",
+    "TC-12.1.4-1",
+    "TC-13.1.4-1",
+    "TC-14.1.2-1",
+    "TC-14.1.3-1",
+    "TC-14.2.2-1",
+    "TC-14.2.4-1"
+  ],
+  "results": [
+    {
+      "tc": "TC-10.1.2-1",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "listUrl": "?category=dien-thoai&allowExchange=true&view=list",
+        "hasEmptySvg": true,
+        "restoredCount": 15
+      },
+      "screenshots": [
+        "tc-10-1-2-list-light.png",
+        "tc-10-1-2-empty-light.png",
+        "tc-10-1-2-cleared-light.png"
+      ]
+    },
+    {
+      "tc": "TC-10.1.4-1",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "boundaryRendered": true,
+        "recoveredListings": true
+      },
+      "screenshots": [
+        "tc-10-1-4-error-light.png",
+        "tc-10-1-4-recovered-light.png"
+      ]
+    },
+    {
+      "tc": "TC-10.2.2-1",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "adminVisible": true,
+        "ownerVisible": true,
+        "statusBadge": "Chờ duyệt"
+      },
+      "screenshots": [
+        "tc-10-2-2-admin-light.png",
+        "tc-10-2-2-owner-light.png"
+      ]
+    },
+    {
+      "tc": "TC-11.1.2-1",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "compareUrl": "?ids=lst-iphone15pm%2Clst-xiaomi14",
+        "rowsBefore": 9,
+        "rowsAfter": 8,
+        "checkedState": true
+      },
+      "screenshots": [
+        "tc-11-1-2-diff-light.png"
+      ]
+    },
+    {
+      "tc": "TC-11.1.4-1",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "storedAfterReload": [
+          "lst-iphone15pm",
+          "lst-xiaomi14"
+        ]
+      },
+      "screenshots": [
+        "tc-11-1-4-offline-light.png",
+        "tc-11-1-4-recovered-light.png"
+      ]
+    },
+    {
+      "tc": "TC-12.1.2-1",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "remainingCartCount": 1
+      },
+      "screenshots": [
+        "tc-12-1-2-before-light.png",
+        "tc-12-1-2-after-light.png"
+      ]
+    },
+    {
+      "tc": "TC-12.1.4-1",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "disabled": false,
+        "ariaPressed": "false",
+        "alertText": "Không thể kết nối máy chủ. Vui lòng thử lại."
+      },
+      "screenshots": [
+        "tc-12-1-4-offline-light.png"
+      ]
+    },
+    {
+      "tc": "TC-13.1.4-1",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "draftPreserved": "Tin nhắn kiểm thử offline light",
+        "alertText": "Không thể kết nối máy chủ.",
+        "sendUnlocked": true
+      },
+      "screenshots": [
+        "tc-13-1-4-offline-light.png"
+      ]
+    },
+    {
+      "tc": "TC-14.1.2-1",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "hasName": true,
+        "hasEmptyReviews": true,
+        "svgCount": 8
+      },
+      "screenshots": [
+        "tc-14-1-2-empty-profile-light.png"
+      ]
+    },
+    {
+      "tc": "TC-14.1.3-1",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "apiStatus": 400,
+        "apiErrorCode": "VALIDATION_ERROR",
+        "pageStatus": 404
+      },
+      "screenshots": [
+        "tc-14-1-3-notfound-light.png"
+      ]
+    },
+    {
+      "tc": "TC-14.2.2-1",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "postCountAfterEsc": 0,
+        "reviewButtonStillVisible": true
+      },
+      "screenshots": [
+        "tc-14-2-2-modal-open-light.png",
+        "tc-14-2-2-modal-closed-light.png"
+      ]
+    },
+    {
+      "tc": "TC-14.2.4-1",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "ratingLabel": true,
+        "commentPreserved": "Kiểm thử đánh giá offline light - giữ nguyên nội dung",
+        "alertText": "Không thể kết nối máy chủ. Vui lòng thử lại.",
+        "submitUnlocked": true
+      },
+      "screenshots": [
+        "tc-14-2-4-offline-light.png"
+      ]
+    },
+    {
+      "tc": "TC-10.1.2-1",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "listUrl": "?category=dien-thoai&allowExchange=true&view=list",
+        "hasEmptySvg": true,
+        "restoredCount": 15
+      },
+      "screenshots": [
+        "tc-10-1-2-list-dark.png",
+        "tc-10-1-2-empty-dark.png",
+        "tc-10-1-2-cleared-dark.png"
+      ]
+    },
+    {
+      "tc": "TC-10.1.4-1",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "boundaryRendered": true,
+        "recoveredListings": true
+      },
+      "screenshots": [
+        "tc-10-1-4-error-dark.png",
+        "tc-10-1-4-recovered-dark.png"
+      ]
+    },
+    {
+      "tc": "TC-10.2.2-1",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "adminVisible": true,
+        "ownerVisible": true,
+        "statusBadge": "Chờ duyệt"
+      },
+      "screenshots": [
+        "tc-10-2-2-admin-dark.png",
+        "tc-10-2-2-owner-dark.png"
+      ]
+    },
+    {
+      "tc": "TC-11.1.2-1",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "compareUrl": "?ids=lst-iphone15pm%2Clst-xiaomi14",
+        "rowsBefore": 9,
+        "rowsAfter": 8,
+        "checkedState": true
+      },
+      "screenshots": [
+        "tc-11-1-2-diff-dark.png"
+      ]
+    },
+    {
+      "tc": "TC-11.1.4-1",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "storedAfterReload": [
+          "lst-iphone15pm",
+          "lst-xiaomi14"
+        ]
+      },
+      "screenshots": [
+        "tc-11-1-4-offline-dark.png",
+        "tc-11-1-4-recovered-dark.png"
+      ]
+    },
+    {
+      "tc": "TC-12.1.2-1",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "remainingCartCount": 1
+      },
+      "screenshots": [
+        "tc-12-1-2-before-dark.png",
+        "tc-12-1-2-after-dark.png"
+      ]
+    },
+    {
+      "tc": "TC-12.1.4-1",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "disabled": false,
+        "ariaPressed": "false",
+        "alertText": "Không thể kết nối máy chủ. Vui lòng thử lại."
+      },
+      "screenshots": [
+        "tc-12-1-4-offline-dark.png"
+      ]
+    },
+    {
+      "tc": "TC-13.1.4-1",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "draftPreserved": "Tin nhắn kiểm thử offline dark",
+        "alertText": "Không thể kết nối máy chủ.",
+        "sendUnlocked": true
+      },
+      "screenshots": [
+        "tc-13-1-4-offline-dark.png"
+      ]
+    },
+    {
+      "tc": "TC-14.1.2-1",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "hasName": true,
+        "hasEmptyReviews": true,
+        "svgCount": 8
+      },
+      "screenshots": [
+        "tc-14-1-2-empty-profile-dark.png"
+      ]
+    },
+    {
+      "tc": "TC-14.1.3-1",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "apiStatus": 400,
+        "apiErrorCode": "VALIDATION_ERROR",
+        "pageStatus": 404
+      },
+      "screenshots": [
+        "tc-14-1-3-notfound-dark.png"
+      ]
+    },
+    {
+      "tc": "TC-14.2.2-1",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "postCountAfterEsc": 0,
+        "reviewButtonStillVisible": true
+      },
+      "screenshots": [
+        "tc-14-2-2-modal-open-dark.png",
+        "tc-14-2-2-modal-closed-dark.png"
+      ]
+    },
+    {
+      "tc": "TC-14.2.4-1",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "ratingLabel": true,
+        "commentPreserved": "Kiểm thử đánh giá offline dark - giữ nguyên nội dung",
+        "alertText": "Không thể kết nối máy chủ. Vui lòng thử lại.",
+        "submitUnlocked": true
+      },
+      "screenshots": [
+        "tc-14-2-4-offline-dark.png"
+      ]
+    }
+  ]
+}

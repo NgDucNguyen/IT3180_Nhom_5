@@ -509,4 +509,30 @@ describe("V2 Security, Boundary & UX Regressions (TV4)", () => {
     });
     expect(resolveSafeNotificationLink("/\\evil.com")).toBe("/");
   });
+
+  it("TC-10.2.2-1 [AC-10.2.2]: chủ tin hoặc ADMIN xem được chi tiết tin PENDING qua getListingDetailById", async () => {
+    const pendingRow = await prisma.listing.findUnique({
+      where: { id: "lst-tab-s9" },
+      select: { id: true, sellerId: true, status: true },
+    });
+    expect(pendingRow?.status).toBe(LISTING_STATUS.PENDING);
+
+    const ownerResult = await getListingDetailById("lst-tab-s9", {
+      viewer: { id: pendingRow!.sellerId, role: ROLES.USER },
+    });
+    expect(ownerResult.listing?.id).toBe("lst-tab-s9");
+    expect(ownerResult.listing?.status).toBe(LISTING_STATUS.PENDING);
+    expect("passwordHash" in (ownerResult.listing?.seller ?? {})).toBe(false);
+
+    const adminResult = await getListingDetailById("lst-tab-s9", {
+      viewer: { id: "admin-viewer-check", role: ROLES.ADMIN },
+    });
+    expect(adminResult.listing?.id).toBe("lst-tab-s9");
+    expect(adminResult.listing?.status).toBe(LISTING_STATUS.PENDING);
+
+    const strangerResult = await getListingDetailById("lst-tab-s9", {
+      viewer: { id: "stranger-viewer-check", role: ROLES.USER },
+    });
+    expect(strangerResult.listing).toBeNull();
+  });
 });

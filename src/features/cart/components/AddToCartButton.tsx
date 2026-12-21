@@ -89,21 +89,34 @@ export function AddToCartButton({
 
   if (variant === "heart") {
     return (
-      <button
-        type="button"
-        onClick={handleToggle}
-        disabled={pending || disabled}
-        aria-pressed={isSaved}
-        aria-label={isSaved ? "Bỏ lưu tin này" : "Lưu tin này"}
-        title={isSaved ? "Đã lưu - bấm để bỏ lưu" : "Lưu tin yêu thích"}
-        className={`inline-flex h-8 w-8 items-center justify-center rounded-full shadow-sm backdrop-blur-xs transition-all duration-200 active:scale-90 disabled:opacity-50 ${
-          isSaved
-            ? "animate-elade-heart-pop bg-white text-[#d0021b] ring-1 ring-rose-200 hover:scale-110"
-            : "bg-white/90 text-[#57493f] hover:scale-110 hover:bg-white hover:text-[#d0021b]"
-        }`}
-      >
-        <HeartSvg filled={isSaved} />
-      </button>
+      <div className="relative inline-flex flex-col items-end">
+        <button
+          type="button"
+          onClick={handleToggle}
+          disabled={pending || disabled}
+          aria-pressed={isSaved}
+          aria-label={isSaved ? "Bỏ lưu tin này" : "Lưu tin này"}
+          title={
+            feedback ||
+            (isSaved ? "Đã lưu - bấm để bỏ lưu" : "Lưu tin yêu thích")
+          }
+          className={`inline-flex h-8 w-8 items-center justify-center rounded-full shadow-sm backdrop-blur-xs transition-all duration-200 active:scale-90 disabled:opacity-50 ${
+            isSaved
+              ? "animate-elade-heart-pop bg-white text-[#d0021b] ring-1 ring-rose-200 hover:scale-110"
+              : "bg-white/90 text-[#57493f] hover:scale-110 hover:bg-white hover:text-[#d0021b]"
+          }`}
+        >
+          <HeartSvg filled={isSaved} />
+        </button>
+        {feedback && (
+          <div
+            role="alert"
+            className="mt-1 max-w-44 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-right text-[10px] font-semibold text-rose-700 shadow-md"
+          >
+            {feedback}
+          </div>
+        )}
+      </div>
     );
   }
 

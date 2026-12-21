@@ -308,4 +308,53 @@ describe("API Giỏ hàng (/api/cart)", () => {
       "FORBIDDEN",
     );
   });
+
+  it("TC-12.1.2-1 [AC-12.1.2]: DELETE /api/cart?onlyUnavailable=true chỉ xóa tin không còn ACTIVE và giữ nguyên tin ACTIVE", async () => {
+    // Thêm 2 tin ACTIVE vào danh sách Tin đã lưu
+    const add1 = await addToCartRoute(
+      makeRequest("", "POST", { listingId: activeListingId }, sessionCookie(buyerId)),
+    );
+    expect(add1.status).toBe(201);
+    const add2 = await addToCartRoute(
+      makeRequest("", "POST", { listingId: secondActiveListingId }, sessionCookie(buyerId)),
+    );
+    expect(add2.status).toBe(201);
+
+    // Chuyển tin thứ 2 sang HIDDEN để giả lập tin không còn mở bán
+    await prisma.listing.update({
+      where: { id: secondActiveListingId },
+      data: { status: LISTING_STATUS.HIDDEN },
+    });
+
+    try {
+      const cleanRes = await clearCartRoute(
+        makeRequest("?onlyUnavailable=true", "DELETE", undefined, sessionCookie(buyerId)),
+      );
+      expect(cleanRes.status).toBe(200);
+      const cleanBody = (await cleanRes.json()) as {
+        data: { deletedCount: number; totalCount: number };
+      };
+      expect(cleanBody.data.deletedCount).toBe(1);
+      expect(cleanBody.data.totalCount).toBe(1);
+
+      const getRes = await getCartRoute(
+        makeRequest("", "GET", undefined, sessionCookie(buyerId)),
+      );
+      expect(getRes.status).toBe(200);
+      const getBody = (await getRes.json()) as { data: CartSummaryDTO };
+      expect(getBody.data.items.map((item) => item.listingId)).toEqual([
+        activeListingId,
+      ]);
+      expect(getBody.data.availableCount).toBe(1);
+    } finally {
+      // Khôi phục trạng thái tin thứ 2 và dọn giỏ hàng
+      await prisma.listing.update({
+        where: { id: secondActiveListingId },
+        data: { status: LISTING_STATUS.ACTIVE },
+      });
+      await clearCartRoute(
+        makeRequest("", "DELETE", undefined, sessionCookie(buyerId)),
+      );
+    }
+  });
 });
