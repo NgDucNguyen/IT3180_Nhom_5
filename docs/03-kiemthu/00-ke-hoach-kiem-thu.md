@@ -22,9 +22,9 @@ Tài liệu định nghĩa chiến lược kiểm thử, bảng Phân vùng tư�
 
 ## 2. Các cấp độ kiểm thử & Kết quả chạy thực tế
 
-| Cấp độ | Công cụ thực thi | Mục tiêu kiểm chứng | Kết quả ghi nhận (21/12/2026) |
+| Cấp độ | Công cụ thực thi | Mục tiêu kiểm chứng | Kết quả ghi nhận (19/12/2026) |
 | --- | --- | --- | --- |
-| Unit & Pure Rule Test | Vitest (`npm.cmd run check`) | State Machine, Auto-Moderation, quy tắc giao dịch & so sánh | Đạt (18/18 tệp, 663/663 test pass (31.47s, 20/12/2026)
+| Unit & Pure Rule Test | Vitest (`npm.cmd run check`) | State Machine, Auto-Moderation, quy tắc giao dịch & so sánh | Đạt (18/18 tệp, 675/675 test pass (21/12/2026)
 | API & Service Integration Test | Vitest + Prisma SQLite local | Mã HTTP, phân quyền, Same-Origin CSRF, DB transaction và AuditLog | Đạt (`report-admin.test.ts`: 17/17; `three-actors.test.ts`: 11/11) |
 | Concurrency & Race Condition Test | Vitest (Promise.all) | Khóa đồng thời, hủy chéo và chống gửi trùng (409 CONFLICT) | Đạt |
 | UI / UX Manual & Responsive Test | Trình duyệt Desktop & Mobile | Light/Dark Mode, biểu mẫu giữ dữ liệu khi lỗi, trạng thái rỗng SVG | Kiểm tra theo checklist UI |
@@ -72,6 +72,6 @@ Tài liệu định nghĩa chiến lược kiểm thử, bảng Phân vùng tư�
 
 ## 5. Tiêu chí Nghiệm thu (Exit Criteria)
 
-1. `npm.cmd run check` (`npm.cmd run typecheck && npm.cmd run lint && npm.cmd run test`) đạt 100% Pass (đã ghi nhận **18/18 tệp, 675/675 test pass, 31.94s, 21/12/2026**).
+1. `npm.cmd run check` (`tsc --noEmit && vitest run`) và `npm.cmd run lint` (`eslint`) đạt 100% Pass (đã ghi nhận **18/18 tệp, 675/675 test pass**).
 2. Không phát sinh 2 giao dịch `IN_PROGRESS` trên cùng 1 tin đăng khi gọi đồng thời.
 3. Toàn bộ 26 cặp `dac-ta.md` và `test-cases.md` truy vết khép kín và mọi biểu đồ Mermaid render sạch không lỗi cú pháp.

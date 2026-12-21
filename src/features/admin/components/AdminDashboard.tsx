@@ -805,7 +805,7 @@ export function AdminDashboard({
       </div>
 
       {/* Tabs chuyển phân hệ */}
-      <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1">
+      <div role="tablist" aria-label="Phân hệ quản trị" className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1">
         <button
           type="button"
           onClick={() => setTab("listings")}
