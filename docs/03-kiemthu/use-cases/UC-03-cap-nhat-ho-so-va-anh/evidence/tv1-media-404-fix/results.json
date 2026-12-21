@@ -1,0 +1,59 @@
+{
+  "browser": "158.0.8127.0",
+  "results": [
+    {
+      "theme": "light",
+      "kind": "cover",
+      "post": 201,
+      "get": 200,
+      "bytes": 248913,
+      "sha256": "14d2f9625c1698d87555aef118be432d6d4c9e1cc4292c45ee7e7c57fc8a016c",
+      "url": "/api/auth/media/cover-031b40b3-0965-4503-a6ec-8c5e992feea1.png",
+      "ui": "visible"
+    },
+    {
+      "theme": "light",
+      "kind": "avatar",
+      "post": 201,
+      "get": 200,
+      "bytes": 38034,
+      "sha256": "201c204a2769dbb11c89a1cea07de6c93e8c9834f8064af23d7752f88a8890e4",
+      "url": "/api/auth/media/avatar-aadee3ae-9e89-4e48-8f5f-18d08b26b1e4.png",
+      "ui": "visible"
+    },
+    {
+      "theme": "light",
+      "reload": "pass",
+      "replace": "pass",
+      "oldUrl": 404,
+      "reset": "pass"
+    },
+    {
+      "theme": "dark",
+      "kind": "cover",
+      "post": 201,
+      "get": 200,
+      "bytes": 248913,
+      "sha256": "14d2f9625c1698d87555aef118be432d6d4c9e1cc4292c45ee7e7c57fc8a016c",
+      "url": "/api/auth/media/cover-4640f93e-0276-46e2-bb42-559f37d3d0e0.png",
+      "ui": "visible"
+    },
+    {
+      "theme": "dark",
+      "kind": "avatar",
+      "post": 201,
+      "get": 200,
+      "bytes": 38034,
+      "sha256": "201c204a2769dbb11c89a1cea07de6c93e8c9834f8064af23d7752f88a8890e4",
+      "url": "/api/auth/media/avatar-3cc6de4d-f973-4b07-9ed9-f1bfa912cc66.png",
+      "ui": "visible"
+    },
+    {
+      "theme": "dark",
+      "reload": "pass",
+      "replace": "pass",
+      "oldUrl": 404,
+      "reset": "pass"
+    }
+  ]
+}

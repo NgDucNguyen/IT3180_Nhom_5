@@ -9,6 +9,7 @@ import { USER_STATUS } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
 import { AuthError, authErrorResponse } from "@/features/auth/errors";
 import { assertSameOrigin } from "@/features/auth/validation";
+import { profileMediaAliases, profileMediaUrl } from "@/features/auth/profile-media";
 
 export const runtime = "nodejs";
 
@@ -97,7 +98,7 @@ export async function POST(request: NextRequest) {
       await handle.close();
     }
 
-    const publicUrl = `/uploads/profiles/${filename}`;
+    const publicUrl = profileMediaUrl(filename);
     const updated = await prisma.user.update({
       where: { id: user.id, status: USER_STATUS.ACTIVE },
       data: kind === "avatar" ? { avatarUrl: publicUrl } : { coverUrl: publicUrl },
@@ -107,11 +108,13 @@ export async function POST(request: NextRequest) {
     // DB đã commit: lỗi dọn ảnh cũ không được xóa ảnh mới đang được sử dụng.
     newFilePath = undefined;
     const oldUrl = kind === "avatar" ? user.avatarUrl : user.coverUrl;
-    if (oldUrl && /^\/uploads\/profiles\/(?:avatar|cover)-[a-f0-9-]{36}\.(?:jpg|png|webp)$/.test(oldUrl)) {
+    const oldMedia = oldUrl ? profileMediaAliases(oldUrl) : null;
+    if (oldMedia) {
+      // Cùng một file có thể được tham chiếu qua URL V2 cũ hoặc URL API mới.
       const referenced = await prisma.user.findFirst({
-        where: { OR: [{ avatarUrl: oldUrl }, { coverUrl: oldUrl }] }, select: { id: true },
+        where: { OR: [{ avatarUrl: { in: oldMedia.urls } }, { coverUrl: { in: oldMedia.urls } }] }, select: { id: true },
       }).catch(() => ({ id: "keep-on-query-error" }));
-      if (!referenced) await unlink(join(/*turbopackIgnore: true*/ directory, oldUrl.split("/").pop()!)).catch(() => {});
+      if (!referenced) await unlink(join(/*turbopackIgnore: true*/ directory, oldMedia.filename)).catch(() => {});
     }
 
     const response = ok({ url: publicUrl, user: updated }, 201);
