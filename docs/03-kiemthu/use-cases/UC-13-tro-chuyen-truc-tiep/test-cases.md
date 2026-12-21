@@ -3,6 +3,7 @@
 - **Nguồn đặc tả:** [UC-13-tro-chuyen-truc-tiep/dac-ta.md](../../../01-phantich/use-cases/UC-13-tro-chuyen-truc-tiep/dac-ta.md)
 - **Endpoint liên quan:** `GET /api/conversations`, `POST /api/conversations`, `GET /api/conversations/[id]/messages`, `POST /api/conversations/[id]/messages`, `PATCH /api/conversations/[id]/read`
 - **Quy tắc thiết kế kiểm chứng:** Duy nhất 1 hội thoại cho mỗi cặp người dùng (`participantKey`); đính kèm sản phẩm trên từng tin nhắn (`Message.listingId`); chặn `ADMIN`, chặn tự chat tin mình, chặn tin chưa `ACTIVE`, chặn chủ tin `LOCKED`, chặn người ngoài; luôn trả 150 tin mới nhất theo thứ tự tăng dần; đồng bộ đã đọc thông báo `NEW_CHAT_MESSAGE`.
+- **Bổ sung kiểm chứng UI 21/12/2026:** `TC-13.1.4-1` đạt Light/Dark trên Chrome/CDP; xem [biên bản tổng hợp TV4](../UC-10-kham-pha-tim-kiem-loc-tin/evidence/ui-v2-20261221/verification.md) và ảnh trong `evidence/ui-v2-20261221/`.
 
 ---
 
@@ -16,5 +17,5 @@
 | **TC-13.1.3-2** | `AC-13.1.3` | Exception | Chủ tin `sellerId` cố mở chat với chính tin `listingId` của mình. | Gọi `POST /api/conversations` với `{ listingId, initialMessage }`. | HTTP `400`, `error.code = "VALIDATION_ERROR"`. | `Vitest` | Pass |
 | **TC-13.1.3-3** | `AC-13.1.3` | Exception | Người ngoài `outsiderId` không phải `buyerId`/`sellerId` của hội thoại. | Gọi `GET` và `POST` tới `/api/conversations/[id]/messages`. | Cả hai trả HTTP `403`, `error.code = "FORBIDDEN"`. | `Vitest` | Pass |
 | **TC-13.1.3-4** | `AC-13.1.3` | Exception | Tài khoản `ADMIN` (`adminId`), tin đang `PENDING` (`pendingListingId`), và tin của người bán bị `LOCKED` (`lockedSellerListingId`). | Gửi 3 request `POST /api/conversations` tương ứng. | `ADMIN` trả `403 FORBIDDEN`; tin `PENDING` trả `409 CONFLICT`; người bán `LOCKED` trả `403 FORBIDDEN`. | `Vitest` | Pass |
-| **TC-13.1.4-1** | `AC-13.1.4` | Timeout | Mất kết nối mạng khi gửi tin trên `FloatingChatWidget`. | Nhập tin nhắn và bấm gửi khi mạng offline. | Không xóa nội dung người dùng vừa gõ, hiện thông báo lỗi gửi để bấm gửi lại. | UI | Chưa chạy |
+| **TC-13.1.4-1** | `AC-13.1.4` | Timeout | Mất kết nối mạng khi gửi tin trên `FloatingChatWidget`. | Nhập tin nhắn và bấm gửi khi mạng offline. | Không xóa nội dung người dùng vừa gõ, hiện thông báo lỗi gửi để bấm gửi lại. | Chrome/CDP Light + Dark, 21/12/2026 ([ảnh Light](evidence/ui-v2-20261221/tc-13-1-4-offline-light.png), [ảnh Dark](evidence/ui-v2-20261221/tc-13-1-4-offline-dark.png)) | Pass |
 | **TC-13.1.5-1** | `AC-13.1.5` | Conflict | Hội thoại giữa `buyerId` và `sellerId` có thêm **155 tin nhắn** liên tiếp (`Tin dài số 1` .. `Tin dài số 155`). | Gọi `GET /api/conversations/[id]/messages`. | HTTP `200`, trả đúng **150 tin nhắn mới nhất** theo thứ tự tăng dần: phần tử đầu là `"Tin dài số 6"` và phần tử cuối là `"Tin dài số 155"`. | `Vitest` | Pass |
