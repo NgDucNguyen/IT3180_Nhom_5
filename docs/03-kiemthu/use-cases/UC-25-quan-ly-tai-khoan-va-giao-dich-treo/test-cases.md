@@ -1,4 +1,4 @@
-﻿# Test Cases - UC-25: Quản lý tài khoản và hủy giao dịch treo
+# Test Cases - UC-25: Quản lý tài khoản và hủy giao dịch treo
 
 - **Nguồn đặc tả:** [UC-25-quan-ly-tai-khoan-va-giao-dich-treo/dac-ta.md](../../../01-phantich/use-cases/UC-25-quan-ly-tai-khoan-va-giao-dich-treo/dac-ta.md)
 - **Endpoint liên quan:** GET /api/admin/users, PATCH /api/admin/users/[id]/status, PATCH /api/admin/transactions/[id]/cancel
@@ -18,15 +18,15 @@
 
 ### Ca kiểm thử bổ sung — Phân xử giao dịch `DISPUTED`
 
-| Mã TC | Kịch bản | Đầu vào | Kết quả mong đợi |
-| --- | --- | --- | --- |
-| TC-UC25-DISP-01 | Hiển thị ưu tiên giao dịch tranh chấp | Có 1 `IN_PROGRESS` và 1 `DISPUTED` | Giao dịch `DISPUTED` nằm đầu danh sách kèm `disputedBy`, `disputedAt`, `disputeReason` |
-| TC-UC25-DISP-02 | Chốt hoàn tất tranh chấp | `PATCH /api/admin/transactions/[id]/complete` kèm `reason` hợp lệ | Trạng thái `COMPLETED`, `resolutionType = ADMIN_COMPLETED`, ghi `AdminAuditLog(COMPLETE_TRANSACTION)` |
-| TC-UC25-DISP-03 | Hủy tranh chấp | `PATCH /api/admin/transactions/[id]/cancel` kèm `reason` hợp lệ | Trạng thái `CANCELLED`, `resolutionType = ADMIN_CANCELLED`, mở lại tin đăng |
+| Mã TC | Kịch bản | Đầu vào | Kết quả mong đợi | Kết quả |
+| --- | --- | --- | --- | --- |
+| TC-UC25-DISP-01 | Hiển thị ưu tiên giao dịch tranh chấp | Có 1 `IN_PROGRESS` và 1 `DISPUTED` | Giao dịch `DISPUTED` nằm đầu danh sách kèm `disputedBy`, `disputedAt`, `disputeReason` | Chưa chạy |
+| TC-UC25-DISP-02 | Chốt hoàn tất tranh chấp | `PATCH /api/admin/transactions/[id]/complete` kèm `reason` hợp lệ | Trạng thái `COMPLETED`, `resolutionType = ADMIN_COMPLETED`, ghi `AdminAuditLog(COMPLETE_TRANSACTION)` | Chưa chạy |
+| TC-UC25-DISP-03 | Hủy tranh chấp | `PATCH /api/admin/transactions/[id]/cancel` kèm `reason` hợp lệ | Trạng thái `CANCELLED`, `resolutionType = ADMIN_CANCELLED`, mở lại tin đăng | Chưa chạy |
 
 ### Bổ sung ca kiểm thử đơn nguyên (F08-04)
 
-| Mã TC | AC liên kết | Kịch bản kiểm thử | Kết quả mong đợi |
-| --- | --- | --- | --- |
-| TC-F08-04-01-03-1 | AC-F08-04-01-01 | Admin khóa tài khoản có tin `ACTIVE` và đơn chờ `PENDING` | Tin `ACTIVE` chuyển sang `HIDDEN`; `PurchaseRequest` và `ExchangeOffer` đang `PENDING` liên quan chuyển sang `REJECTED` kèm thông báo |
-| TC-F08-04-02-01-1 | AC-F08-04-02-01 | Hàng đợi ưu tiên `DISPUTED` và phân xử `ADMIN_COMPLETED` / `ADMIN_CANCELLED` | `DISPUTED` xếp trước `IN_PROGRESS`; chốt hoàn tất ghi `AdminAuditLog(COMPLETE_TRANSACTION)` và hủy mở lại tin đăng |
+| Mã TC | AC liên kết | Kịch bản kiểm thử | Kết quả mong đợi | Kết quả |
+| --- | --- | --- | --- | --- |
+| TC-F08-04-01-03-1 | AC-F08-04-01-01 | Admin khóa tài khoản có tin `ACTIVE` và đơn chờ `PENDING` | Tin `ACTIVE` chuyển sang `HIDDEN`; `PurchaseRequest` và `ExchangeOffer` đang `PENDING` liên quan chuyển sang `REJECTED` kèm thông báo | Chưa chạy |
+| TC-F08-04-02-01-1 | AC-F08-04-02-01 | Hàng đợi ưu tiên `DISPUTED` và phân xử `ADMIN_COMPLETED` / `ADMIN_CANCELLED` | `DISPUTED` xếp trước `IN_PROGRESS`; chốt hoàn tất ghi `AdminAuditLog(COMPLETE_TRANSACTION)` và hủy mở lại tin đăng | Chưa chạy |
