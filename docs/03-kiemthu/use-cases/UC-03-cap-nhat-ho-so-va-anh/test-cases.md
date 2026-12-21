@@ -8,20 +8,20 @@
 
 | Mã TC | Mã AC | Loại | Dữ liệu đầu vào & Tiền điều kiện | Các bước thực hiện | Kết quả mong đợi (HTTP / DB / UI) | Cách test | Kết quả |
 |---|---|---|---|---|---|---|---|
-| `TC-03.1.1.1-1` | `AC-03.1.1.1` | Happy Path | Có phiên ACTIVE | PATCH me chỉ với fullName mới hợp lệ | `200`, lưu tên đã trim và giữ các trường còn lại | Vitest | Chưa chạy |
-| `TC-03.1.1.2-1` | `AC-03.1.1.2` | Happy Path | Có phiên ACTIVE và tệp PNG hợp lệ | Tải tệp với kind cover | `201`, URL mới chỉ lưu vào coverUrl và ảnh được hiển thị | API + UI | Chưa chạy |
-| `TC-03.1.2.1-1` | `AC-03.1.2.1` | Alternative | Đang có ảnh đại diện | Gỡ avatar trên hồ sơ | `200`, avatarUrl là null và UI hiện chữ cái đầu | UI | Chưa chạy |
-| `TC-03.1.2.2-1` | `AC-03.1.2.2` | Alternative | Đang có ảnh bìa | Gỡ cover trên hồ sơ | `200`, coverUrl là null và UI hiện bìa gradient | UI | Chưa chạy |
-| `TC-03.1.2.3-1` | `AC-03.1.2.3` | Alternative | PNG có chữ ký đúng và dài đúng 5.242.880 byte | Gửi multipart phù hợp | `201` theo kiểm tra kích thước và chữ ký hiện tại | API | Chưa chạy |
-| `TC-03.1.3.1-1` | `AC-03.1.3.1` | Exception | Không có cookie | Gọi GET me | `401 UNAUTHENTICATED` | Vitest | Chưa chạy |
-| `TC-03.1.3.2-1` | `AC-03.1.3.2` | Exception | Có phiên, payload PATCH chứa role | Gọi PATCH me | `400`, role và hồ sơ không đổi | API | Chưa chạy |
-| `TC-03.1.3.3-1` | `AC-03.1.3.3` | Exception | Tệp dài 0 byte | Gửi upload | `400`, không lưu URL | API | Chưa chạy |
-| `TC-03.1.3.4-1` | `AC-03.1.3.4` | Exception | PNG dài 5.242.881 byte | Gửi upload | `400`, không lưu URL | API | Chưa chạy |
-| `TC-03.1.3.5-1` | `AC-03.1.3.5` | Exception | Tệp khai MIME PNG nhưng có chữ ký JPG | Gửi upload | `400`, không lưu URL | API | Chưa chạy |
-| `TC-03.1.3.6-1` | `AC-03.1.3.6` | Exception | Tệp khai PNG nhưng không có chữ ký hỗ trợ | Gửi upload | `400`, không lưu URL | API | Chưa chạy |
-| `TC-03.1.4.1-1` | `AC-03.1.4.1` | Timeout | Request sửa hồ sơ bị ngắt trước máy chủ | Bấm Lưu | Báo lỗi kết nối, mở lại nút Lưu | UI | Chưa chạy |
-| `TC-03.1.5.1-1` | `AC-03.1.5.1` | Conflict | Tài khoản bị khóa giữa xác thực phiên và ghi PATCH | Gửi PATCH me với điều kiện cạnh tranh tái lập | `403 FORBIDDEN`, thuộc tính hồ sơ không đổi | Vitest | Chưa chạy |
-| `TC-03.1.5.2-1` | `AC-03.1.5.2` | Conflict | Tài khoản bị khóa sau khi xác thực upload nhưng trước update | Gửi POST media với điều kiện cạnh tranh tái lập | `403 FORBIDDEN`, URL cũ giữ nguyên và tệp mới được dọn | Test tích hợp cạnh tranh thực tế; TC-03-V2-03 đã kiểm tra nhánh P2025 bằng lỗi mô phỏng | Chưa chạy |
+| `TC-03.1.1.1-1` | `AC-03.1.1.1` | Happy Path | Có phiên ACTIVE | PATCH me chỉ với fullName mới hợp lệ | `200`, lưu tên đã trim và giữ các trường còn lại | Vitest · [auth.test.ts L385](../../../../tests/auth.test.ts#L385) · [Kiểm tra bổ sung](evidence/tv1-20261221/api.md) | Pass |
+| `TC-03.1.1.2-1` | `AC-03.1.1.2` | Happy Path | Có phiên ACTIVE và tệp PNG hợp lệ | Tải tệp với kind cover | `201`, URL mới chỉ lưu vào coverUrl và ảnh được hiển thị | API + UI · [auth.test.ts L77](../../../../tests/auth.test.ts#L77) · [Biên bản TV1](evidence/tv1-20261221/verification.md) · [Light](evidence/tv1-20261221/TC-03.1.1.2-1-light.png) · [Dark](evidence/tv1-20261221/TC-03.1.1.2-1-dark.png) (GET ảnh trả 404) | Fail |
+| `TC-03.1.2.1-1` | `AC-03.1.2.1` | Alternative | Đang có ảnh đại diện | Gỡ avatar trên hồ sơ | `200`, avatarUrl là null và UI hiện chữ cái đầu | UI · [Biên bản TV1](evidence/tv1-20261221/verification.md) · [Light](evidence/tv1-20261221/TC-03.1.2.1-1-light.png) · [Dark](evidence/tv1-20261221/TC-03.1.2.1-1-dark.png) | Pass |
+| `TC-03.1.2.2-1` | `AC-03.1.2.2` | Alternative | Đang có ảnh bìa | Gỡ cover trên hồ sơ | `200`, coverUrl là null và UI hiện bìa gradient | UI · [Biên bản TV1](evidence/tv1-20261221/verification.md) · [Light](evidence/tv1-20261221/TC-03.1.2.2-1-light.png) · [Dark](evidence/tv1-20261221/TC-03.1.2.2-1-dark.png) | Pass |
+| `TC-03.1.2.3-1` | `AC-03.1.2.3` | Alternative | PNG có chữ ký đúng và dài đúng 5.242.880 byte | Gửi multipart phù hợp | `201` theo kiểm tra kích thước và chữ ký hiện tại | API · [auth.test.ts L77](../../../../tests/auth.test.ts#L77) · [Kiểm tra bổ sung](evidence/tv1-20261221/api.md) | Pass |
+| `TC-03.1.3.1-1` | `AC-03.1.3.1` | Exception | Không có cookie | Gọi GET me | `401 UNAUTHENTICATED` | Vitest · [auth.test.ts L594](../../../../tests/auth.test.ts#L594) · [Kiểm tra bổ sung](evidence/tv1-20261221/api.md) | Pass |
+| `TC-03.1.3.2-1` | `AC-03.1.3.2` | Exception | Có phiên, payload PATCH chứa role | Gọi PATCH me | `400`, role và hồ sơ không đổi | API · [auth.test.ts L408](../../../../tests/auth.test.ts#L408) | Pass |
+| `TC-03.1.3.3-1` | `AC-03.1.3.3` | Exception | Tệp dài 0 byte | Gửi upload | `400`, không lưu URL | API · [auth.test.ts L93](../../../../tests/auth.test.ts#L93) · [Kiểm tra bổ sung](evidence/tv1-20261221/api.md) | Pass |
+| `TC-03.1.3.4-1` | `AC-03.1.3.4` | Exception | PNG dài 5.242.881 byte | Gửi upload | `400`, không lưu URL | API · [auth.test.ts L93](../../../../tests/auth.test.ts#L93) · [Kiểm tra bổ sung](evidence/tv1-20261221/api.md) | Pass |
+| `TC-03.1.3.5-1` | `AC-03.1.3.5` | Exception | Tệp khai MIME PNG nhưng có chữ ký JPG | Gửi upload | `400`, không lưu URL | API · [auth.test.ts L93](../../../../tests/auth.test.ts#L93) · [Kiểm tra bổ sung](evidence/tv1-20261221/api.md) | Pass |
+| `TC-03.1.3.6-1` | `AC-03.1.3.6` | Exception | Tệp khai PNG nhưng không có chữ ký hỗ trợ | Gửi upload | `400`, không lưu URL | API · [auth.test.ts L93](../../../../tests/auth.test.ts#L93) · [Kiểm tra bổ sung](evidence/tv1-20261221/api.md) | Pass |
+| `TC-03.1.4.1-1` | `AC-03.1.4.1` | Timeout | Request sửa hồ sơ bị ngắt trước máy chủ | Bấm Lưu | Báo lỗi kết nối, mở lại nút Lưu | UI · [Biên bản TV1](evidence/tv1-20261221/verification.md) · [Light](evidence/tv1-20261221/TC-03.1.4.1-1-light.png) · [Dark](evidence/tv1-20261221/TC-03.1.4.1-1-dark.png) | Pass |
+| `TC-03.1.5.1-1` | `AC-03.1.5.1` | Conflict | Tài khoản bị khóa giữa xác thực phiên và ghi PATCH | Gửi PATCH me với điều kiện cạnh tranh tái lập | `403 FORBIDDEN`, thuộc tính hồ sơ không đổi | Vitest · [auth.test.ts L450](../../../../tests/auth.test.ts#L450) | Pass |
+| `TC-03.1.5.2-1` | `AC-03.1.5.2` | Conflict | Tài khoản bị khóa sau khi xác thực upload nhưng trước update | Gửi POST media với điều kiện cạnh tranh tái lập | `403 FORBIDDEN`, URL cũ giữ nguyên và tệp mới được dọn | Vitest với SQLite, khóa thật trước update · [auth.test.ts L112](../../../../tests/auth.test.ts#L112) · [Kiểm tra bổ sung](evidence/tv1-20261221/api.md) | Pass |
 
 ## 2. Phân vùng tương đương và giá trị biên
 
@@ -41,7 +41,7 @@
 
 Kết quả đối chiếu: npm.cmd run check đạt 670/670 test trong 18 file trên prisma/test.db cô lập. Không dùng dev.db để chạy Vitest. Test lỗi DB chỉ thay method update trong phạm vi ca kiểm thử và khôi phục sau đó; các truy vấn còn lại dùng SQLite thật.
 
-Các ca giao diện/mạng trong bảng gốc chưa có lần chạy V2 mới vẫn giữ Chưa chạy, không suy ra Pass từ test API. Cần kiểm tra Light/Dark: mật khẩu dài không đè nút Hiện/Ẩn, next sau login, city tùy chỉnh, upload avatar rồi lưu tên/SĐT, xác nhận/hủy logout-all, loading/error của profile.
+Kết quả ngày 21/12/2026 có liên kết tại từng dòng. [Biên bản TV1](evidence/tv1-20261221/verification.md) phân biệt kết quả API và giao diện.
 
 Mã TC V2 trong bảng đối chiếu trực tiếp tên test; giữ mã TC-F01 lịch sử để không đứt truy vết.
 
