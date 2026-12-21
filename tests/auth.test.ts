@@ -13,6 +13,7 @@ import { POST as login } from "@/app/api/auth/login/route";
 import { POST as logout } from "@/app/api/auth/logout/route";
 import { POST as logoutAll } from "@/app/api/auth/logout-all/route";
 import { POST as uploadMedia } from "@/app/api/auth/me/media/route";
+import { GET as serveMedia } from "@/app/api/auth/media/[filename]/route";
 import { PATCH as changePassword } from "@/app/api/auth/password/route";
 import { GET as me, PATCH as updateProfile } from "@/app/api/auth/me/route";
 import { AUTH_COOKIE_NAME, createSessionToken, verifySessionToken, requireAdmin, assertAuthConfigured } from "@/lib/auth";
@@ -66,6 +67,7 @@ describe("TV1-10 - upload hồ sơ trên SQLite thật", () => {
     const { data } = await response.json();
     uploaded.add(data.url);
     expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(data.url).toMatch(/^\/api\/auth\/media\/(?:avatar|cover)-/);
     expect(data.user).not.toHaveProperty("passwordHash");
     expect(data.user).not.toHaveProperty("tokenVersion");
     return data as { url: string; user: { avatarUrl: string | null; coverUrl: string | null } };
@@ -88,6 +90,62 @@ describe("TV1-10 - upload hồ sơ trên SQLite thật", () => {
     const cover = await track(await upload(id, Uint8Array.from(Buffer.from("RIFF0000WEBP0000")), "image/webp", "cover"));
     expect(cover.user.coverUrl).toBe(cover.url);
     expect(cover.user.avatarUrl).not.toBeNull();
+  });
+
+  function getMedia(filename: string) {
+    return serveMedia(new Request("http://localhost:3000/api/auth/media/" + encodeURIComponent(filename)), {
+      params: Promise.resolve({ filename }),
+    });
+  }
+
+  it("TV1 media GET: trả đúng bytes, MIME và security headers cho ảnh vừa upload", async () => {
+    const id = await account();
+    for (const [kind, bytes, mime] of [
+      ["cover", png, "image/png"],
+      ["avatar", new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), "image/jpeg"],
+      ["cover", Uint8Array.from(Buffer.from("RIFF0000WEBP0000")), "image/webp"],
+    ] as const) {
+      const { url } = await track(await upload(id, bytes, mime, kind));
+      const response = await getMedia(url.split("/").pop()!);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe(mime);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(response.headers.get("content-security-policy")).toContain("sandbox");
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
+    }
+  });
+
+  it("TV1 media GET: tương thích ảnh cũ và dọn file theo cả hai dạng URL", async () => {
+    const id = await account();
+    const other = await account();
+    const first = await track(await upload(id));
+    const filename = first.url.split("/").pop()!;
+    const legacyUrl = `/uploads/profiles/${filename}`;
+    // Mô phỏng dữ liệu được lưu bởi phiên bản V2 trước bản sửa lỗi.
+    await prisma.user.update({ where: { id }, data: { avatarUrl: legacyUrl } });
+    await prisma.user.update({ where: { id: other }, data: { coverUrl: first.url } });
+    expect((await getMedia(filename)).status).toBe(200);
+    await track(await upload(id));
+    await expect(access(join(directory, filename))).resolves.toBeUndefined();
+    await track(await upload(other, png, "image/png", "cover"));
+    expect((await getMedia(filename)).status).toBe(404);
+  });
+
+  it("TV1 media GET: 404 cho tên sai, file không tồn tại và ảnh cũ đã dọn", async () => {
+    const id = await account();
+    const first = await track(await upload(id));
+    await track(await upload(id));
+    for (const filename of [
+      first.url.split("/").pop()!, `cover-${randomUUID()}.png`,
+      "../.env", "avatar-test.svg", `avatar-${randomUUID()}.html`,
+      `../profiles/avatar-${randomUUID()}.png`,
+    ]) {
+      const response = await getMedia(filename);
+      expect(response.status).toBe(404);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect((await response.json()).error.code).toBe("NOT_FOUND");
+    }
   });
 
   it("TC-03-V2-02: chặn Guest, CSRF, LOCKED, sai MIME/magic/kind, file rỗng và quá 5 MB", async () => {
