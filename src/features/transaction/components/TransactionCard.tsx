@@ -2,19 +2,12 @@
 
 import Link from "next/link";
 import {
-  Button,
   Card,
   PriceText,
   StatusBadge,
   resolveListingImages,
 } from "@/components/ui";
-import {
-  BellIcon,
-  CheckIcon,
-  ExchangeSwapIcon,
-  ShoppingBagIcon,
-  StarIcon,
-} from "@/components/ui/Icons";
+import { ExchangeSwapIcon, ShoppingBagIcon } from "@/components/ui/Icons";
 import { evaluateTransactionDeadline } from "@/features/transaction/rules";
 import {
   TRANSACTION_STATUS,
@@ -22,7 +15,9 @@ import {
   TRANSACTION_TYPE,
 } from "@/lib/constants";
 import type { TransactionDTO } from "@/features/transaction/service";
+import { TransactionCardActions } from "./TransactionCardActions";
 import { TransactionTimeline } from "./TransactionTimeline";
+import type { ReviewTarget } from "./types";
 
 export interface TransactionCardProps {
   transaction: TransactionDTO;
@@ -33,11 +28,7 @@ export interface TransactionCardProps {
   onRemindClick: (txId: string) => void;
   onCancelClick: (txId: string) => void;
   onDisputeClick: (txId: string) => void;
-  onReviewClick: (target: {
-    transactionId: string;
-    partnerName: string;
-    listingTitle: string;
-  }) => void;
+  onReviewClick: (target: ReviewTarget) => void;
 }
 
 export function TransactionCard({
@@ -199,93 +190,23 @@ export function TransactionCard({
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {inProgress && (
-            <>
-              {!myConfirmed ? (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  disabled={isBusy}
-                  onClick={() => onConfirmClick(tx.id)}
-                >
-                  {isBusy ? (
-                    "Đang xác nhận..."
-                  ) : (
-                    <span className="inline-flex items-center gap-1">
-                      <CheckIcon className="h-3.5 w-3.5 shrink-0" />
-                      {otherConfirmed
-                        ? "Xác nhận & Hoàn tất"
-                        : "Xác nhận phần của tôi"}
-                    </span>
-                  )}
-                </Button>
-              ) : (
-                <>
-                  <span className="rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                    Bạn đã xác nhận · Chờ bên kia
-                  </span>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={isBusy || recentlyReminded}
-                    onClick={() => onRemindClick(tx.id)}
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      <BellIcon className="h-3.5 w-3.5 shrink-0" />
-                      {recentlyReminded ? "Đã nhắc gần đây" : "Nhắc đối tác"}
-                    </span>
-                  </Button>
-                </>
-              )}
-
-              <Button
-                variant="danger"
-                size="sm"
-                disabled={isBusy}
-                onClick={() => onCancelClick(tx.id)}
-              >
-                Hủy giao dịch
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={isBusy}
-                onClick={() => onDisputeClick(tx.id)}
-              >
-                Báo tranh chấp
-              </Button>
-            </>
-          )}
-
-          {completed &&
-            (myReview ? (
-              <span className="inline-flex items-center gap-1 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-700 ring-1 ring-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:ring-amber-500/30">
-                <StarIcon
-                  filled
-                  className="h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-amber-400"
-                />
-                Đã đánh giá ({myReview.rating}/5)
-              </span>
-            ) : (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() =>
-                  onReviewClick({
-                    transactionId: tx.id,
-                    partnerName,
-                    listingTitle: tx.listing.title,
-                  })
-                }
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <StarIcon filled className="h-3.5 w-3.5 shrink-0" />
-                  Đánh giá đối tác
-                </span>
-              </Button>
-            ))}
-        </div>
+        <TransactionCardActions
+          transactionId={tx.id}
+          listingTitle={tx.listing.title}
+          partnerName={partnerName}
+          inProgress={inProgress}
+          completed={completed}
+          myConfirmed={myConfirmed}
+          otherConfirmed={otherConfirmed}
+          recentlyReminded={recentlyReminded}
+          isBusy={isBusy}
+          myReviewRating={myReview?.rating}
+          onConfirmClick={onConfirmClick}
+          onRemindClick={onRemindClick}
+          onCancelClick={onCancelClick}
+          onDisputeClick={onDisputeClick}
+          onReviewClick={onReviewClick}
+        />
       </div>
     </Card>
   );
