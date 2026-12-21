@@ -44,7 +44,9 @@
 
 ## Truy vết và phạm vi bằng chứng
 
-Mỗi AC có ít nhất một TC trong bảng; mọi TC có legacy ID và vị trí trong source. Các case Browser dùng cùng ID với test API nhưng kiểm tra hành vi giao diện thật, không thay thế nhau. Kết quả/tổ hợp Light-Dark desktop-mobile ghi trong [tasks TV3](../../../specs/003-listing/tasks.md).
+Mỗi AC có ít nhất một TC trong bảng; mọi TC có legacy ID và vị trí trong source. Các case Browser dùng cùng ID với test API nhưng kiểm tra hành vi giao diện thật, không thay thế nhau. Kết quả/tổ hợp Light-Dark desktop-mobile ghi trong [tasks TV3](../../../_archive-sprint3/specs/003-listing/tasks.md).
+
+**Bằng chứng Browser V2 (21/12/2026):** Kiểm tra trực tiếp `/listings/create` nạp danh mục/thương hiệu từ RSC (`0` client request tới `/api/categories` hoặc `/api/brands`, `pageErrors: 0`) trên commit `e1de006ae34c78aa4e766be7dc6f83f780a2db2e`: [Ảnh Light](./evidence/V2-uc07-create-rsc-light.png) · [Ảnh Dark](./evidence/V2-uc07-create-rsc-dark.png) · [Biên bản tổng hợp UC-07..09](../UC-09-quan-ly-va-an-hien-tin/evidence/v2-browser-execution.md).
 
 Test network adapter chỉ chứng minh thông điệp tiếng Việt và không tự retry; việc giữ input/gallery và mở khóa nút phải có bằng chứng Browser. Hai bước upload/ghi DB và cleanup sau commit không được mô tả như một transaction filesystem-DB. Cờ imageCleanupPending được kiểm chứng bằng lỗi unlink EACCES có kiểm soát.
 

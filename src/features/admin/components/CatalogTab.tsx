@@ -10,6 +10,7 @@ interface CatalogItem {
   slug: string;
   icon?: string | null;
   logoUrl?: string | null;
+  listingCount?: number;
   _count?: {
     listings?: number;
   };
@@ -341,7 +342,7 @@ export function CatalogTab() {
         />
       </div>
 
-      {error && (
+      {error && !mergingItem && !deletingItem && (
         <div
           role="alert"
           className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200"
@@ -476,11 +477,11 @@ export function CatalogTab() {
                           className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-sm dark:border-stone-700 dark:bg-stone-950"
                         />
                       ) : (
-                        extraValue || "—"
+                        extraValue || "-"
                       )}
                     </td>
                     <td className="px-4 py-3 text-right text-stone-700 dark:text-stone-300">
-                      {item._count?.listings ?? "—"}
+                      {item.listingCount ?? item._count?.listings ?? "-"}
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                       {isEditing ? (
@@ -577,12 +578,21 @@ export function CatalogTab() {
                 </option>
               ))}
             </select>
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200"
+              >
+                {error}
+              </div>
+            )}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setMergingItem(null);
                   setMergeTargetId("");
+                  setError(null);
                 }}
                 className="rounded-xl border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800"
               >
@@ -621,10 +631,21 @@ export function CatalogTab() {
               </strong>
               ? Chỉ xóa được khi không còn tin đăng nào sử dụng mục này.
             </p>
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200"
+              >
+                {error}
+              </div>
+            )}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setDeletingItem(null)}
+                onClick={() => {
+                  setDeletingItem(null);
+                  setError(null);
+                }}
                 className="rounded-xl border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800"
               >
                 Hủy
