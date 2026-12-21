@@ -1,0 +1,185 @@
+{
+  "sourceCommit": "e1de006ae34c78aa4e766be7dc6f83f780a2db2e",
+  "baseV2Commit": "e1de006ae34c78aa4e766be7dc6f83f780a2db2e",
+  "runAt": "2026-12-21T13:38:04.435Z",
+  "browser": "Chrome/159.0.8154.110",
+  "node": "v24.22.2",
+  "viewport": "1440x1080",
+  "isolatedDb": "prisma/tv2-ui-evidence.db (and empty prisma/tv2-ui-broken.db for SSR fault)",
+  "devDbTouched": false,
+  "pageErrors": [],
+  "dbBefore": {
+    "categories": 5,
+    "brands": 16,
+    "auditLogs": 1
+  },
+  "dbAfterCatalog": {
+    "categories": 5,
+    "brands": 16,
+    "auditLogs": 1
+  },
+  "results": [
+    {
+      "id": "TC-05.1.4-1",
+      "part": "listings-error-boundary",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "hasTitle": true,
+        "hasRetry": true,
+        "hasHome": true,
+        "bg": "rgb(246, 244, 242)"
+      },
+      "screenshot": {
+        "file": "V2-uc05-listings-error-light.png",
+        "bytes": 32172,
+        "sha256": "3b141f57cb8272c929341a15066384a70f42a54268ed9292405e23630ea6c3ce"
+      }
+    },
+    {
+      "id": "TC-05.1.4-1",
+      "part": "listings-error-boundary",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "hasTitle": true,
+        "hasRetry": true,
+        "hasHome": true,
+        "bg": "rgb(25, 21, 19)"
+      },
+      "screenshot": {
+        "file": "V2-uc05-listings-error-dark.png",
+        "bytes": 33133,
+        "sha256": "5846746500c52b74c2f70a2f8b00a4bbcfd83eeb2d9a95d0793b77bca792adac"
+      }
+    },
+    {
+      "id": "TC-05.1.4-1",
+      "part": "catalog-tab-get-timeout",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "alertText": "Failed to fetch"
+      },
+      "screenshot": {
+        "file": "V2-uc05-catalog-get-timeout-light.png",
+        "bytes": 82252,
+        "sha256": "b50984db19a74f50608e2d74301ed3ed0922ade68f7ecef43ce6a14c77390bc1"
+      }
+    },
+    {
+      "id": "TC-05.2.2-1",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "editCancelledRestored": true,
+        "mergeDialogCancelled": true,
+        "deleteDialogCancelled": true,
+        "writeRequestsCount": 0
+      },
+      "screenshot": {
+        "file": "V2-uc05-catalog-cancel-light.png",
+        "bytes": 99897,
+        "sha256": "cc866e1b723b1a9ccb4da42397db509483100298b609ca391b37d8e7d0cb8e55"
+      }
+    },
+    {
+      "id": "TC-05.2.4-1",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "createErrState": {
+          "alert": "Failed to fetch",
+          "nameVal": "Danh muc offline test",
+          "slugVal": "danh-muc-offline-test",
+          "btnEnabled": true
+        },
+        "editErrState": {
+          "alert": "Failed to fetch",
+          "editVal": "Danh muc sua offline",
+          "saveEnabled": true
+        },
+        "mergeErrState": {
+          "alertText": "Failed to fetch",
+          "alertInsideDialog": true,
+          "dialogStillOpen": true,
+          "confirmEnabled": true
+        }
+      },
+      "screenshot": {
+        "file": "V2-uc05-catalog-network-error-light.png",
+        "bytes": 92516,
+        "sha256": "ed0a33ea8f9d6b2c8fc4e88a4af2ac46d80f0740809d90740ca37c6bfaf7d875"
+      },
+      "mergeErrorScreenshot": {
+        "file": "V2-uc05-catalog-merge-error-light.png",
+        "bytes": 98654,
+        "sha256": "7b77f82a35c566940b231892f32dd5d356d78120df72543e830963a9ab971fa4"
+      }
+    },
+    {
+      "id": "TC-05.1.4-1",
+      "part": "catalog-tab-get-timeout",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "alertText": "Failed to fetch"
+      },
+      "screenshot": {
+        "file": "V2-uc05-catalog-get-timeout-dark.png",
+        "bytes": 82935,
+        "sha256": "9635959b437d6198cbc3c697743e3231acf47d8b12ca0713e0112cb02636ec0a"
+      }
+    },
+    {
+      "id": "TC-05.2.2-1",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "editCancelledRestored": true,
+        "mergeDialogCancelled": true,
+        "deleteDialogCancelled": true,
+        "writeRequestsCount": 0
+      },
+      "screenshot": {
+        "file": "V2-uc05-catalog-cancel-dark.png",
+        "bytes": 97552,
+        "sha256": "f6019a1a841cd0aeee4cf65b70854af775c81c752bd79f6a22a61ab7251f06c7"
+      }
+    },
+    {
+      "id": "TC-05.2.4-1",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "createErrState": {
+          "alert": "Failed to fetch",
+          "nameVal": "Danh muc offline test",
+          "slugVal": "danh-muc-offline-test",
+          "btnEnabled": true
+        },
+        "editErrState": {
+          "alert": "Failed to fetch",
+          "editVal": "Danh muc sua offline",
+          "saveEnabled": true
+        },
+        "mergeErrState": {
+          "alertText": "Failed to fetch",
+          "alertInsideDialog": true,
+          "dialogStillOpen": true,
+          "confirmEnabled": true
+        }
+      },
+      "screenshot": {
+        "file": "V2-uc05-catalog-network-error-dark.png",
+        "bytes": 91781,
+        "sha256": "2fa5f33746b13003a5412cf3fd167c434d1c3351f3b463d5bf99254bf79e546b"
+      },
+      "mergeErrorScreenshot": {
+        "file": "V2-uc05-catalog-merge-error-dark.png",
+        "bytes": 96764,
+        "sha256": "36cbae47368d63edcec2edc4d4960a5a8e64241cc03aa91d91ba440545e84c19"
+      }
+    }
+  ]
+}

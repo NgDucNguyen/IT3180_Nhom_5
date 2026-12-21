@@ -873,7 +873,7 @@ export function AdminDashboard({
               : "text-slate-600 hover:bg-slate-50"
           }`}
         >
-          Danh m?c &amp; Th??ng hi?u
+          Danh mục &amp; Thương hiệu
         </button>
 
         <button

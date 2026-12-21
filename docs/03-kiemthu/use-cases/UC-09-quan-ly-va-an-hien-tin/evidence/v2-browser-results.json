@@ -1,0 +1,135 @@
+{
+  "sourceCommit": "e1de006ae34c78aa4e766be7dc6f83f780a2db2e",
+  "baseV2Commit": "e1de006ae34c78aa4e766be7dc6f83f780a2db2e",
+  "runAt": "2026-12-21T13:38:04.435Z",
+  "browser": "Chrome/159.0.8154.110",
+  "node": "v24.22.2",
+  "viewport": "1440x1080",
+  "isolatedDb": "prisma/tv2-ui-evidence.db (and empty prisma/tv2-ui-broken.db for SSR fault)",
+  "devDbTouched": false,
+  "pageErrors": [],
+  "results": [
+    {
+      "uc": "UC-07",
+      "scenario": "create-page-rsc-no-client-catalog-fetch",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "clientCatalogCalls": [],
+        "optionCount": 30,
+        "submitButtons": [
+          "",
+          "",
+          "Đăng tin ngay"
+        ]
+      },
+      "screenshot": {
+        "file": "V2-uc07-create-rsc-light.png",
+        "bytes": 61886,
+        "sha256": "9e96369962423f68ecabfa2a6eae786c24a81102afbb634ba72391e24f71a93a"
+      }
+    },
+    {
+      "uc": "UC-08",
+      "scenario": "seller-listings-edit-modal",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "modalOpened": true
+      },
+      "screenshot": {
+        "file": "V2-uc08-edit-modal-light.png",
+        "bytes": 125483,
+        "sha256": "b70d2f43012ccde468c96f4a0baf3bfa1ae4e9d74fe3ca3e32fe4f78f44ac976"
+      }
+    },
+    {
+      "uc": "UC-09",
+      "scenario": "bump-success-and-24h-cooldown",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "bumpListingId": "lst-ipad-pro-m2",
+        "bumpCooldownText": "Tin đăng vừa được cập nhật/đẩy gần đây. Vui lòng thử lại sau khoảng 24 giờ."
+      },
+      "screenshot": {
+        "file": "V2-uc09-bump-success-light.png",
+        "bytes": 105894,
+        "sha256": "b983b18518d616a15ea8791d76eef0c0e2653f0f0b238a33842e01e7de409b2a"
+      },
+      "cooldownScreenshot": {
+        "file": "V2-uc09-bump-cooldown-light.png",
+        "bytes": 107032,
+        "sha256": "360fa89243ae967219e4f25616b43225e8597ba933a91b90129427d56edd6f3d"
+      }
+    },
+    {
+      "uc": "UC-09",
+      "scenario": "relist-dialog-and-confirm",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "sourceListingId": "lst-demo-rejected-1",
+        "ownerEmail": "chi@nhom5.vn"
+      },
+      "screenshot": {
+        "file": "V2-uc09-relist-dialog-light.png",
+        "bytes": 102700,
+        "sha256": "553aaa6e43a2bddb11cac256c50092e3bfd921476ed9a4aa7a1210cce1c0833c"
+      },
+      "successScreenshot": {
+        "file": "V2-uc09-relist-success-light.png",
+        "bytes": 56992,
+        "sha256": "08d840468f60cac60d1efabb2dc432eb11b239373692e7179bc92997644550b4"
+      }
+    },
+    {
+      "uc": "UC-07",
+      "scenario": "create-page-rsc-no-client-catalog-fetch",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "clientCatalogCalls": [],
+        "optionCount": 30,
+        "submitButtons": [
+          "",
+          "",
+          "Đăng tin ngay"
+        ]
+      },
+      "screenshot": {
+        "file": "V2-uc07-create-rsc-dark.png",
+        "bytes": 62939,
+        "sha256": "87665eaa8c286eaa6e16567fddbd6b4c9bb314d230e67e79459a8801f80e8df8"
+      }
+    },
+    {
+      "uc": "UC-08",
+      "scenario": "seller-listings-edit-modal",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "modalOpened": true
+      },
+      "screenshot": {
+        "file": "V2-uc08-edit-modal-dark.png",
+        "bytes": 121490,
+        "sha256": "23e4f94b2bc0b4184041983d8f70e7b6a0e77036b16fcd296c87796650c2ab4b"
+      }
+    },
+    {
+      "uc": "UC-09",
+      "scenario": "bump-cooldown-dark",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "darkModeRendered": true
+      },
+      "screenshot": {
+        "file": "V2-uc09-bump-cooldown-dark.png",
+        "bytes": 107423,
+        "sha256": "b2a599dbef697a6e86755032ba7288aee23704cad1a5dda27d97663842fc24e4"
+      }
+    }
+  ]
+}

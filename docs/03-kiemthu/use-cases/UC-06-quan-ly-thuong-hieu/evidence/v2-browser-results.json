@@ -1,0 +1,185 @@
+{
+  "sourceCommit": "e1de006ae34c78aa4e766be7dc6f83f780a2db2e",
+  "baseV2Commit": "e1de006ae34c78aa4e766be7dc6f83f780a2db2e",
+  "runAt": "2026-12-21T13:38:04.435Z",
+  "browser": "Chrome/159.0.8154.110",
+  "node": "v24.22.2",
+  "viewport": "1440x1080",
+  "isolatedDb": "prisma/tv2-ui-evidence.db (and empty prisma/tv2-ui-broken.db for SSR fault)",
+  "devDbTouched": false,
+  "pageErrors": [],
+  "dbBefore": {
+    "categories": 5,
+    "brands": 16,
+    "auditLogs": 1
+  },
+  "dbAfterCatalog": {
+    "categories": 5,
+    "brands": 16,
+    "auditLogs": 1
+  },
+  "results": [
+    {
+      "id": "TC-06.1.4-1",
+      "part": "listings-error-boundary",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "hasTitle": true,
+        "hasRetry": true,
+        "hasHome": true,
+        "bg": "rgb(246, 244, 242)"
+      },
+      "screenshot": {
+        "file": "V2-uc06-listings-error-light.png",
+        "bytes": 32172,
+        "sha256": "3b141f57cb8272c929341a15066384a70f42a54268ed9292405e23630ea6c3ce"
+      }
+    },
+    {
+      "id": "TC-06.1.4-1",
+      "part": "listings-error-boundary",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "hasTitle": true,
+        "hasRetry": true,
+        "hasHome": true,
+        "bg": "rgb(25, 21, 19)"
+      },
+      "screenshot": {
+        "file": "V2-uc06-listings-error-dark.png",
+        "bytes": 33133,
+        "sha256": "5846746500c52b74c2f70a2f8b00a4bbcfd83eeb2d9a95d0793b77bca792adac"
+      }
+    },
+    {
+      "id": "TC-06.1.4-1",
+      "part": "catalog-tab-get-timeout",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "alertText": "Failed to fetch"
+      },
+      "screenshot": {
+        "file": "V2-uc06-brand-get-timeout-light.png",
+        "bytes": 82217,
+        "sha256": "9c0dd8148d30e61e4444749dd26a7614f402b8feadbcfa6b5bb5104c224664f2"
+      }
+    },
+    {
+      "id": "TC-06.2.2-1",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "editCancelledRestored": true,
+        "mergeDialogCancelled": true,
+        "deleteDialogCancelled": true,
+        "writeRequestsCount": 0
+      },
+      "screenshot": {
+        "file": "V2-uc06-brand-cancel-light.png",
+        "bytes": 104489,
+        "sha256": "2c6039e83060a0ae6fabb67365995cb7ad47a6665384259fc66820a1a82c5a68"
+      }
+    },
+    {
+      "id": "TC-06.2.4-1",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "createErrState": {
+          "alert": "Failed to fetch",
+          "nameVal": "Brand offline test",
+          "slugVal": "brand-offline-test",
+          "btnEnabled": true
+        },
+        "editErrState": {
+          "alert": "Failed to fetch",
+          "editVal": "Brand sua offline",
+          "saveEnabled": true
+        },
+        "mergeErrState": {
+          "alertText": "Failed to fetch",
+          "alertInsideDialog": true,
+          "dialogStillOpen": true,
+          "confirmEnabled": true
+        }
+      },
+      "screenshot": {
+        "file": "V2-uc06-brand-network-error-light.png",
+        "bytes": 87766,
+        "sha256": "503734405bc50a16ac7f0462ea955b2a99288b64934070734de9a191f861f9a0"
+      },
+      "mergeErrorScreenshot": {
+        "file": "V2-uc06-brand-merge-error-light.png",
+        "bytes": 108354,
+        "sha256": "475727364c96899f25a5edcae71ff9c0b63475db3b2700a6b2513f63ca043ebd"
+      }
+    },
+    {
+      "id": "TC-06.1.4-1",
+      "part": "catalog-tab-get-timeout",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "alertText": "Failed to fetch"
+      },
+      "screenshot": {
+        "file": "V2-uc06-brand-get-timeout-dark.png",
+        "bytes": 82941,
+        "sha256": "4d9490887d7020eb35cb1b012e2c70900e21055cc679284f95312405adfbce64"
+      }
+    },
+    {
+      "id": "TC-06.2.2-1",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "editCancelledRestored": true,
+        "mergeDialogCancelled": true,
+        "deleteDialogCancelled": true,
+        "writeRequestsCount": 0
+      },
+      "screenshot": {
+        "file": "V2-uc06-brand-cancel-dark.png",
+        "bytes": 102926,
+        "sha256": "142cab20dc4c00d146a9cc9bf9ceeefe3763a41feaea6302ee55a8672cfe6b57"
+      }
+    },
+    {
+      "id": "TC-06.2.4-1",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "createErrState": {
+          "alert": "Failed to fetch",
+          "nameVal": "Brand offline test",
+          "slugVal": "brand-offline-test",
+          "btnEnabled": true
+        },
+        "editErrState": {
+          "alert": "Failed to fetch",
+          "editVal": "Brand sua offline",
+          "saveEnabled": true
+        },
+        "mergeErrState": {
+          "alertText": "Failed to fetch",
+          "alertInsideDialog": true,
+          "dialogStillOpen": true,
+          "confirmEnabled": true
+        }
+      },
+      "screenshot": {
+        "file": "V2-uc06-brand-network-error-dark.png",
+        "bytes": 88347,
+        "sha256": "d0bd5f981d5860b92265e1b1e4fb4c63f2b8b485130938e6f24a164b2ec4a26d"
+      },
+      "mergeErrorScreenshot": {
+        "file": "V2-uc06-brand-merge-error-dark.png",
+        "bytes": 107763,
+        "sha256": "2f070097d38b7342b796c464c023f449c2ed830638c2c02699eb0bb93b1c8b0f"
+      }
+    }
+  ]
+}
