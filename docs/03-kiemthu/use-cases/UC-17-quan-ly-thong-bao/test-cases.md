@@ -85,9 +85,11 @@ UI được chạy bằng Chrome headless và fixture riêng. Ca GET mất mạn
 | Đứng yên ở tab hiển thị; sau đó ẩn và hiện lại | Tự refresh, ẩn dừng timer, hiện tải ngay, cleanup gỡ listener | Vitest scheduler: `tự cập nhật khi đứng yên; dừng khi tab ẩn và tải ngay khi trở lại` | Pass (logic polling) |
 | Tab ẩn từ đầu hoặc đang có request | Không gọi khi ẩn; abort request khi ẩn/cleanup | Vitest scheduler: `tab ẩn từ đầu không gọi API; hủy request khi ẩn hoặc cleanup` | Pass (logic polling) |
 | Request chậm hoặc lỗi mạng | Không gọi chồng, không mất lịch thử lại | Vitest scheduler: `request chậm không bị gọi chồng; lỗi mạng vẫn được thử lại` | Pass (logic polling) |
-| Trang /notifications Light/Dark | Bộ lọc, phân trang, đọc một/tất cả, loading/error, link từ chuông hoạt động đúng trên trình duyệt | Kiểm thử giao diện V2, chưa có ảnh mới | Chưa chạy |
-| Badge tại /transactions hoặc /chat | Tạo thông báo từ tài khoản khác, quan sát badge đổi; tab ẩn không gọi polling | Kiểm thử tích hợp trình duyệt V2; unit test scheduler chưa thay thế ca này | Chưa chạy |
+| Trang /notifications Light/Dark | Bộ lọc, phân trang, đọc một/tất cả, loading/error, link từ chuông hoạt động đúng trên trình duyệt | [Biên bản V2 21/12/2026](evidence/notification-ui-execution.md): V2-NOTIFY-01..06 Light/Dark, ảnh và JSON; loading/error ở thao tác PATCH chậm/mất mạng và thử lại | Pass (UI Light/Dark, đúng phạm vi biên bản) |
+| Badge tại /transactions hoặc /chat | Tạo thông báo từ tài khoản khác, quan sát badge đổi; tab ẩn không gọi polling | [Biên bản V2 21/12/2026](evidence/notification-ui-execution.md): V2-NOTIFY-07..08 tại /transactions; POST mua thật, tab ẩn thật 18 giây không thêm GET, hiện lại badge cập nhật; [JSON đo visibility](evidence/notification-visibility-results.json) | Pass (UI Light/Dark tại /transactions) |
 
 Đối chiếu V2: `npm.cmd run check` đạt 568/568 test trong 16 file; purchase 32/32, notification 17/17.
 Vitest tự dùng `prisma/test.db` và global setup đồng bộ schema/seed, tách khỏi `prisma/dev.db`.
 Kết quả tự động không nâng ảnh và kết quả UI ngày 13/12 thành bằng chứng UI V2.
+
+Ngày 21/12/2026, bổ sung đúng hai dòng UI còn chờ theo danh sách minh chứng của nhóm: **16/16 lượt trình duyệt Pass**, 18 ảnh và hai JSON trên code `e1de006`. Check đạt 675/675 test, 18 file; build đạt với 6 cảnh báo tracing Listing đã có. Loading/error kiểm chứng ở thao tác cập nhật thông báo; chưa chủ động gây lỗi riêng server error boundary. Không sửa hoặc nhận nghiệm thu Auth UC-01..04 trong lượt này.
