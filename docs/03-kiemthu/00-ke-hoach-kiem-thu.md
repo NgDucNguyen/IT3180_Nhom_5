@@ -72,6 +72,6 @@ Tài liệu định nghĩa chiến lược kiểm thử, bảng Phân vùng tư�
 
 ## 5. Tiêu chí Nghiệm thu (Exit Criteria)
 
-1. `npm.cmd run check` (`tsc --noEmit && vitest run`) đạt 100% Pass (đã ghi nhận **18/18 tệp, 663/663 test pass (31.47s, 20/12/2026)
+1. `npm.cmd run check` (`tsc --noEmit && vitest run`) và `npm.cmd run lint` (`eslint`) đạt 100% Pass (đã ghi nhận **18/18 tệp, 675/675 test pass**).
 2. Không phát sinh 2 giao dịch `IN_PROGRESS` trên cùng 1 tin đăng khi gọi đồng thời.
 3. Toàn bộ 26 cặp `dac-ta.md` và `test-cases.md` truy vết khép kín và mọi biểu đồ Mermaid render sạch không lỗi cú pháp.
