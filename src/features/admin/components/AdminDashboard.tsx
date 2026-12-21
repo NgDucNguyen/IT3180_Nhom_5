@@ -35,6 +35,11 @@ import type {
 } from "@/features/admin/service";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { CatalogTab } from "@/features/admin/components/CatalogTab";
+import { AuditLogTab } from "@/features/admin/components/AuditLogTab";
+import { UsersTab } from "@/features/admin/components/UsersTab";
+import { TransactionsAdminTab } from "@/features/admin/components/TransactionsAdminTab";
+import { ReportsTab } from "@/features/admin/components/ReportsTab";
+import { ListingsModerationTab } from "@/features/admin/components/ListingsModerationTab";
 
 export type AdminListingItem = Awaited<ReturnType<typeof listAdminListings>>[number];
 export type AdminReportItem = Awaited<ReturnType<typeof listAdminReports>>[number];
@@ -909,690 +914,69 @@ export function AdminDashboard({
 
       {/* TAB 1: KIỂM DUYỆT TIN ĐĂNG */}
       {tab === "listings" && (
-        <div className="space-y-4">
-          {/* Thông tin cơ chế kiểm duyệt tự động 2 lớp */}
-          <div className="rounded-2xl border border-[#e7dfd8] bg-[#faf7f4] px-4 py-3 text-xs text-[#57493f]">
-            <p className="inline-flex items-center gap-1.5 font-extrabold text-[#3e2723]">
-              <ShieldCheckIcon className="h-4 w-4 shrink-0 text-[#7c4a2d]" />
-              <span>Kiểm duyệt tự động đang hoạt động</span>
-            </p>
-            <p className="mt-1 leading-relaxed">
-              Tin đăng sạch từ thành viên uy tín được tự động duyệt lên sàn ngay. Chỉ các tin bị gắn cờ rủi ro (từ khóa nhạy cảm, giá bất thường, thiếu ảnh thật, tài khoản mới) hoặc nhận từ 3 báo cáo cộng đồng mới chuyển vào hàng chờ để Quản trị viên xử lý.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {[
-              { id: "ALL", label: "Tất cả" },
-              { id: LISTING_STATUS.PENDING, label: "Chờ duyệt" },
-              { id: LISTING_STATUS.ACTIVE, label: "Đang bán" },
-              { id: LISTING_STATUS.REJECTED, label: "Từ chối" },
-            ].map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setListingFilter(item.id)}
-                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                  listingFilter === item.id
-                    ? "border-[#7c4a2d] bg-[#f5ece4] text-[#7c4a2d]"
-                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          {filteredListings.length === 0 ? (
-            <EmptyState
-              icon={<CheckCircleIcon className="h-7 w-7 text-emerald-600" />}
-              title="Không có tin đăng nào ở bộ lọc này"
-              description="Các tin mới do thành viên đăng sẽ xuất hiện ở trạng thái chờ duyệt để quản trị viên kiểm duyệt."
-            />
-          ) : (
-            <div className="space-y-3">
-              {filteredListings.map((item) => {
-                const canApprove = item.status === LISTING_STATUS.PENDING;
-                const canReject =
-                  item.status === LISTING_STATUS.PENDING ||
-                  item.status === LISTING_STATUS.ACTIVE ||
-                  item.status === LISTING_STATUS.HIDDEN;
-
-                return (
-                  <Card
-                    key={item.id}
-                    className="flex flex-col justify-between gap-4 rounded-2xl border-slate-200 p-4 sm:flex-row sm:items-center"
-                  >
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <StatusBadge status={item.status} entity="listing" />
-                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                          {item.category.name}
-                          {item.brand ? ` · ${item.brand.name}` : ""}
-                        </span>
-                        {item.seller.shop && (
-                          <Link
-                            href={`/users/${item.seller.id}`}
-                            className="inline-flex items-center gap-1 rounded-md bg-[#f5ece4] px-2 py-0.5 text-[11px] font-semibold text-[#7c4a2d] hover:bg-[#ead9c8]"
-                          >
-                            <StorefrontIcon className="h-3.5 w-3.5 shrink-0" />
-                            <span>{item.seller.shop.name}</span>
-                            {item.seller.shop.isVerified && (
-                              <CheckIcon className="h-3 w-3 shrink-0" />
-                            )}
-                          </Link>
-                        )}
-                      </div>
-
-                      <h3 className="text-base font-bold text-slate-900">
-                        <Link
-                          href={`/listings/${item.id}`}
-                          className="hover:text-[#7c4a2d]"
-                        >
-                          {item.title}
-                        </Link>
-                      </h3>
-
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                        <PriceText amount={item.price} size="sm" />
-                        <span>Người bán: {item.seller.fullName}</span>
-                        <span>
-                          Đăng lúc{" "}
-                          {new Date(item.createdAt).toLocaleString("vi-VN")}
-                        </span>
-                      </div>
-
-                      {item.status === LISTING_STATUS.PENDING && item.moderation && (
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                              item.moderation.riskScore >= 60
-                                ? "bg-rose-50 text-rose-700"
-                                : item.moderation.riskScore >= 30
-                                  ? "bg-amber-50 text-amber-800"
-                                  : "bg-emerald-50 text-emerald-700"
-                            }`}
-                          >
-                            Điểm rủi ro: {item.moderation.riskScore}/100
-                          </span>
-                          {item.moderation.reasons.map((reason) => (
-                            <span
-                              key={reason}
-                              className="rounded-md border border-amber-200 bg-amber-50/70 px-2 py-0.5 text-[11px] font-medium text-amber-900"
-                            >
-                              {reason}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
-                      {canApprove && (
-                        <Button
-                          size="sm"
-                          disabled={busyKey === `listing:${item.id}`}
-                          onClick={() => handleModerateListing(item.id, "approve")}
-                        >
-                          {busyKey === `listing:${item.id}`
-                            ? "Đang duyệt..."
-                            : "Duyệt lên sàn"}
-                        </Button>
-                      )}
-                      {canReject && (
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          disabled={busyKey === `listing:${item.id}`}
-                          onClick={() => setConfirmAction({ title: item.status === LISTING_STATUS.PENDING ? "T? ch?i tin ??ng" : "G? tin ??ng", description: `X?c nh?n ${item.status === LISTING_STATUS.PENDING ? "t? ch?i" : "g?"} tin "${item.title}"?`, confirmLabel: item.status === LISTING_STATUS.PENDING ? "T? ch?i" : "G? tin", confirmVariant: "danger", run: () => handleModerateListing(item.id, "reject") })}
-                        >
-                          {item.status === LISTING_STATUS.PENDING
-                            ? "Từ chối"
-                            : "Gỡ tin"}
-                        </Button>
-                      )}
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <ListingsModerationTab
+          listingFilter={listingFilter}
+          setListingFilter={setListingFilter}
+          filteredListings={filteredListings}
+          busyKey={busyKey}
+          onModerateListing={handleModerateListing}
+          onConfirmAction={setConfirmAction}
+        />
       )}
 
       {/* TAB 2: BÁO CÁO VI PHẠM */}
       {tab === "reports" && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap gap-2">
-            {[
-              { id: "ALL", label: "Tất cả" },
-              { id: REPORT_STATUS.PENDING, label: "Chờ xử lý" },
-              { id: REPORT_STATUS.RESOLVED, label: "Đã xử lý" },
-              { id: REPORT_STATUS.DISMISSED, label: "Bỏ qua" },
-            ].map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setReportFilter(item.id)}
-                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                  reportFilter === item.id
-                    ? "border-[#7c4a2d] bg-[#f5ece4] text-[#7c4a2d]"
-                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          {filteredReports.length === 0 ? (
-            <EmptyState
-              icon={<ShieldCheckIcon className="h-7 w-7 text-[#7c4a2d]" />}
-              title="Chưa có báo cáo vi phạm nào"
-              description="Khi người dùng báo cáo tin đăng có dấu hiệu lừa đảo hoặc sai mô tả, danh sách sẽ hiển thị tại đây."
-            />
-          ) : (
-            <div className="space-y-4">
-              {filteredReports.map((report) => {
-                const isPending = report.status === REPORT_STATUS.PENDING;
-                const shop = report.listing.seller.shop;
-
-                return (
-                  <Card
-                    key={report.id}
-                    className="rounded-2xl border-slate-200 p-4 sm:p-5"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <StatusBadge status={report.status} entity="report" />
-                        <span className="rounded-md bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700">
-                          Lý do: {REPORT_REASON_LABELS[report.reason] ?? report.reason}
-                        </span>
-                      </div>
-                      <span className="text-xs text-slate-400">
-                        {new Date(report.createdAt).toLocaleString("vi-VN")}
-                      </span>
-                    </div>
-
-                    <div className="mt-3 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2 text-sm">
-                        <span className="text-slate-500">Tin bị báo cáo:</span>
-                        <Link
-                          href={`/listings/${report.listing.id}`}
-                          className="font-bold text-slate-900 hover:text-[#7c4a2d]"
-                        >
-                          {report.listing.title}
-                        </Link>
-                        <StatusBadge
-                          status={report.listing.status}
-                          entity="listing"
-                        />
-                      </div>
-                      <p className="text-xs text-slate-500">
-                        Người báo cáo: <strong>{report.reporter.fullName}</strong> (
-                        {report.reporter.email}) · Chủ tin:{" "}
-                        <strong>
-                          {shop ? shop.name : report.listing.seller.fullName}
-                        </strong>
-                      </p>
-                      {report.description && (
-                        <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-700">
-                          {report.description}
-                        </p>
-                      )}
-                      {report.adminNote && (
-                        <p className="mt-2 rounded-xl border border-[#e7dfd8] bg-[#faf7f4] px-3 py-2 text-xs text-[#57493f]">
-                          <strong>Ghi chú Admin:</strong> {report.adminNote}
-                        </p>
-                      )}
-                    </div>
-
-                    {isPending && (
-                      <div className="mt-4 space-y-3 border-t border-slate-100 pt-3">
-                        <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
-                          <input
-                            type="text"
-                            placeholder="Ghi chú hướng xử lý của Admin (tùy chọn)..."
-                            value={reportNotes[report.id] ?? ""}
-                            onChange={(e) =>
-                              setReportNotes((prev) => ({
-                                ...prev,
-                                [report.id]: e.target.value,
-                              }))
-                            }
-                            className="h-9 rounded-xl border border-slate-300 px-3 text-xs text-slate-800 focus:border-[#7c4a2d] focus:outline-none"
-                          />
-
-                          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
-                            <input
-                              type="checkbox"
-                              checked={Boolean(rejectWithReport[report.id])}
-                              onChange={(e) =>
-                                setRejectWithReport((prev) => ({
-                                  ...prev,
-                                  [report.id]: e.target.checked,
-                                }))
-                              }
-                              className="h-4 w-4 rounded border-slate-300 text-rose-600"
-                            />
-                            Gỡ tin này
-                          </label>
-                        </div>
-
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            size="sm"
-                            disabled={busyKey === `report:${report.id}`}
-                            onClick={() =>
-                              handleResolveReport(report.id, "RESOLVED")
-                            }
-                          >
-                            Đánh dấu đã xử lý
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={busyKey === `report:${report.id}`}
-                            onClick={() =>
-                              handleResolveReport(report.id, "DISMISSED")
-                            }
-                          >
-                            Bỏ qua
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-                  </Card>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <ReportsTab
+          reportFilter={reportFilter}
+          setReportFilter={setReportFilter}
+          filteredReports={filteredReports}
+          reportNotes={reportNotes}
+          setReportNotes={setReportNotes}
+          rejectWithReport={rejectWithReport}
+          setRejectWithReport={setRejectWithReport}
+          busyKey={busyKey}
+          onResolveReport={handleResolveReport}
+        />
       )}
 
       {/* TAB 2.5: GIAO DỊCH ĐANG XỬ LÝ */}
       {tab === "transactions" && (
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-[#e7dfd8] bg-[#faf7f4] px-4 py-3 text-xs text-[#57493f]">
-            <p className="inline-flex items-center gap-1.5 font-extrabold text-[#3e2723]">
-              <HandshakeIcon className="h-4 w-4 shrink-0 text-[#7c4a2d]" />
-              <span>Cơ chế xử lý giao dịch treo tự động</span>
-            </p>
-            <p className="mt-1 leading-relaxed">
-              Giao dịch chưa bên nào xác nhận sẽ tự động hủy sau 7 ngày để mở lại tin đăng. Giao dịch đã có 1 bên xác nhận sẽ tự động hoàn tất sau 72 giờ nếu bên kia không phản hồi. Quản trị viên có thể hủy cưỡng chế ngay khi phát sinh tranh chấp.
-            </p>
-          </div>
-
-          {inProgressTxs.length === 0 ? (
-            <EmptyState
-              icon={<HandshakeIcon className="h-7 w-7 text-[#7c4a2d]" />}
-              title="Không có giao dịch nào đang xử lý"
-              description="Các giao dịch đang chờ xác nhận 2 chiều hoặc bị treo sẽ hiển thị tại đây để Quản trị viên theo dõi."
-            />
-          ) : (
-            <div className="space-y-3">
-              {inProgressTxs.map((tx) => {
-                const deadline = evaluateTransactionDeadline({
-                  status: tx.status,
-                  buyerConfirmed: tx.buyerConfirmed,
-                  sellerConfirmed: tx.sellerConfirmed,
-                  createdAt: tx.createdAt,
-                  firstConfirmedAt: tx.firstConfirmedAt,
-                });
-
-                return (
-                  <Card
-                    key={tx.id}
-                    className="space-y-3 rounded-2xl border-slate-200 p-4 sm:p-5"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <StatusBadge status={tx.status} entity="transaction" />
-                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
-                          {tx.type === TRANSACTION_TYPE.EXCHANGE
-                            ? "Trao đổi"
-                            : "Mua bán"}
-                        </span>
-                        {deadline.action === "WAIT_BOTH" && (
-                          <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                            Tự hủy sau: còn {formatDeadlineShort(deadline.remainingMs)}
-                          </span>
-                        )}
-                        {deadline.action === "WAIT_PARTNER" && (
-                          <span className="rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
-                            Tự hoàn tất sau: còn {formatDeadlineShort(deadline.remainingMs)}
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-xs text-slate-400">
-                        Tạo lúc {new Date(tx.createdAt).toLocaleString("vi-VN")}
-                      </span>
-                    </div>
-
-                    <div className="space-y-1">
-                      <h3 className="text-base font-bold text-slate-900">
-                        <Link
-                          href={`/listings/${tx.listing.id}`}
-                          className="hover:text-[#7c4a2d]"
-                        >
-                          {tx.listing.title}
-                        </Link>
-                      </h3>
-                      {tx.secondaryListing && (
-                        <p className="text-xs font-medium text-violet-700">
-                          Đổi kèm:{" "}
-                          <Link
-                            href={`/listings/${tx.secondaryListing.id}`}
-                            className="underline"
-                          >
-                            {tx.secondaryListing.title}
-                          </Link>
-                        </p>
-                      )}
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
-                        <span>
-                          Người bán: <strong>{tx.seller.fullName}</strong> (
-                          {tx.seller.email}) -{" "}
-                          {tx.sellerConfirmed ? "Đã xác nhận" : "Chưa xác nhận"}
-                        </span>
-                        <span>
-                          Người mua: <strong>{tx.buyer.fullName}</strong> (
-                          {tx.buyer.email}) -{" "}
-                          {tx.buyerConfirmed ? "Đã xác nhận" : "Chưa xác nhận"}
-                        </span>
-                      </div>
-                    </div>
-
-                    {tx.status === TRANSACTION_STATUS.DISPUTED && (
-                    <div className="mb-2 space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-950">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded bg-amber-600 px-2 py-0.5 font-semibold text-white">
-                          Đang tranh chấp
-                        </span>
-                        {tx.disputedBy && (
-                          <span>
-                            Người gửi: <strong>{tx.disputedBy.fullName}</strong> (
-                            {tx.disputedBy.email})
-                          </span>
-                        )}
-                        {tx.disputedAt && (
-                          <span>
-                            Lúc: {new Date(tx.disputedAt).toLocaleString("vi-VN")}
-                          </span>
-                        )}
-                      </div>
-                      {tx.disputeReason && (
-                        <p>Lý do tranh chấp: {tx.disputeReason}</p>
-                      )}
-                    </div>
-                  )}
-                  <div className="flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center">
-                      <input
-                        type="text"
-                        placeholder={
-                        tx.status === TRANSACTION_STATUS.DISPUTED
-                          ? "Lý do phân xử (bắt buộc, tối đa 500 ký tự)..."
-                          : "Lý do hủy giao dịch treo (tùy chọn)..."
-                      }
-                        value={txCancelReasons[tx.id] ?? ""}
-                        onChange={(e) =>
-                          setTxCancelReasons((prev) => ({
-                            ...prev,
-                            [tx.id]: e.target.value,
-                          }))
-                        }
-                        className="h-9 flex-1 rounded-xl border border-slate-300 px-3 text-xs text-slate-800 focus:border-[#7c4a2d] focus:outline-none"
-                      />
-                    {tx.status === TRANSACTION_STATUS.DISPUTED && (
-                      <button
-                        type="button"
-                        disabled={busyKey === `tx:${tx.id}`}
-                        onClick={() => setConfirmAction({ title: "Ch?t ho?n t?t tranh ch?p", description: "X?c nh?n ph?n x? ch?t ho?n t?t giao d?ch ?ang tranh ch?p n?y?", confirmLabel: "Ch?t ho?n t?t", confirmVariant: "primary", run: () => handleCompleteTransaction(tx.id) })}
-                        className="h-9 rounded-xl bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                      >
-                        Chốt hoàn tất
-                      </button>
-                    )}
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        disabled={busyKey === `tx:${tx.id}`}
-                        onClick={() => setConfirmAction({ title: "H?y giao d?ch & M? l?i tin", description: "X?c nh?n h?y giao d?ch ?ang x? l? v? m? kh?a thi?t b? v? tr?ng th?i ?ang b?n?", confirmLabel: "H?y giao d?ch", confirmVariant: "danger", run: () => handleCancelStaleTransaction(tx.id) })}
-                      >
-                        {busyKey === `tx:${tx.id}`
-                          ? "Đang hủy..."
-                          : "Hủy giao dịch & Mở lại tin"}
-                      </Button>
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <TransactionsAdminTab
+          inProgressTxs={inProgressTxs}
+          txCancelReasons={txCancelReasons}
+          setTxCancelReasons={setTxCancelReasons}
+          busyKey={busyKey}
+          onCompleteTransaction={handleCompleteTransaction}
+          onCancelStaleTransaction={handleCancelStaleTransaction}
+          onConfirmAction={setConfirmAction}
+        />
       )}
 
       {/* TAB 3: THÀNH VIÊN & QUẢN TRỊ */}
       {tab === "users" && (
-        <div className="space-y-3">
-          {users.map((u) => {
-            const isAdmin = u.role === ROLES.ADMIN;
-            const roleLabel =
-              u.role === ROLES.ADMIN
-                ? "Quản trị viên"
-                : u.role === ROLES.SELLER
-                  ? "Thành viên"
-                  : "Người mua";
-            const roleClass =
-              u.role === ROLES.ADMIN
-                ? "bg-violet-50 text-violet-700 border-violet-200"
-                : u.role === ROLES.SELLER
-                  ? "bg-[#f5ece4] text-[#7c4a2d] border-[#e7dfd8]"
-                  : "bg-slate-100 text-slate-700 border-slate-200";
-
-            return (
-              <Card
-                key={u.id}
-                className="flex flex-col justify-between gap-4 rounded-2xl border-slate-200 p-4 sm:flex-row sm:items-center"
-              >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${roleClass}`}
-                    >
-                      {roleLabel}
-                    </span>
-                    <span
-                      className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                        u.status === USER_STATUS.ACTIVE
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-rose-50 text-rose-700"
-                      }`}
-                    >
-                      {u.status === USER_STATUS.ACTIVE ? "Hoạt động" : "Đã khóa"}
-                    </span>
-                    {u.shop && (
-                      <Link
-                        href={`/users/${u.id}`}
-                        className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 hover:bg-amber-100"
-                      >
-                        <StorefrontIcon className="h-3.5 w-3.5 shrink-0" />
-                        <span>{u.shop.name}</span>
-                        {u.shop.isVerified && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <CheckIcon className="h-3 w-3 shrink-0" />
-                            <span>Uy Tín</span>
-                          </>
-                        )}
-                      </Link>
-                    )}
-                  </div>
-
-                  <p className="text-sm font-bold text-slate-900">
-                    {u.fullName}{" "}
-                    <span className="font-normal text-slate-500">({u.email})</span>
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    SĐT: {u.phone ?? "Chưa cập nhật"} · Tin đăng:{" "}
-                    <strong>{u._count.listings}</strong> · Đơn mua:{" "}
-                    <strong>{u._count.purchaseRequests}</strong>
-                  </p>
-                </div>
-
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  {u.shop && (
-                    <Button
-                      size="sm"
-                      variant={u.shop.isVerified ? "secondary" : "primary"}
-                      disabled={busyKey === `shop:${u.shop.id}`}
-                      onClick={() =>
-                        handleToggleVerifyShop(
-                          u.id,
-                          u.shop!.id,
-                          u.shop!.name,
-                          u.shop!.isVerified,
-                        )
-                      }
-                    >
-                      {u.shop.isVerified ? (
-                        "Gỡ huy hiệu Uy Tín"
-                      ) : (
-                        <span className="inline-flex items-center gap-1">
-                          <CheckIcon className="h-3.5 w-3.5 shrink-0" />
-                          Kiểm tra hồ sơ
-                        </span>
-                      )}
-                    </Button>
-                  )}
-
-                  {!isAdmin && (
-                    <Button
-                      size="sm"
-                      variant={
-                        u.status === USER_STATUS.ACTIVE ? "danger" : "secondary"
-                      }
-                      disabled={busyKey === `user:${u.id}`}
-                      onClick={() => { const locking = u.status === USER_STATUS.ACTIVE; setConfirmAction({ title: locking ? "Kh?a t?i kho?n" : "M? kh?a t?i kho?n", description: locking ? `Kh?a t?i kho?n ${u.fullName} s? ?n c?c tin ?ang b?n/ch? duy?t v? chuy?n giao d?ch ?ang x? l? sang tranh ch?p.` : `M? kh?a t?i kho?n ${u.fullName}?`, confirmLabel: locking ? "Kh?a t?i kho?n" : "M? kh?a", confirmVariant: locking ? "danger" : "primary", run: () => handleToggleUserStatus(u) }); }}
-                    >
-                      {u.status === USER_STATUS.ACTIVE
-                        ? "Khóa tài khoản"
-                        : "Mở khóa"}
-                    </Button>
-                  )}
-                </div>
-              </Card>
-            );
-          })}
-        </div>
+        <UsersTab
+          users={users}
+          busyKey={busyKey}
+          onToggleVerifyShop={handleToggleVerifyShop}
+          onToggleUserStatus={handleToggleUserStatus}
+          onConfirmAction={setConfirmAction}
+        />
       )}
 
       {/* TAB 4: NHẬT KÝ KIỂM DUYỆT (ADMIN AUDIT LOG) */}
       {tab === "catalog" && <CatalogTab />}
 
       {tab === "audit" && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            {[
-              { id: "ALL", label: "Tất cả hành động" },
-              { id: AUDIT_ACTION.APPROVE_LISTING, label: "Duyệt tin" },
-              { id: AUDIT_ACTION.REJECT_LISTING, label: "Từ chối / Gỡ tin" },
-              { id: AUDIT_ACTION.RESOLVE_REPORT, label: "Xử lý báo cáo" },
-              { id: AUDIT_ACTION.DISMISS_REPORT, label: "Bỏ qua báo cáo" },
-              { id: AUDIT_ACTION.LOCK_USER, label: "Khóa tài khoản" },
-              { id: AUDIT_ACTION.UNLOCK_USER, label: "Mở khóa" },
-              { id: AUDIT_ACTION.VERIFY_SHOP, label: "Kiểm tra hồ sơ" },
-              { id: AUDIT_ACTION.UNVERIFY_SHOP, label: "Gỡ xác minh" },
-              { id: AUDIT_ACTION.CANCEL_TRANSACTION, label: "Hủy giao dịch treo" },
-            ].map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setAuditActionFilter(item.id);
-                  setAuditPage(1);
-                }}
-                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                  auditActionFilter === item.id
-                    ? "border-[#7c4a2d] bg-[#f5ece4] text-[#7c4a2d]"
-                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          {auditLoading ? (
-            <Card className="rounded-2xl border-slate-200 p-6 text-center text-xs text-slate-500">
-              Đang tải nhật ký kiểm duyệt...
-            </Card>
-          ) : auditLogs.length === 0 ? (
-            <EmptyState
-              icon={<ClipboardIcon className="h-7 w-7 text-[#7c4a2d]" />}
-              title="Chưa có bản ghi nhật ký kiểm duyệt nào"
-              description="Mọi thao tác duyệt tin, xử lý báo cáo, khóa tài khoản và quản lý tài khoản của Admin sẽ được lưu tự động tại đây."
-            />
-          ) : (
-            <div className="space-y-3">
-              {auditLogs.map((log) => (
-                <Card
-                  key={log.id}
-                  className="flex flex-col justify-between gap-2 rounded-2xl border-slate-200 p-4 sm:flex-row sm:items-center"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-md bg-[#f5ece4] px-2.5 py-0.5 text-xs font-bold text-[#7c4a2d]">
-                        {AUDIT_ACTION_LABELS[log.action] ?? log.action}
-                      </span>
-                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                        {AUDIT_TARGET_LABELS[log.targetType] ?? log.targetType} · {log.targetId}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600">
-                      Thực hiện bởi: <strong>{log.admin.fullName}</strong> (
-                      {log.admin.email})
-                    </p>
-                    {log.reason && (
-                      <p className="text-xs text-slate-500">
-                        Ghi chú: {log.reason}
-                      </p>
-                    )}
-                  </div>
-                  <span className="shrink-0 text-xs text-slate-400">
-                    {new Date(log.createdAt).toLocaleString("vi-VN")}
-                  </span>
-                </Card>
-              ))}
-
-              <div className="flex items-center justify-between pt-2 text-xs text-slate-600">
-                <span>
-                  Trang {auditPage} / {totalAuditPages} ({auditTotal} bản ghi)
-                </span>
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={auditPage <= 1}
-                    onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
-                  >
-                    Trang trước
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={auditPage >= totalAuditPages}
-                    onClick={() =>
-                      setAuditPage((p) => Math.min(totalAuditPages, p + 1))
-                    }
-                  >
-                    Trang sau
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
+        <AuditLogTab
+          auditLogs={auditLogs}
+          auditActionFilter={auditActionFilter}
+          setAuditActionFilter={setAuditActionFilter}
+          auditPage={auditPage}
+          setAuditPage={setAuditPage}
+          totalAuditPages={totalAuditPages}
+          auditTotal={auditTotal}
+          auditLoading={auditLoading}
+        />
       )}
       <ConfirmDialog
         open={confirmAction !== null}
