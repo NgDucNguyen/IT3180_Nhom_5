@@ -1,0 +1,151 @@
+{
+  "executedAt": "2026-12-21T10:59:34.391Z",
+  "sourceCommit": "e1de006ae34c78aa4e766be7dc6f83f780a2db2e",
+  "browser": "Chrome/159.0.8154.108",
+  "nodeVersion": "v26.13.1",
+  "viewport": {
+    "width": 1440,
+    "height": 1050
+  },
+  "isolatedDb": true,
+  "devDbTouched": false,
+  "networkRequests": [
+    {
+      "url": "/api/admin/transactions/cmxx5xd9c0009gllsmxih27ej/complete",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/transactions/cmxx5xgo6000jglls879ajaze/complete",
+      "status": 200
+    }
+  ],
+  "results": [
+    {
+      "testCase": "TC-20.2.6-2",
+      "theme": "light",
+      "status": "Pass",
+      "transactionId": "cmxx5xd9c0009gllsmxih27ej",
+      "mainListing": {
+        "id": "cmxx5xd8y0005gllsi4qmegig",
+        "status": "EXCHANGED"
+      },
+      "secondaryListing": {
+        "id": "cmxx5xd950007glls974hgas3",
+        "status": "EXCHANGED"
+      },
+      "transaction": {
+        "status": "COMPLETED",
+        "buyerConfirmed": true,
+        "sellerConfirmed": true,
+        "resolutionType": "ADMIN_COMPLETED",
+        "resolutionReason": "Admin xác minh hai bên đã bàn giao đủ hai thiết bị trao đổi.",
+        "completedAt": "2026-12-21T10:59:28.716Z"
+      },
+      "auditLog": {
+        "action": "COMPLETE_TRANSACTION",
+        "reason": "Admin xác minh hai bên đã bàn giao đủ hai thiết bị trao đổi.",
+        "metadata": {
+          "listingId": "cmxx5xd8y0005gllsi4qmegig",
+          "secondaryListingId": "cmxx5xd950007glls974hgas3",
+          "type": "EXCHANGE"
+        }
+      },
+      "notifications": {
+        "buyer": 1,
+        "seller": 1
+      },
+      "emptyReasonGuard": "Pass",
+      "confirmDialogButtons": [
+        "",
+        "Hủy bỏ",
+        "Ch?t ho?n t?t"
+      ]
+    },
+    {
+      "testCase": "TC-20.2.6-2",
+      "theme": "dark",
+      "status": "Pass",
+      "transactionId": "cmxx5xgo6000jglls879ajaze",
+      "mainListing": {
+        "id": "cmxx5xgo0000fgllsfgk1g84p",
+        "status": "EXCHANGED"
+      },
+      "secondaryListing": {
+        "id": "cmxx5xgo3000hgllseco1xln6",
+        "status": "EXCHANGED"
+      },
+      "transaction": {
+        "status": "COMPLETED",
+        "buyerConfirmed": true,
+        "sellerConfirmed": true,
+        "resolutionType": "ADMIN_COMPLETED",
+        "resolutionReason": "Admin xác minh hai bên đã bàn giao đủ hai thiết bị trao đổi.",
+        "completedAt": "2026-12-21T10:59:32.770Z"
+      },
+      "auditLog": {
+        "action": "COMPLETE_TRANSACTION",
+        "reason": "Admin xác minh hai bên đã bàn giao đủ hai thiết bị trao đổi.",
+        "metadata": {
+          "listingId": "cmxx5xgo0000fgllsfgk1g84p",
+          "secondaryListingId": "cmxx5xgo3000hgllseco1xln6",
+          "type": "EXCHANGE"
+        }
+      },
+      "notifications": {
+        "buyer": 1,
+        "seller": 1
+      },
+      "emptyReasonGuard": "Pass",
+      "confirmDialogButtons": [
+        "",
+        "Hủy bỏ",
+        "Ch?t ho?n t?t"
+      ]
+    }
+  ],
+  "uiNotes": [
+    "Phát hiện lỗi encoding (dấu ?) trong ConfirmDialog do AdminDashboard.tsx (vùng TV8): \" | Hủy bỏ | Ch?t ho?n t?t\"."
+  ],
+  "artifacts": [
+    {
+      "file": "tc-20-2-6-2-disputed-light.png",
+      "sha256": "5e4118083f300d055add3cbffdc45e408ee0aeb1a4db6780d9e7b10e15c61512",
+      "bytes": 107983
+    },
+    {
+      "file": "tc-20-2-6-2-confirm-light.png",
+      "sha256": "bf00fed2c3ef11d418e8da9c2884e90baf44424998335139aaf544c4dbaba616",
+      "bytes": 216126
+    },
+    {
+      "file": "tc-20-2-6-2-completed-light.png",
+      "sha256": "73512ba949f7a7ba2ff8a66472724e48feb455d97d3be28499718b06de7df1fe",
+      "bytes": 96002
+    },
+    {
+      "file": "tc-20-2-6-2-audit-light.png",
+      "sha256": "68495a87667147c63bb13eddc72aa6e55058314b97d23c469860e53d1a8f7233",
+      "bytes": 102431
+    },
+    {
+      "file": "tc-20-2-6-2-disputed-dark.png",
+      "sha256": "a72d9b68a66d60414913399aeceb10098a3fc917bce08b71f0719aeab286d707",
+      "bytes": 107754
+    },
+    {
+      "file": "tc-20-2-6-2-confirm-dark.png",
+      "sha256": "06847d78caf331e15608486f2dbccf349db79017a598e253b7bd803fcf30feae",
+      "bytes": 209710
+    },
+    {
+      "file": "tc-20-2-6-2-completed-dark.png",
+      "sha256": "c3dfc521fe1144ddc1e30a3d8425cca37686b7f91d9d257eee9685f3810c4dd4",
+      "bytes": 94231
+    },
+    {
+      "file": "tc-20-2-6-2-audit-dark.png",
+      "sha256": "628a53e26a21ee43140cdb1218ecb9d67328ff2a53643ecb43275e16d04f8b44",
+      "bytes": 107792
+    }
+  ]
+}
