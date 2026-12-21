@@ -1,0 +1,155 @@
+{
+  "passed": true,
+  "sourceCommit": "da37199a50bfb058c65fbb7a98700a3422f8eec1",
+  "runAt": "2026-12-21T09:51:27.181Z",
+  "browser": "Chrome/159.0.8154.110",
+  "node": "v26.13.1",
+  "results": [
+    {
+      "id": "TC-21.4.4-1",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "elapsedMs": 15041,
+        "timeoutRequestCount": 1,
+        "networkFailureRequestCount": 1,
+        "formPreserved": true,
+        "buttonsReenabled": true,
+        "noWriteDuringFailure": true,
+        "recoverySavedOnce": true,
+        "createdAtUnchanged": true
+      }
+    },
+    {
+      "id": "TC-22.3.4-1",
+      "theme": "light",
+      "status": "Pass",
+      "checks": {
+        "realLoadingFallback": true,
+        "serverQueryFaultInIsolatedDatabase": true,
+        "errorBoundaryVisible": true,
+        "retryRecovered": true,
+        "noAutomaticWrite": true,
+        "databaseUnchanged": true
+      }
+    },
+    {
+      "id": "TC-21.4.4-1",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "elapsedMs": 15042,
+        "timeoutRequestCount": 1,
+        "networkFailureRequestCount": 1,
+        "formPreserved": true,
+        "buttonsReenabled": true,
+        "noWriteDuringFailure": true,
+        "recoverySavedOnce": true,
+        "createdAtUnchanged": true
+      }
+    },
+    {
+      "id": "TC-22.3.4-1",
+      "theme": "dark",
+      "status": "Pass",
+      "checks": {
+        "realLoadingFallback": true,
+        "serverQueryFaultInIsolatedDatabase": true,
+        "errorBoundaryVisible": true,
+        "retryRecovered": true,
+        "noAutomaticWrite": true,
+        "databaseUnchanged": true
+      }
+    }
+  ],
+  "themeCounts": [
+    {
+      "theme": "light",
+      "state": {
+        "cash": 250001,
+        "message": "Thỏa thuận giữ lại khi mạng lỗi - light",
+        "status": "PENDING",
+        "createdAt": "2026-12-21T09:50:48.497Z",
+        "listings": [
+          {
+            "id": "cmxx3h48c0004vi0wl539gmvt",
+            "status": "ACTIVE"
+          },
+          {
+            "id": "cmxx3h48e0006vi0wgybzc0so",
+            "status": "ACTIVE"
+          }
+        ],
+        "transactions": 0,
+        "notifications": 1
+      }
+    },
+    {
+      "theme": "dark",
+      "state": {
+        "cash": 250002,
+        "message": "Thỏa thuận giữ lại khi mạng lỗi - dark",
+        "status": "PENDING",
+        "createdAt": "2026-12-21T09:50:48.497Z",
+        "listings": [
+          {
+            "id": "cmxx3h48c0004vi0wl539gmvt",
+            "status": "ACTIVE"
+          },
+          {
+            "id": "cmxx3h48e0006vi0wgybzc0so",
+            "status": "ACTIVE"
+          }
+        ],
+        "transactions": 0,
+        "notifications": 2
+      }
+    }
+  ],
+  "network": [
+    {
+      "at": 1797846650534,
+      "method": "PATCH",
+      "path": "/api/exchange-offers/cmxx3h48g0008vi0wh6ofwsbz"
+    },
+    {
+      "at": 1797846665715,
+      "method": "PATCH",
+      "path": "/api/exchange-offers/cmxx3h48g0008vi0wh6ofwsbz"
+    },
+    {
+      "at": 1797846665973,
+      "method": "PATCH",
+      "path": "/api/exchange-offers/cmxx3h48g0008vi0wh6ofwsbz"
+    },
+    {
+      "at": 1797846669410,
+      "method": "PATCH",
+      "path": "/api/exchange-offers/cmxx3h48g0008vi0wh6ofwsbz"
+    },
+    {
+      "at": 1797846684579,
+      "method": "PATCH",
+      "path": "/api/exchange-offers/cmxx3h48g0008vi0wh6ofwsbz"
+    },
+    {
+      "at": 1797846684828,
+      "method": "PATCH",
+      "path": "/api/exchange-offers/cmxx3h48g0008vi0wh6ofwsbz"
+    }
+  ],
+  "screenshotSha256": {
+    "docs/03-kiemthu/use-cases/UC-21-gui-va-huy-de-nghi-trao-doi/evidence/ui-network-20261221/tc-21-offline-dark.png": "90a8635bc6d602b55907ba46ca3a44574b4be69102d2a4215fe6f7d7c377629f",
+    "docs/03-kiemthu/use-cases/UC-21-gui-va-huy-de-nghi-trao-doi/evidence/ui-network-20261221/tc-21-offline-light.png": "30e13d5bf0bc7ec347c9c58c9603848657a0ace0ecb4a7f3190e1d40c3b07b52",
+    "docs/03-kiemthu/use-cases/UC-21-gui-va-huy-de-nghi-trao-doi/evidence/ui-network-20261221/tc-21-recovered-dark.png": "a0ff8e3d4a9b63c5c1baeb1ec5f8793aec62ff97cad665153a8ef2b7b4d87eb0",
+    "docs/03-kiemthu/use-cases/UC-21-gui-va-huy-de-nghi-trao-doi/evidence/ui-network-20261221/tc-21-recovered-light.png": "f671dbee083f9a33c60eacbf36000ff611810d3bc1a954f2e3b907e04111790c",
+    "docs/03-kiemthu/use-cases/UC-21-gui-va-huy-de-nghi-trao-doi/evidence/ui-network-20261221/tc-21-timeout-dark.png": "7e607cf7dc6b0469cb6a023005e880ff4d53d8cceb704dfb28876073796a3bf0",
+    "docs/03-kiemthu/use-cases/UC-21-gui-va-huy-de-nghi-trao-doi/evidence/ui-network-20261221/tc-21-timeout-light.png": "3c240e95cd4fe2861e0110a1b8b6e01f5fe089ea9d65f00f7a3959ac4ce2fd52",
+    "docs/03-kiemthu/use-cases/UC-22-chap-nhan-tu-choi-de-nghi-trao-doi/evidence/ui-network-20261221/tc-22-error-dark.png": "027c17ff34eea34e9e172760f20ef1996dac795f78abf301aa7656bbeeb26cb3",
+    "docs/03-kiemthu/use-cases/UC-22-chap-nhan-tu-choi-de-nghi-trao-doi/evidence/ui-network-20261221/tc-22-error-light.png": "a76f41707d04d8cdf80d6632272f1bb8c6fc2ed6d51c42f541e4032254924f2f",
+    "docs/03-kiemthu/use-cases/UC-22-chap-nhan-tu-choi-de-nghi-trao-doi/evidence/ui-network-20261221/tc-22-loading-dark.png": "91073492663d15feb56d8bf666df35192432df755d34e53c0e44a80b65b768b6",
+    "docs/03-kiemthu/use-cases/UC-22-chap-nhan-tu-choi-de-nghi-trao-doi/evidence/ui-network-20261221/tc-22-loading-light.png": "464312ecd1a3d00861b2a0176631069fa21fdd0a018d522cf242cf67f2641926",
+    "docs/03-kiemthu/use-cases/UC-22-chap-nhan-tu-choi-de-nghi-trao-doi/evidence/ui-network-20261221/tc-22-recovered-dark.png": "e8753a2e8c1af7577f1258bb71a1531d6083b447381fa27b5c9d1f00cf8ad8e5",
+    "docs/03-kiemthu/use-cases/UC-22-chap-nhan-tu-choi-de-nghi-trao-doi/evidence/ui-network-20261221/tc-22-recovered-light.png": "ab9d264c6e7e5a6a6c5a97eda9c7677dfb4ceba356c7dd023b04baab789db2d8"
+  }
+}
