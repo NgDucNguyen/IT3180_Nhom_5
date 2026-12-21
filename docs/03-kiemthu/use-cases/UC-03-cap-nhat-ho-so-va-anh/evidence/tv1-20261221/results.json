@@ -1,0 +1,122 @@
+{
+  "browser": "158.0.8127.0",
+  "results": [
+    {
+      "id": "TC-01.1.4.1-1",
+      "theme": "light",
+      "checks": "POST blocked before server, connection error visible, submit enabled, database unchanged",
+      "image": "TC-01.1.4.1-1-light.png",
+      "sha256": "d8aaa2b533e313858876e83e52c6ab786ce769c179def609d75244e0cf88f49e",
+      "result": "Pass"
+    },
+    {
+      "id": "TC-02.1.1.2-1",
+      "theme": "light",
+      "checks": "200, no session cookie, /login, GET me 401",
+      "image": "TC-02.1.1.2-1-light.png",
+      "sha256": "74e745d53e0ac0fc977df24b9f3e8be10754e962455676caf86971a3175acee7",
+      "result": "Pass"
+    },
+    {
+      "id": "TC-03.1.1.2-1",
+      "theme": "light",
+      "checks": "201, coverUrl persisted, avatarUrl null, PNG visible=False; GET image returned 404",
+      "image": "TC-03.1.1.2-1-light.png",
+      "sha256": "11ae7a07122730143c94e1fb91357a94a11a81dae79565f381f9a4a7b924f700",
+      "result": "Fail"
+    },
+    {
+      "id": "TC-03.1.2.1-1",
+      "theme": "light",
+      "checks": "200, đại diện reset from visible fixture, null in SQLite, fallback visible",
+      "image": "TC-03.1.2.1-1-light.png",
+      "sha256": "987f08cee2d3d48b51cb0d919f413ef001c903ae1d484c5512f8421127aabef8",
+      "result": "Pass"
+    },
+    {
+      "id": "TC-03.1.2.2-1",
+      "theme": "light",
+      "checks": "200, bìa reset from visible fixture, null in SQLite, fallback visible",
+      "image": "TC-03.1.2.2-1-light.png",
+      "sha256": "b50c87b476e6d812734da3527f6241e7a8ee5d17b782f26885e4c5f9bff531eb",
+      "result": "Pass"
+    },
+    {
+      "id": "TC-03.1.4.1-1",
+      "theme": "light",
+      "checks": "PATCH blocked before server, connection error visible, submit enabled, database unchanged",
+      "image": "TC-03.1.4.1-1-light.png",
+      "sha256": "01f3bf866324a0443c405949aeabd8443981e7a4016abfa450e98f7f2940b117",
+      "result": "Pass"
+    },
+    {
+      "id": "TC-04.1.4.1-1",
+      "theme": "light",
+      "checks": "PATCH blocked before server, connection error visible, submit enabled, database unchanged",
+      "image": "TC-04.1.4.1-1-light.png",
+      "sha256": "ee2ca96cf51b144011aa4ba5301a38a3df8ad059c56b686c65e1da81feabffbf",
+      "result": "Pass"
+    },
+    {
+      "id": "TC-01.1.4.1-1",
+      "theme": "dark",
+      "checks": "POST blocked before server, connection error visible, submit enabled, database unchanged",
+      "image": "TC-01.1.4.1-1-dark.png",
+      "sha256": "e337b66fdc3db873a1839c0a5be12895e046b7cb9a675ab0b35e7a6163d9eef8",
+      "result": "Pass"
+    },
+    {
+      "id": "TC-02.1.1.2-1",
+      "theme": "dark",
+      "checks": "200, no session cookie, /login, GET me 401",
+      "image": "TC-02.1.1.2-1-dark.png",
+      "sha256": "353c99b47747e4c3d497a5b20c89e3bcb8a1298222728547bb7df89dc9c139d4",
+      "result": "Pass"
+    },
+    {
+      "id": "TC-03.1.1.2-1",
+      "theme": "dark",
+      "checks": "201, coverUrl persisted, avatarUrl null, PNG visible=False; GET image returned 404",
+      "image": "TC-03.1.1.2-1-dark.png",
+      "sha256": "d183282f76d4d5868a58bf95139aa63bab78d2c2264c767270953355f12761d3",
+      "result": "Fail"
+    },
+    {
+      "id": "TC-03.1.2.1-1",
+      "theme": "dark",
+      "checks": "200, đại diện reset from visible fixture, null in SQLite, fallback visible",
+      "image": "TC-03.1.2.1-1-dark.png",
+      "sha256": "2de02a906d757705e580ef130b4f1ca4bb3d401efd6b98acf0d3154604c31cca",
+      "result": "Pass"
+    },
+    {
+      "id": "TC-03.1.2.2-1",
+      "theme": "dark",
+      "checks": "200, bìa reset from visible fixture, null in SQLite, fallback visible",
+      "image": "TC-03.1.2.2-1-dark.png",
+      "sha256": "525d5bf735c6c987b1a4af3be4fd0fc66f3bf136bc4578467be3fa1cefa2922b",
+      "result": "Pass"
+    },
+    {
+      "id": "TC-03.1.4.1-1",
+      "theme": "dark",
+      "checks": "PATCH blocked before server, connection error visible, submit enabled, database unchanged",
+      "image": "TC-03.1.4.1-1-dark.png",
+      "sha256": "a8eef3d3ceb878eb376a370b427b9737a94a40887e487beb2c9f9194490dd3de",
+      "result": "Pass"
+    },
+    {
+      "id": "TC-04.1.4.1-1",
+      "theme": "dark",
+      "checks": "PATCH blocked before server, connection error visible, submit enabled, database unchanged",
+      "image": "TC-04.1.4.1-1-dark.png",
+      "sha256": "b0bba69523afd6d0c985782d7c22cb48934903ee5f6e4f927c6a86dfe4b752c0",
+      "result": "Pass"
+    }
+  ],
+  "sourceCommit": "a27d0207b2c448cbc45e9ac306c4451e80d33daa",
+  "viewport": [
+    1360,
+    1100
+  ]
+}
